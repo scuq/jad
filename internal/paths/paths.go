@@ -55,6 +55,13 @@ func (p Paths) Registry() string { return filepath.Join(p.State, "repos.json") }
 // Audit is the append-only audit log.
 func (p Paths) Audit() string { return filepath.Join(p.State, "audit.jsonl") }
 
+// EgressRules is the file with the egress rules of the repos.
+func (p Paths) EgressRules() string { return filepath.Join(p.State, "egress.json") }
+
+// EgressDefaults is the file with the egress rules for all repos. The user
+// edits it. The daemon makes it at its first start.
+func (p Paths) EgressDefaults() string { return filepath.Join(p.Config, "egress-default.txt") }
+
 // Guest is the aditor-guest binary with the given hash.
 func (p Paths) Guest(hash string) string {
 	return filepath.Join(p.State, "guest", "aditor-guest-"+hash)

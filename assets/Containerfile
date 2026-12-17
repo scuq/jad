@@ -103,5 +103,11 @@ RUN printf 'PATH="%s"\nexport PATH GIT_OPTIONAL_LOCKS=0 LC_ALL=C.UTF-8 LANG=C.UT
         > /etc/profile.d/10-aditor.sh \
     && chmod 0644 /etc/profile.d/10-aditor.sh
 
+# ssh has no route out. Each connection goes through the egress proxy of the
+# daemon, with the same rules and the same log as HTTPS.
+RUN printf 'Host *\n    ProxyCommand /usr/local/bin/aditor-guest connect %%h %%p\n' \
+        > /etc/ssh/ssh_config.d/10-aditor.conf \
+    && chmod 0644 /etc/ssh/ssh_config.d/10-aditor.conf
+
 USER aditor
 WORKDIR /work

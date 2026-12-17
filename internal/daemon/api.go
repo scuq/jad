@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/scuq/aditor/internal/egress"
 	"github.com/scuq/aditor/internal/guestbin"
 	"github.com/scuq/aditor/internal/registry"
 	"github.com/scuq/aditor/internal/version"
@@ -33,6 +34,12 @@ func (d *Daemon) Handler() http.Handler {
 	mux.HandleFunc("POST /v1/repos/{id}/stop", d.hStop)
 	mux.HandleFunc("GET /v1/repos/{id}/sessions", d.hSessions)
 	mux.HandleFunc("POST /v1/repos/{id}/sessions", d.hNewSession)
+	mux.HandleFunc("GET /v1/repos/{id}/egress/rules", d.hRules)
+	mux.HandleFunc("POST /v1/repos/{id}/egress/rules", d.hAllow)
+	mux.HandleFunc("DELETE /v1/repos/{id}/egress/rules/{rule}", d.hRevoke)
+	mux.HandleFunc("GET /v1/repos/{id}/egress/log", d.hEgressLog)
+	mux.HandleFunc("GET /v1/egress/requests", d.hRequests)
+	mux.HandleFunc("POST /v1/egress/requests/{req}", d.hAnswer)
 	return http.MaxBytesHandler(mux, 64<<10)
 }
 
@@ -55,8 +62,10 @@ func writeErr(w http.ResponseWriter, err error) {
 	switch {
 	case errors.Is(err, registry.ErrNotFound):
 		code = http.StatusNotFound
-	case errors.Is(err, registry.ErrBadPath), errors.Is(err, ErrBadKind):
+	case errors.Is(err, registry.ErrBadPath), errors.Is(err, ErrBadKind), errors.Is(err, egress.ErrBadInput):
 		code = http.StatusBadRequest
+	case errors.Is(err, egress.ErrNoRule), errors.Is(err, egress.ErrNoRequest):
+		code = http.StatusNotFound
 	case errors.Is(err, ErrRunning), errors.Is(err, ErrNoGuest), errors.Is(err, ErrNoImage):
 		code = http.StatusConflict
 	}
@@ -170,4 +179,81 @@ func (d *Daemon) hNewSession(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusCreated, info)
+}
+
+// repo returns the ID in the path, or writes 404.
+func (d *Daemon) repo(w http.ResponseWriter, r *http.Request) (string, bool) {
+	id := r.PathValue("id")
+	if _, ok := d.reg.Get(id); !ok {
+		writeErr(w, registry.ErrNotFound)
+		return "", false
+	}
+	return id, true
+}
+
+func (d *Daemon) hRules(w http.ResponseWriter, r *http.Request) {
+	if id, ok := d.repo(w, r); ok {
+		writeJSON(w, http.StatusOK, d.egress.Rules(id))
+	}
+}
+
+func (d *Daemon) hAllow(w http.ResponseWriter, r *http.Request) {
+	id, ok := d.repo(w, r)
+	if !ok {
+		return
+	}
+	var in struct {
+		Target  string `json:"target"`
+		For     string `json:"for"`
+		Private bool   `json:"private"`
+	}
+	if err := readJSON(r, &in); err != nil {
+		writeErr(w, err)
+		return
+	}
+	rule, err := d.egress.Allow(id, in.Target, in.For, in.Private)
+	if err != nil {
+		writeErr(w, err)
+		return
+	}
+	writeJSON(w, http.StatusCreated, rule)
+}
+
+func (d *Daemon) hRevoke(w http.ResponseWriter, r *http.Request) {
+	id, ok := d.repo(w, r)
+	if !ok {
+		return
+	}
+	if err := d.egress.Revoke(id, r.PathValue("rule")); err != nil {
+		writeErr(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (d *Daemon) hEgressLog(w http.ResponseWriter, r *http.Request) {
+	if id, ok := d.repo(w, r); ok {
+		writeJSON(w, http.StatusOK, d.egress.Log(id))
+	}
+}
+
+func (d *Daemon) hRequests(w http.ResponseWriter, _ *http.Request) {
+	writeJSON(w, http.StatusOK, d.egress.Requests())
+}
+
+func (d *Daemon) hAnswer(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		Allow bool   `json:"allow"`
+		For   string `json:"for"`
+	}
+	if err := readJSON(r, &in); err != nil {
+		writeErr(w, err)
+		return
+	}
+	rule, err := d.egress.Answer(r.PathValue("req"), in.Allow, in.For)
+	if err != nil {
+		writeErr(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"allowed": in.Allow, "rule": rule})
 }

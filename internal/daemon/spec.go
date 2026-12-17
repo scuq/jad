@@ -66,6 +66,9 @@ func (d *Daemon) spec(r registry.Repo, name, image, home string) (podman.Spec, e
 			"HTTP_PROXY=" + ProxyURL, "http_proxy=" + ProxyURL,
 			"NO_PROXY=localhost,127.0.0.1,::1", "no_proxy=localhost,127.0.0.1,::1",
 			"TERM=xterm-256color", "COLORTERM=truecolor",
+			// No telemetry, error reports, or update checks: each is one
+			// more host that the user must allow.
+			"CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1",
 			"ADITOR_REPO=" + r.ID,
 		},
 		Labels: map[string]string{

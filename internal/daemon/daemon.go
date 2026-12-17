@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"log/slog"
 	"net"
 	"os"
@@ -15,6 +16,7 @@ import (
 	"time"
 
 	"github.com/scuq/aditor/internal/audit"
+	"github.com/scuq/aditor/internal/egress"
 	"github.com/scuq/aditor/internal/fsutil"
 	"github.com/scuq/aditor/internal/guestbin"
 	"github.com/scuq/aditor/internal/guestclient"
@@ -57,6 +59,7 @@ type Daemon struct {
 	log       *slog.Logger
 	reg       *registry.Store
 	audit     *audit.Log
+	egress    *egress.Manager
 	guestPath string
 
 	mu   sync.Mutex
@@ -71,6 +74,7 @@ type instance struct {
 	container string
 	dir       string
 	ln        *net.UnixListener
+	egress    io.Closer // the listener of egress.sock
 
 	mu     sync.Mutex
 	pid    int // host process ID of process 1 of the container
@@ -109,11 +113,27 @@ func New(opt Options) (*Daemon, error) {
 			return nil, fmt.Errorf("write the guest binary: %w", err)
 		}
 	}
-	return &Daemon{
+	d := &Daemon{
 		opt: opt, log: log, reg: reg, audit: au, guestPath: guestPath,
 		inst: map[string]*instance{}, ops: map[string]*sync.Mutex{},
-	}, nil
+	}
+	// The manager drops the rules that ended while no daemon ran. No proxy
+	// socket is open yet: Reconcile and Start open them.
+	d.egress, err = egress.New(egress.Options{
+		StatePath:    opt.Paths.EgressRules(),
+		DefaultsPath: opt.Paths.EgressDefaults(),
+		Audit:        d.record,
+		Log:          log,
+	})
+	if err != nil {
+		_ = au.Close()
+		return nil, err
+	}
+	return d, nil
 }
+
+// Egress returns the egress manager.
+func (d *Daemon) Egress() *egress.Manager { return d.egress }
 
 // Reconcile finds the containers that run from an earlier daemon and opens
 // their sockets, so their guests connect again. It does not stop a
@@ -123,7 +143,7 @@ func (d *Daemon) Reconcile(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	n := 0
+	running := map[string]bool{}
 	for _, c := range list {
 		id := c.Labels[podman.LabelRepo]
 		r, ok := d.reg.Get(id)
@@ -139,12 +159,13 @@ func (d *Daemon) Reconcile(ctx context.Context) error {
 			continue
 		}
 		if _, err := d.attach(id, c.Name, info.Pid); err != nil {
-			d.log.Error("cannot open the guest socket", "repo", id, "err", err)
+			d.log.Error("cannot open the sockets", "repo", id, "err", err)
 			continue
 		}
-		n++
+		running[id] = true
 	}
-	d.record("daemon", "daemon.start", "", map[string]any{"version": version.Version, "running": n}, nil)
+	d.egress.KeepStopRules(running)
+	d.record("daemon", "daemon.start", "", map[string]any{"version": version.Version, "running": len(running)}, nil)
 	return nil
 }
 
@@ -159,12 +180,14 @@ func (d *Daemon) Close() {
 	d.mu.Unlock()
 	for _, in := range list {
 		_ = in.ln.Close()
+		_ = in.egress.Close()
 		in.mu.Lock()
 		if in.client != nil {
 			in.client.Close()
 		}
 		in.mu.Unlock()
 	}
+	d.egress.Close()
 	_ = d.audit.Close()
 }
 
@@ -208,7 +231,14 @@ func (d *Daemon) attach(id, container string, pid int) (*instance, error) {
 	if err != nil {
 		return nil, err
 	}
-	in = &instance{repo: id, container: container, dir: dir, ln: ln, pid: pid}
+	esock := filepath.Join(dir, "egress.sock")
+	_ = os.Remove(esock)
+	eln, err := d.egress.Serve(id, esock)
+	if err != nil {
+		_ = ln.Close()
+		return nil, err
+	}
+	in = &instance{repo: id, container: container, dir: dir, ln: ln, egress: eln, pid: pid}
 	d.mu.Lock()
 	d.inst[id] = in
 	d.mu.Unlock()
@@ -227,6 +257,7 @@ func (d *Daemon) detach(id string) {
 		return
 	}
 	_ = in.ln.Close()
+	_ = in.egress.Close()
 	in.mu.Lock()
 	c := in.client
 	in.client = nil
@@ -439,6 +470,7 @@ func (d *Daemon) RemoveRepo(ctx context.Context, id string, volumes bool) error 
 	if err := d.reg.Remove(id); err != nil {
 		return err
 	}
+	d.egress.RemoveRepo(id)
 	if volumes {
 		err = d.opt.Runtime.VolumeRemove(ctx, HomeVolume(id))
 		if rerr := os.RemoveAll(d.opt.Paths.RepoState(id)); err == nil {
@@ -527,6 +559,7 @@ func (d *Daemon) Stop(ctx context.Context, id string) error {
 		err = d.opt.Runtime.Remove(ctx, name)
 	}
 	d.detach(id)
+	d.egress.EndRepo(id)
 	d.record("user", "repo.stop", id, map[string]any{"container": name}, err)
 	return err
 }

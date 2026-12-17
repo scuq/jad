@@ -28,6 +28,20 @@ repos (the daemon must run):
   sessions REPO              list the sessions in the container
   session REPO [KIND]        start a session: shell (default), claude, or codex
 
+egress (the daemon must run):
+  egress ls REPO             the rules of a repo, default rules first
+  egress allow [--for LIFE] [--private] REPO HOST[:PORT]
+                             let the repo reach HOST:PORT; PORT is 443 if
+                             not given, * for any port; .HOST also matches
+                             each subdomain
+  egress revoke REPO RULE    remove a rule and close its connections
+  egress log REPO            the last connections of a repo
+  egress requests            the connections that wait for an answer
+  egress answer [--for LIFE] REQUEST allow|deny
+                             answer a request within 30 seconds
+
+LIFE is 5m, 15m, 1h, stop (until the container stops), or permanent.
+
   version                    print the version
 
 REPO is a repo ID or the directory of a repo.
@@ -49,6 +63,8 @@ func run(args []string) int {
 		return cmdImage(args[1:])
 	case "doctor":
 		return cmdDoctor()
+	case "egress":
+		return cmdEgress(args[1:])
 	case "status", "ls", "add", "rm", "start", "stop", "sessions", "session":
 		return cmdClient(args[0], args[1:])
 	case "version":

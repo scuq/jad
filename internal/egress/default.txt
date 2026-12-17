@@ -1,0 +1,17 @@
+# aditor default egress rules. They apply to every repo container, on every
+# daemon start. One target for each line: HOST, HOST:PORT, or HOST:* for any
+# port. A leading dot (.example.com) also matches each subdomain. The port is
+# 443 if the line names none. Edit this file and restart the daemon to
+# change the rules. The agent cannot write this file.
+
+# Claude Code: the API, and the login of a claude.ai account.
+api.anthropic.com
+claude.ai
+claude.com
+platform.claude.com
+
+# Codex: the API, and the login of a ChatGPT account.
+api.openai.com
+auth.openai.com
+chatgpt.com
+platform.openai.com
