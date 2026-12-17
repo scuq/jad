@@ -1,7 +1,7 @@
 ---
 id: P01
 title: Foundation and spikes
-status: in_progress
+status: done
 ---
 
 ## Goal

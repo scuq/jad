@@ -5,12 +5,14 @@ import (
 	"fmt"
 	"os"
 
+	"github.com/scuq/aditor/internal/guest"
 	"github.com/scuq/aditor/internal/version"
 )
 
 const usage = `usage: aditor-guest COMMAND
 
 commands:
+  run        serve as process 1 of a repo container
   version    print the version
 `
 
@@ -20,6 +22,11 @@ func main() {
 		os.Exit(2)
 	}
 	switch os.Args[1] {
+	case "run":
+		if err := guest.New(guest.DefaultConfig()).Run(); err != nil {
+			fmt.Fprintf(os.Stderr, "aditor-guest: %v\n", err)
+			os.Exit(1)
+		}
 	case "version":
 		fmt.Printf("aditor-guest %s (protocol %d)\n", version.Version, version.Proto)
 	case "-h", "--help", "help":

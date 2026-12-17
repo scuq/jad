@@ -1,7 +1,7 @@
 ---
 id: P02
 title: Daemon and container lifecycle
-status: planned
+status: in_progress
 ---
 
 ## Goal

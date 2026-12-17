@@ -1,0 +1,308 @@
+// Package guest is the part of aditor that runs in the repo container, as
+// process 1. It holds the terminal sessions, so they outlive a connection to
+// the daemon, and it pipes proxy connections to the egress socket.
+package guest
+
+import (
+	"cmp"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net"
+	"os"
+	"os/signal"
+	"slices"
+	"sync"
+	"sync/atomic"
+	"syscall"
+	"time"
+
+	"github.com/scuq/aditor/internal/proto"
+	"github.com/scuq/aditor/internal/version"
+)
+
+// Config says where the guest finds the daemon.
+type Config struct {
+	CtlSocket    string // unix socket of the daemon for this instance
+	EgressSocket string // unix socket of the proxy of this instance
+	ProxyListen  string // TCP address in the container for the proxy; empty for none
+}
+
+// DefaultConfig is the layout in a repo container.
+func DefaultConfig() Config {
+	return Config{
+		CtlSocket:    "/run/aditor/ctl.sock",
+		EgressSocket: "/run/aditor/egress.sock",
+		ProxyListen:  "127.0.0.1:3128",
+	}
+}
+
+// Server is the guest.
+type Server struct {
+	cfg Config
+
+	// conn is nil while no daemon is connected. It is atomic because a
+	// session sends while it holds its own lock, and must not take mu.
+	conn atomic.Pointer[net.Conn]
+	wmu  sync.Mutex // serializes frames on conn
+
+	mu       sync.Mutex // sessions and nextID
+	sessions map[uint32]*session
+	nextID   uint32
+}
+
+// New returns a guest that does nothing until Run.
+func New(cfg Config) *Server {
+	return &Server{cfg: cfg, sessions: map[uint32]*session{}}
+}
+
+// Run serves until SIGTERM or SIGINT. Then it ends all sessions.
+func (s *Server) Run() error {
+	if s.cfg.ProxyListen != "" {
+		l, err := net.Listen("tcp", s.cfg.ProxyListen)
+		if err != nil {
+			return err
+		}
+		defer l.Close()
+		go s.pipeLoop(l)
+	}
+	stop := make(chan os.Signal, 1)
+	signal.Notify(stop, syscall.SIGTERM, syscall.SIGINT)
+	go reapLoop()
+	go s.dialLoop()
+	<-stop
+	s.endSessions()
+	return nil
+}
+
+// dialLoop keeps one connection to the daemon. The wait between tries grows
+// from 100 ms to 2 s: a daemon restart takes less than a second, and a
+// stopped daemon must not cost CPU time.
+func (s *Server) dialLoop() {
+	wait := 100 * time.Millisecond
+	for {
+		c, err := net.Dial("unix", s.cfg.CtlSocket)
+		if err != nil {
+			time.Sleep(wait)
+			if wait < 2*time.Second {
+				wait *= 2
+			}
+			continue
+		}
+		wait = 100 * time.Millisecond
+		s.serve(c)
+	}
+}
+
+// serve handles one connection until it ends.
+func (s *Server) serve(c net.Conn) {
+	defer c.Close()
+	if err := proto.WriteJSON(c, proto.THello, proto.Hello{Proto: version.Proto, Version: version.Version}); err != nil {
+		return
+	}
+	// A new daemon knows nothing of the sessions. Each session holds its
+	// output back until the daemon asks for the replay buffer.
+	for _, ss := range s.list() {
+		ss.setSynced(false)
+	}
+	s.conn.Store(&c)
+	defer s.conn.Store(nil)
+
+	for {
+		t, payload, err := proto.Read(c)
+		if err != nil {
+			return
+		}
+		switch t {
+		case proto.TTerm:
+			id, data, err := proto.SplitTerm(payload)
+			if err != nil {
+				return
+			}
+			if ss := s.session(id); ss != nil {
+				ss.write(data)
+			}
+		case proto.TReq:
+			var req proto.Req
+			if err := json.Unmarshal(payload, &req); err != nil {
+				return
+			}
+			// In a goroutine: a replay can block on a slow daemon, and
+			// terminal input must still pass.
+			go s.answer(req)
+		default:
+			return
+		}
+	}
+}
+
+// send writes one frame to the daemon. Without a daemon it reports an error.
+func (s *Server) send(t proto.Type, payload []byte) error {
+	c := s.conn.Load()
+	if c == nil {
+		return errors.New("no daemon")
+	}
+	s.wmu.Lock()
+	defer s.wmu.Unlock()
+	return proto.Write(*c, t, payload)
+}
+
+func (s *Server) sendEvent(topic string, data any) {
+	raw, err := json.Marshal(data)
+	if err != nil {
+		return
+	}
+	b, _ := json.Marshal(proto.Event{Topic: topic, Data: raw})
+	_ = s.send(proto.TEvent, b)
+}
+
+func (s *Server) answer(req proto.Req) {
+	result, err := s.call(req.Method, req.Params)
+	resp := proto.Resp{ID: req.ID}
+	if err != nil {
+		resp.Error = err.Error()
+	} else if result != nil {
+		resp.Result, err = json.Marshal(result)
+		if err != nil {
+			resp.Error = err.Error()
+		}
+	}
+	b, _ := json.Marshal(resp)
+	_ = s.send(proto.TResp, b)
+}
+
+func (s *Server) call(method string, params json.RawMessage) (any, error) {
+	switch method {
+	case proto.MPing:
+		return nil, nil
+	case proto.MSessionStart:
+		var p proto.SessionStart
+		if err := json.Unmarshal(params, &p); err != nil {
+			return nil, err
+		}
+		return s.startSession(p)
+	case proto.MSessionList:
+		list := []proto.SessionInfo{}
+		for _, ss := range s.list() {
+			list = append(list, ss.info())
+		}
+		return list, nil
+	case proto.MSessionReplay, proto.MSessionRemove:
+		var p proto.SessionRef
+		if err := json.Unmarshal(params, &p); err != nil {
+			return nil, err
+		}
+		ss := s.session(p.ID)
+		if ss == nil {
+			return nil, fmt.Errorf("no session %d", p.ID)
+		}
+		if method == proto.MSessionReplay {
+			return nil, ss.replay()
+		}
+		if ss.info().Running {
+			return nil, fmt.Errorf("session %d runs", p.ID)
+		}
+		s.mu.Lock()
+		delete(s.sessions, p.ID)
+		s.mu.Unlock()
+		return nil, nil
+	case proto.MSessionResize:
+		var p proto.SessionResize
+		if err := json.Unmarshal(params, &p); err != nil {
+			return nil, err
+		}
+		ss := s.session(p.ID)
+		if ss == nil {
+			return nil, fmt.Errorf("no session %d", p.ID)
+		}
+		return nil, ss.resize(p.Cols, p.Rows)
+	case proto.MSessionSignal:
+		var p proto.SessionSignal
+		if err := json.Unmarshal(params, &p); err != nil {
+			return nil, err
+		}
+		ss := s.session(p.ID)
+		if ss == nil {
+			return nil, fmt.Errorf("no session %d", p.ID)
+		}
+		return nil, ss.signal(syscall.Signal(p.Signal))
+	}
+	return nil, fmt.Errorf("unknown method %q", method)
+}
+
+// list returns the sessions, ordered by ID.
+func (s *Server) list() []*session {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	out := make([]*session, 0, len(s.sessions))
+	for _, ss := range s.sessions {
+		out = append(out, ss)
+	}
+	slices.SortFunc(out, func(a, b *session) int { return cmp.Compare(a.id, b.id) })
+	return out
+}
+
+func (s *Server) session(id uint32) *session {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.sessions[id]
+}
+
+// endSessions sends SIGHUP to all sessions, as a closed terminal does, and
+// gives them one second to end.
+func (s *Server) endSessions() {
+	list := s.list()
+	for _, ss := range list {
+		_ = ss.signal(syscall.SIGHUP)
+	}
+	deadline := time.Now().Add(time.Second)
+	for _, ss := range list {
+		for ss.info().Running && time.Now().Before(deadline) {
+			time.Sleep(20 * time.Millisecond)
+		}
+		_ = ss.signal(syscall.SIGKILL)
+	}
+}
+
+// pipeLoop gives each TCP connection on l a connection to the egress socket.
+// The proxy in the daemon does the policy. The guest only moves bytes.
+func (s *Server) pipeLoop(l net.Listener) {
+	for {
+		c, err := l.Accept()
+		if err != nil {
+			return
+		}
+		go func() {
+			defer c.Close()
+			u, err := net.Dial("unix", s.cfg.EgressSocket)
+			if err != nil {
+				return
+			}
+			defer u.Close()
+			Pipe(c, u)
+		}()
+	}
+}
+
+// Pipe copies both ways between a and b until both directions end. It passes
+// a half-close on, so a peer that waits for end-of-file gets it.
+func Pipe(a, b net.Conn) {
+	done := make(chan struct{})
+	go func() {
+		_, _ = io.Copy(a, b)
+		closeWrite(a)
+		close(done)
+	}()
+	_, _ = io.Copy(b, a)
+	closeWrite(b)
+	<-done
+}
+
+func closeWrite(c net.Conn) {
+	if cw, ok := c.(interface{ CloseWrite() error }); ok {
+		_ = cw.CloseWrite()
+		return
+	}
+	_ = c.Close()
+}

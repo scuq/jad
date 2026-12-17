@@ -1,0 +1,170 @@
+// Package proto is the protocol between the daemon and the guest. A frame is
+// a 4-byte big-endian length, one type byte, and the payload. The length
+// counts the type byte and the payload.
+package proto
+
+import (
+	"encoding/binary"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+)
+
+// MaxFrame is the largest frame that Read accepts. Both sides send terminal
+// data in chunks far below it, so a larger frame is an error of the peer.
+const MaxFrame = 1 << 20
+
+// Type is the kind of a frame.
+type Type byte
+
+// The frame types.
+const (
+	THello Type = 1 // guest to daemon, first frame: Hello as JSON
+	TReq   Type = 2 // daemon to guest: Req as JSON
+	TResp  Type = 3 // guest to daemon: Resp as JSON
+	TEvent Type = 4 // guest to daemon: Event as JSON
+	TTerm  Type = 5 // both ways: 4-byte session ID, then terminal bytes
+)
+
+// ErrFrameSize reports a frame with a length of zero or above MaxFrame.
+var ErrFrameSize = errors.New("proto: frame size out of range")
+
+// Write sends one frame with one call of w.Write.
+func Write(w io.Writer, t Type, payload []byte) error {
+	if len(payload)+1 > MaxFrame {
+		return ErrFrameSize
+	}
+	buf := make([]byte, 5+len(payload))
+	binary.BigEndian.PutUint32(buf, uint32(len(payload)+1))
+	buf[4] = byte(t)
+	copy(buf[5:], payload)
+	_, err := w.Write(buf)
+	return err
+}
+
+// WriteJSON sends v as the payload of one frame.
+func WriteJSON(w io.Writer, t Type, v any) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+	return Write(w, t, b)
+}
+
+// Read returns the next frame.
+func Read(r io.Reader) (Type, []byte, error) {
+	var head [5]byte
+	if _, err := io.ReadFull(r, head[:]); err != nil {
+		return 0, nil, err
+	}
+	n := binary.BigEndian.Uint32(head[:4])
+	if n == 0 || n > MaxFrame {
+		return 0, nil, ErrFrameSize
+	}
+	payload := make([]byte, n-1)
+	if _, err := io.ReadFull(r, payload); err != nil {
+		return 0, nil, err
+	}
+	return Type(head[4]), payload, nil
+}
+
+// Term builds the payload of a TTerm frame.
+func Term(session uint32, data []byte) []byte {
+	buf := make([]byte, 4+len(data))
+	binary.BigEndian.PutUint32(buf, session)
+	copy(buf[4:], data)
+	return buf
+}
+
+// SplitTerm returns the session ID and the terminal bytes of a TTerm payload.
+func SplitTerm(payload []byte) (uint32, []byte, error) {
+	if len(payload) < 4 {
+		return 0, nil, fmt.Errorf("proto: terminal frame of %d bytes", len(payload))
+	}
+	return binary.BigEndian.Uint32(payload), payload[4:], nil
+}
+
+// Hello is the first frame of the guest.
+type Hello struct {
+	Proto   int    `json:"proto"`
+	Version string `json:"version"`
+}
+
+// Req is a call from the daemon.
+type Req struct {
+	ID     uint64          `json:"id"`
+	Method string          `json:"method"`
+	Params json.RawMessage `json:"params,omitempty"`
+}
+
+// Resp is the answer to the Req with the same ID.
+type Resp struct {
+	ID     uint64          `json:"id"`
+	Result json.RawMessage `json:"result,omitempty"`
+	Error  string          `json:"error,omitempty"`
+}
+
+// Event is a message from the guest that answers no call.
+type Event struct {
+	Topic string          `json:"topic"`
+	Data  json.RawMessage `json:"data,omitempty"`
+}
+
+// The methods of the guest.
+const (
+	MPing          = "ping"
+	MSessionStart  = "session.start"  // SessionStart -> SessionInfo
+	MSessionList   = "session.list"   // -> []SessionInfo
+	MSessionReplay = "session.replay" // SessionRef -> nothing, after the buffer as TTerm frames
+	MSessionResize = "session.resize" // SessionResize
+	MSessionSignal = "session.signal" // SessionSignal
+	MSessionRemove = "session.remove" // SessionRef, for a session that exited
+)
+
+// TopicSessionExit is the topic of the event with a SessionInfo that the
+// guest sends when the process of a session ends.
+const TopicSessionExit = "session.exit"
+
+// SessionStart starts a process on a new pseudoterminal.
+type SessionStart struct {
+	Name string   `json:"name"`
+	Kind string   `json:"kind"`
+	Argv []string `json:"argv"`
+	Env  []string `json:"env,omitempty"` // KEY=VALUE, added to the environment of the guest
+	Dir  string   `json:"dir,omitempty"`
+	Cols uint16   `json:"cols"`
+	Rows uint16   `json:"rows"`
+}
+
+// SessionInfo describes a session. It never holds the environment, because
+// that can hold a secret.
+type SessionInfo struct {
+	ID       uint32   `json:"id"`
+	Name     string   `json:"name"`
+	Kind     string   `json:"kind"`
+	Argv     []string `json:"argv"`
+	Running  bool     `json:"running"`
+	ExitCode int      `json:"exit_code"`
+	Started  int64    `json:"started"` // Unix seconds
+	Cols     uint16   `json:"cols"`
+	Rows     uint16   `json:"rows"`
+}
+
+// SessionRef names one session.
+type SessionRef struct {
+	ID uint32 `json:"id"`
+}
+
+// SessionResize sets the size of the pseudoterminal.
+type SessionResize struct {
+	ID   uint32 `json:"id"`
+	Cols uint16 `json:"cols"`
+	Rows uint16 `json:"rows"`
+}
+
+// SessionSignal sends a signal to the process group of a session.
+type SessionSignal struct {
+	ID     uint32 `json:"id"`
+	Signal int    `json:"signal"`
+}
