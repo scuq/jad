@@ -1,0 +1,8 @@
+# Build output.
+/aditor
+/internal/web/dist/
+/internal/guestbin/bin/
+/web/node_modules/
+
+# Local Claude Code settings.
+.claude/settings.local.json

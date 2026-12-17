@@ -1,0 +1,40 @@
+/* The design tokens. Components, Monaco and xterm.js read these names and
+   never a hex value of their own. */
+:root[data-theme="noir"] {
+  color-scheme: dark;
+  --bg: #141414;
+  --surface: #1c1c1c;
+  --terminal-bg: #181818;
+  --chrome: #242424;
+  --border: #343434;
+  --selection: #303030;
+  --active-line: #222222;
+  --fg: #d0d0d0;
+  --fg-muted: #909090;
+  --fg-bright: #eeeeee;
+  --line-number: #696969;
+  --accent: #e05252;
+  --accent-soft: #e36a6a;
+  --attention: #dfbc68;
+  --sage: #a2aaa0;
+  --success: #899e89;
+  --error: #ff6565;
+  --scrollbar: #505050;
+  --font-ui: system-ui, sans-serif;
+  --font-code: "JetBrains Mono", ui-monospace, monospace;
+  --radius: 5px;
+  --space-1: 4px;
+  --space-2: 8px;
+  --row: 28px;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--fg);
+  font: 13px / 1.4 var(--font-ui);
+}
