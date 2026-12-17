@@ -1,0 +1,68 @@
+// Package paths gives the host directories of aditor.
+package paths
+
+import (
+	"errors"
+	"os"
+	"path/filepath"
+)
+
+// Paths are the directories of aditor on the host. Tests fill the struct
+// with temporary directories.
+type Paths struct {
+	State   string // repos, audit log, guest binary, scratch directories
+	Runtime string // sockets, below XDG_RUNTIME_DIR
+	Config  string // the secret store and the master key
+	Home    string // the home directory of the user; repos must be below it
+}
+
+// Resolve reads the XDG variables. XDG_RUNTIME_DIR is necessary: without a
+// systemd user session there is no place for the sockets.
+func Resolve() (Paths, error) {
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return Paths{}, err
+	}
+	rt := os.Getenv("XDG_RUNTIME_DIR")
+	if rt == "" {
+		return Paths{}, errors.New("XDG_RUNTIME_DIR is not set: aditor needs a systemd user session")
+	}
+	return Paths{
+		State:   filepath.Join(xdg("XDG_STATE_HOME", home, ".local/state"), "aditor"),
+		Runtime: filepath.Join(rt, "aditor"),
+		Config:  filepath.Join(xdg("XDG_CONFIG_HOME", home, ".config"), "aditor"),
+		Home:    home,
+	}, nil
+}
+
+func xdg(name, home, def string) string {
+	if v := os.Getenv(name); filepath.IsAbs(v) {
+		return v
+	}
+	return filepath.Join(home, def)
+}
+
+// DaemonSocket is the control socket of the daemon for the CLI.
+func (p Paths) DaemonSocket() string { return filepath.Join(p.Runtime, "daemon.sock") }
+
+// Instance is the directory of the sockets of one repo container. The
+// container mounts it read-only at /run/aditor.
+func (p Paths) Instance(id string) string { return filepath.Join(p.Runtime, "i", id) }
+
+// Registry is the file with the registered repos.
+func (p Paths) Registry() string { return filepath.Join(p.State, "repos.json") }
+
+// Audit is the append-only audit log.
+func (p Paths) Audit() string { return filepath.Join(p.State, "audit.jsonl") }
+
+// Guest is the aditor-guest binary with the given hash.
+func (p Paths) Guest(hash string) string {
+	return filepath.Join(p.State, "guest", "aditor-guest-"+hash)
+}
+
+// RepoState is the host directory of one repo, outside the repo.
+func (p Paths) RepoState(id string) string { return filepath.Join(p.State, "repos", id) }
+
+// Scratch is the directory that the host and the container share at
+// /scratch. It is outside the repo, so nothing in it goes into git.
+func (p Paths) Scratch(id string) string { return filepath.Join(p.RepoState(id), "scratch") }

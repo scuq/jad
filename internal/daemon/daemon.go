@@ -1,0 +1,593 @@
+// Package daemon is aditord: it knows all repos, starts and stops their
+// containers, and holds the connection to the guest of each container.
+package daemon
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"log/slog"
+	"net"
+	"os"
+	"path/filepath"
+	"sync"
+	"time"
+
+	"github.com/scuq/aditor/internal/audit"
+	"github.com/scuq/aditor/internal/fsutil"
+	"github.com/scuq/aditor/internal/guestbin"
+	"github.com/scuq/aditor/internal/guestclient"
+	"github.com/scuq/aditor/internal/paths"
+	"github.com/scuq/aditor/internal/peercred"
+	"github.com/scuq/aditor/internal/podman"
+	"github.com/scuq/aditor/internal/proto"
+	"github.com/scuq/aditor/internal/registry"
+	"github.com/scuq/aditor/internal/version"
+)
+
+// DefaultImage is the image that "aditor image build" makes.
+const DefaultImage = "localhost/aditor:latest"
+
+// Errors of the daemon.
+var (
+	ErrRunning = errors.New("the container of the repo runs: stop it first")
+	ErrNoGuest = errors.New("the guest of the repo is not connected")
+	ErrBadKind = errors.New("unknown session kind: use shell, claude, or codex")
+	ErrNoImage = errors.New("the image does not exist")
+)
+
+// Options configure a Daemon.
+type Options struct {
+	Paths   paths.Paths
+	Runtime podman.Runtime
+	Image   string // the image of a repo that names none; DefaultImage if empty
+	Log     *slog.Logger
+	// SessionDir is the directory where a session starts; WorkDir if empty.
+	// Tests that run the guest on the host set it.
+	SessionDir string
+	// OnTerm gets the terminal output of all sessions. If it is nil, the
+	// daemon drops the output.
+	OnTerm func(repo string, session uint32, data []byte)
+}
+
+// Daemon is the state of aditord.
+type Daemon struct {
+	opt       Options
+	log       *slog.Logger
+	reg       *registry.Store
+	audit     *audit.Log
+	guestPath string
+
+	mu   sync.Mutex
+	inst map[string]*instance   // by repo ID, for each started container
+	ops  map[string]*sync.Mutex // serializes start, stop and remove of one repo
+}
+
+// instance is the daemon side of one container: the listener of ctl.sock
+// and the connection of the guest.
+type instance struct {
+	repo      string
+	container string
+	dir       string
+	ln        *net.UnixListener
+
+	mu     sync.Mutex
+	pid    int // host process ID of process 1 of the container
+	client *guestclient.Client
+}
+
+// New opens the state and writes the guest binary. It starts no container.
+func New(opt Options) (*Daemon, error) {
+	opt.Image = cmpOr(opt.Image, DefaultImage)
+	opt.SessionDir = cmpOr(opt.SessionDir, WorkDir)
+	log := opt.Log
+	if log == nil {
+		log = slog.New(slog.DiscardHandler)
+	}
+	for _, dir := range []string{opt.Paths.State, opt.Paths.Runtime} {
+		if err := os.MkdirAll(dir, 0o700); err != nil {
+			return nil, err
+		}
+		if err := os.Chmod(dir, 0o700); err != nil {
+			return nil, err
+		}
+	}
+	reg, err := registry.Open(opt.Paths.Registry(), opt.Paths.Home)
+	if err != nil {
+		return nil, err
+	}
+	au, err := audit.Open(opt.Paths.Audit())
+	if err != nil {
+		return nil, err
+	}
+	// The name holds the hash, so a new build never replaces the binary of
+	// a container that runs.
+	guestPath := opt.Paths.Guest(guestbin.Hash())
+	if _, err := os.Stat(guestPath); err != nil {
+		if err := fsutil.WriteAtomic(guestPath, guestbin.Binary, 0o755); err != nil {
+			return nil, fmt.Errorf("write the guest binary: %w", err)
+		}
+	}
+	return &Daemon{
+		opt: opt, log: log, reg: reg, audit: au, guestPath: guestPath,
+		inst: map[string]*instance{}, ops: map[string]*sync.Mutex{},
+	}, nil
+}
+
+// Reconcile finds the containers that run from an earlier daemon and opens
+// their sockets, so their guests connect again. It does not stop a
+// container: a container of an unknown repo stays, and the log tells why.
+func (d *Daemon) Reconcile(ctx context.Context) error {
+	list, err := d.opt.Runtime.List(ctx, map[string]string{podman.LabelManaged: "true"})
+	if err != nil {
+		return err
+	}
+	n := 0
+	for _, c := range list {
+		id := c.Labels[podman.LabelRepo]
+		r, ok := d.reg.Get(id)
+		if !ok {
+			d.log.Warn("container of an unknown repo", "container", c.Name, "repo", id)
+			continue
+		}
+		if c.State != "running" || c.Name != ContainerName(r) {
+			continue
+		}
+		info, err := d.opt.Runtime.Inspect(ctx, c.Name)
+		if err != nil || !info.Running {
+			continue
+		}
+		if _, err := d.attach(id, c.Name, info.Pid); err != nil {
+			d.log.Error("cannot open the guest socket", "repo", id, "err", err)
+			continue
+		}
+		n++
+	}
+	d.record("daemon", "daemon.start", "", map[string]any{"version": version.Version, "running": n}, nil)
+	return nil
+}
+
+// Close closes the sockets and the guest connections. The containers keep
+// running, and their guests connect to the next daemon.
+func (d *Daemon) Close() {
+	d.mu.Lock()
+	list := make([]*instance, 0, len(d.inst))
+	for _, in := range d.inst {
+		list = append(list, in)
+	}
+	d.mu.Unlock()
+	for _, in := range list {
+		_ = in.ln.Close()
+		in.mu.Lock()
+		if in.client != nil {
+			in.client.Close()
+		}
+		in.mu.Unlock()
+	}
+	_ = d.audit.Close()
+}
+
+// lockRepo serializes the changes of one repo and returns the unlock.
+func (d *Daemon) lockRepo(id string) func() {
+	d.mu.Lock()
+	m := d.ops[id]
+	if m == nil {
+		m = &sync.Mutex{}
+		d.ops[id] = m
+	}
+	d.mu.Unlock()
+	m.Lock()
+	return m.Unlock
+}
+
+func (d *Daemon) record(actor, action, repo string, detail map[string]any, err error) {
+	if aerr := d.audit.Record(actor, action, repo, detail, err); aerr != nil {
+		d.log.Error("audit log", "err", aerr)
+	}
+}
+
+// attach opens ctl.sock of the repo. The caller holds the repo lock.
+func (d *Daemon) attach(id, container string, pid int) (*instance, error) {
+	d.mu.Lock()
+	in := d.inst[id]
+	d.mu.Unlock()
+	if in != nil {
+		in.mu.Lock()
+		in.pid = pid
+		in.mu.Unlock()
+		return in, nil
+	}
+	dir := d.opt.Paths.Instance(id)
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return nil, err
+	}
+	sock := filepath.Join(dir, "ctl.sock")
+	_ = os.Remove(sock) // a socket that an earlier daemon left
+	ln, err := net.ListenUnix("unix", &net.UnixAddr{Name: sock, Net: "unix"})
+	if err != nil {
+		return nil, err
+	}
+	in = &instance{repo: id, container: container, dir: dir, ln: ln, pid: pid}
+	d.mu.Lock()
+	d.inst[id] = in
+	d.mu.Unlock()
+	go d.acceptLoop(in)
+	return in, nil
+}
+
+// detach closes the socket of the repo and removes its directory. The
+// caller holds the repo lock.
+func (d *Daemon) detach(id string) {
+	d.mu.Lock()
+	in := d.inst[id]
+	delete(d.inst, id)
+	d.mu.Unlock()
+	if in == nil {
+		return
+	}
+	_ = in.ln.Close()
+	in.mu.Lock()
+	c := in.client
+	in.client = nil
+	in.mu.Unlock()
+	if c != nil {
+		c.Close()
+	}
+	_ = os.RemoveAll(in.dir)
+}
+
+func (d *Daemon) setPid(id string, pid int) {
+	d.mu.Lock()
+	in := d.inst[id]
+	d.mu.Unlock()
+	if in != nil {
+		in.mu.Lock()
+		in.pid = pid
+		in.mu.Unlock()
+	}
+}
+
+func (d *Daemon) acceptLoop(in *instance) {
+	for {
+		conn, err := in.ln.AcceptUnix()
+		if err != nil {
+			return
+		}
+		go d.handshake(in, conn)
+	}
+}
+
+// handshake accepts a connection only from process 1 of the container. A
+// different process in the container can also reach the socket, and the
+// kernel, not the peer, gives the process ID.
+func (d *Daemon) handshake(in *instance, conn *net.UnixConn) {
+	pid, _, err := peercred.Of(conn)
+	if err != nil {
+		_ = conn.Close()
+		return
+	}
+	in.mu.Lock()
+	want := in.pid
+	in.mu.Unlock()
+	if pid != want {
+		// The guest can dial before the daemon knows the process ID of a
+		// new container. Ask podman one time.
+		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		info, err := d.opt.Runtime.Inspect(ctx, in.container)
+		cancel()
+		if err == nil && info.Running {
+			want = info.Pid
+			in.mu.Lock()
+			in.pid = want
+			in.mu.Unlock()
+		}
+	}
+	if want == 0 || pid != want {
+		d.record("daemon", "guest.refused", in.repo, map[string]any{
+			"peer_pid": pid, "container_pid": want, "reason": "not process 1 of the container",
+		}, nil)
+		_ = conn.Close()
+		return
+	}
+	c, err := guestclient.New(conn, &handler{d: d, repo: in.repo})
+	if err != nil {
+		d.log.Warn("guest handshake", "repo", in.repo, "err", err)
+		_ = conn.Close()
+		return
+	}
+	if c.Hello.Proto != version.Proto {
+		d.record("daemon", "guest.refused", in.repo, map[string]any{
+			"proto": c.Hello.Proto, "reason": "other protocol version: restart the container",
+		}, nil)
+		c.Close()
+		return
+	}
+	if len(c.Hello.Version) > 64 {
+		c.Hello.Version = c.Hello.Version[:64]
+	}
+	in.mu.Lock()
+	old := in.client
+	in.client = c
+	in.mu.Unlock()
+	if old != nil {
+		old.Close()
+	}
+	d.log.Info("guest connected", "repo", in.repo, "version", c.Hello.Version)
+	err = c.Serve()
+	in.mu.Lock()
+	if in.client == c {
+		in.client = nil
+	}
+	in.mu.Unlock()
+	d.log.Info("guest disconnected", "repo", in.repo, "err", err)
+}
+
+// handler gets what a guest sends. All of it is untrusted input.
+type handler struct {
+	d    *Daemon
+	repo string
+}
+
+func (h *handler) Term(session uint32, data []byte) {
+	if h.d.opt.OnTerm != nil {
+		h.d.opt.OnTerm(h.repo, session, data)
+	}
+}
+
+func (h *handler) Event(ev proto.Event) {
+	if ev.Topic != proto.TopicSessionExit {
+		return
+	}
+	var info proto.SessionInfo
+	if json.Unmarshal(ev.Data, &info) != nil {
+		return
+	}
+	h.d.record("guest", "session.exit", h.repo, map[string]any{"session": info.ID, "exit_code": info.ExitCode}, nil)
+}
+
+// GuestStatus is the state of the connection to a guest.
+type GuestStatus struct {
+	Connected bool   `json:"connected"`
+	Version   string `json:"version,omitempty"`
+}
+
+// RepoStatus is a repo with the state of its container.
+type RepoStatus struct {
+	registry.Repo
+	State     string      `json:"state"` // stopped, or the podman state of the container
+	Container string      `json:"container,omitempty"`
+	Guest     GuestStatus `json:"guest"`
+}
+
+// Status returns all repos with the state of their containers.
+func (d *Daemon) Status(ctx context.Context) ([]RepoStatus, error) {
+	list, err := d.opt.Runtime.List(ctx, map[string]string{podman.LabelManaged: "true"})
+	if err != nil {
+		return nil, err
+	}
+	byName := map[string]podman.Container{}
+	for _, c := range list {
+		byName[c.Name] = c
+	}
+	out := []RepoStatus{}
+	for _, r := range d.reg.List() {
+		st := RepoStatus{Repo: r, State: "stopped"}
+		if c, ok := byName[ContainerName(r)]; ok && c.Labels[podman.LabelRepo] == r.ID {
+			st.State, st.Container = c.State, c.Name
+		}
+		d.mu.Lock()
+		in := d.inst[r.ID]
+		d.mu.Unlock()
+		if in != nil {
+			in.mu.Lock()
+			if in.client != nil {
+				st.Guest = GuestStatus{Connected: true, Version: in.client.Hello.Version}
+			}
+			in.mu.Unlock()
+		}
+		out = append(out, st)
+	}
+	return out, nil
+}
+
+// StatusOf returns the status of one repo.
+func (d *Daemon) StatusOf(ctx context.Context, id string) (RepoStatus, error) {
+	all, err := d.Status(ctx)
+	if err != nil {
+		return RepoStatus{}, err
+	}
+	for _, st := range all {
+		if st.ID == id {
+			return st, nil
+		}
+	}
+	return RepoStatus{}, registry.ErrNotFound
+}
+
+// AddRepo registers a directory.
+func (d *Daemon) AddRepo(path string) (registry.Repo, bool, error) {
+	r, created, err := d.reg.Add(path)
+	if created {
+		d.record("user", "repo.add", r.ID, map[string]any{"path": r.Path}, nil)
+	}
+	return r, created, err
+}
+
+// RemoveRepo unregisters a repo whose container does not run. With volumes,
+// it also removes the home volume and the scratch directory of the repo.
+// The directory of the repo stays.
+func (d *Daemon) RemoveRepo(ctx context.Context, id string, volumes bool) error {
+	defer d.lockRepo(id)()
+	r, ok := d.reg.Get(id)
+	if !ok {
+		return registry.ErrNotFound
+	}
+	name := ContainerName(r)
+	info, err := d.opt.Runtime.Inspect(ctx, name)
+	switch {
+	case err == nil && info.Running:
+		return ErrRunning
+	case err == nil:
+		if err := d.opt.Runtime.Remove(ctx, name); err != nil {
+			return err
+		}
+	case !errors.Is(err, podman.ErrNotFound):
+		return err
+	}
+	d.detach(id)
+	if err := d.reg.Remove(id); err != nil {
+		return err
+	}
+	if volumes {
+		err = d.opt.Runtime.VolumeRemove(ctx, HomeVolume(id))
+		if rerr := os.RemoveAll(d.opt.Paths.RepoState(id)); err == nil {
+			err = rerr
+		}
+	}
+	d.record("user", "repo.remove", id, map[string]any{"path": r.Path, "volumes": volumes}, err)
+	return err
+}
+
+// Start starts the container of the repo. If it runs, Start only makes sure
+// that its socket is open.
+func (d *Daemon) Start(ctx context.Context, id string) error {
+	defer d.lockRepo(id)()
+	r, ok := d.reg.Get(id)
+	if !ok {
+		return registry.ErrNotFound
+	}
+	rt := d.opt.Runtime
+	name := ContainerName(r)
+	info, err := rt.Inspect(ctx, name)
+	switch {
+	case err == nil && info.Running:
+		_, err := d.attach(id, name, info.Pid)
+		return err
+	case err == nil:
+		// A stopped container has an old spec. The state that must stay is
+		// in the volumes and the scratch directory.
+		if err := rt.Remove(ctx, name); err != nil {
+			return err
+		}
+	case !errors.Is(err, podman.ErrNotFound):
+		return err
+	}
+
+	image := cmpOr(r.Image, d.opt.Image)
+	exists, err := rt.ImageExists(ctx, image)
+	if err != nil {
+		return err
+	}
+	if !exists {
+		return fmt.Errorf("%w: %s (run 'aditor image build')", ErrNoImage, image)
+	}
+	home, err := rt.ImageHome(ctx, image)
+	if err != nil {
+		return err
+	}
+	if err := os.MkdirAll(d.opt.Paths.Scratch(id), 0o700); err != nil {
+		return err
+	}
+	spec, err := d.spec(r, name, image, home)
+	if err != nil {
+		return err
+	}
+	argv, err := spec.Argv()
+	if err != nil {
+		return err
+	}
+	// The socket must exist before the guest starts.
+	if _, err := d.attach(id, name, 0); err != nil {
+		return err
+	}
+	if err := rt.Create(ctx, argv); err != nil {
+		d.detach(id)
+		d.record("user", "repo.start", id, map[string]any{"image": image}, err)
+		return err
+	}
+	if info, err := rt.Inspect(ctx, name); err == nil {
+		d.setPid(id, info.Pid)
+	}
+	d.record("user", "repo.start", id, map[string]any{"container": name, "image": image}, nil)
+	return nil
+}
+
+// Stop stops and removes the container of the repo. The guest ends all
+// sessions first.
+func (d *Daemon) Stop(ctx context.Context, id string) error {
+	defer d.lockRepo(id)()
+	r, ok := d.reg.Get(id)
+	if !ok {
+		return registry.ErrNotFound
+	}
+	name := ContainerName(r)
+	err := d.opt.Runtime.Stop(ctx, name, 10*time.Second)
+	if err == nil {
+		err = d.opt.Runtime.Remove(ctx, name)
+	}
+	d.detach(id)
+	d.record("user", "repo.stop", id, map[string]any{"container": name}, err)
+	return err
+}
+
+func (d *Daemon) guest(id string) (*guestclient.Client, error) {
+	if _, ok := d.reg.Get(id); !ok {
+		return nil, registry.ErrNotFound
+	}
+	d.mu.Lock()
+	in := d.inst[id]
+	d.mu.Unlock()
+	if in == nil {
+		return nil, ErrNoGuest
+	}
+	in.mu.Lock()
+	defer in.mu.Unlock()
+	if in.client == nil {
+		return nil, ErrNoGuest
+	}
+	return in.client, nil
+}
+
+// Sessions returns the sessions of the repo.
+func (d *Daemon) Sessions(ctx context.Context, id string) ([]proto.SessionInfo, error) {
+	c, err := d.guest(id)
+	if err != nil {
+		return nil, err
+	}
+	list := []proto.SessionInfo{}
+	err = c.Call(ctx, proto.MSessionList, nil, &list)
+	return list, err
+}
+
+// sessionArgv are the commands of the session kinds.
+var sessionArgv = map[string][]string{
+	"shell":  {"bash", "-l"},
+	"claude": {"claude"},
+	"codex":  {"codex"},
+}
+
+// StartSession starts a session of a kind in the container of the repo.
+func (d *Daemon) StartSession(ctx context.Context, id, kind string, cols, rows uint16) (proto.SessionInfo, error) {
+	argv, ok := sessionArgv[kind]
+	if !ok {
+		return proto.SessionInfo{}, ErrBadKind
+	}
+	c, err := d.guest(id)
+	if err != nil {
+		return proto.SessionInfo{}, err
+	}
+	var info proto.SessionInfo
+	err = c.Call(ctx, proto.MSessionStart, proto.SessionStart{
+		Name: kind, Kind: kind, Argv: argv, Dir: d.opt.SessionDir, Cols: cols, Rows: rows,
+	}, &info)
+	d.record("user", "session.start", id, map[string]any{"kind": kind, "session": info.ID}, err)
+	return info, err
+}
+
+func cmpOr(a, b string) string {
+	if a != "" {
+		return a
+	}
+	return b
+}

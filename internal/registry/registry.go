@@ -1,0 +1,217 @@
+// Package registry holds the repos that the user registered with aditor. It
+// is the only source of repo settings: a file in a repo never changes them,
+// because the agent can write every file in the repo.
+package registry
+
+import (
+	"cmp"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"regexp"
+	"slices"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/scuq/aditor/internal/fsutil"
+)
+
+// GitMode controls the access of the container to the .git directory.
+type GitMode string
+
+// The git modes.
+const (
+	// GitReadOnly mounts .git read-only.
+	GitReadOnly GitMode = "read-only"
+	// GitGuarded mounts .git/hooks and .git/config read-only, so an agent
+	// cannot plant a hook or a filter that runs later on the host.
+	GitGuarded GitMode = "guarded"
+	// GitReadWrite gives full access.
+	GitReadWrite GitMode = "read-write"
+)
+
+// Repo is one registered repo.
+type Repo struct {
+	ID      string    `json:"id"`
+	Path    string    `json:"path"`
+	Name    string    `json:"name"`
+	Added   time.Time `json:"added"`
+	GitMode GitMode   `json:"git_mode"`
+	Image   string    `json:"image,omitempty"`
+	Memory  string    `json:"memory,omitempty"`
+	CPUs    string    `json:"cpus,omitempty"`
+}
+
+// Errors of the registry.
+var (
+	ErrNotFound = errors.New("no such repo")
+	ErrBadPath  = errors.New("path is not usable as a repo")
+)
+
+// IDLength is the number of hex characters in a repo ID.
+const IDLength = 12
+
+const fileVersion = 1
+
+type fileData struct {
+	Version int    `json:"version"`
+	Repos   []Repo `json:"repos"`
+}
+
+// Store is the registry, kept in one JSON file.
+type Store struct {
+	path string
+	home string
+
+	mu    sync.Mutex
+	repos map[string]Repo
+}
+
+// Open reads the registry at path. Repos must be below home.
+func Open(path, home string) (*Store, error) {
+	canonHome, err := filepath.EvalSymlinks(home)
+	if err != nil {
+		return nil, err
+	}
+	s := &Store{path: path, home: canonHome, repos: map[string]Repo{}}
+	data, err := os.ReadFile(path)
+	if errors.Is(err, fs.ErrNotExist) {
+		return s, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	var f fileData
+	if err := json.Unmarshal(data, &f); err != nil {
+		return nil, fmt.Errorf("%s: %w", path, err)
+	}
+	if f.Version != fileVersion {
+		return nil, fmt.Errorf("%s: version %d, this aditor reads version %d", path, f.Version, fileVersion)
+	}
+	for _, r := range f.Repos {
+		s.repos[r.ID] = r
+	}
+	return s, nil
+}
+
+// Identity returns the ID and the canonical path of a directory. The ID is
+// the first 12 hex characters of the SHA-256 of the canonical path, so two
+// spellings of one directory give one ID.
+func Identity(path string) (id, canon string, err error) {
+	abs, err := filepath.Abs(path)
+	if err != nil {
+		return "", "", fmt.Errorf("%w: %v", ErrBadPath, err)
+	}
+	canon, err = filepath.EvalSymlinks(abs)
+	if err != nil {
+		return "", "", fmt.Errorf("%w: %v", ErrBadPath, err)
+	}
+	sum := sha256.Sum256([]byte(canon))
+	return hex.EncodeToString(sum[:])[:IDLength], canon, nil
+}
+
+// Add registers the directory at path. If it is registered already, Add
+// returns the repo and false.
+func (s *Store) Add(path string) (Repo, bool, error) {
+	id, canon, err := Identity(path)
+	if err != nil {
+		return Repo{}, false, err
+	}
+	st, err := os.Stat(canon)
+	if err != nil || !st.IsDir() {
+		return Repo{}, false, fmt.Errorf("%w: %s is not a directory", ErrBadPath, canon)
+	}
+	rel, err := filepath.Rel(s.home, canon)
+	switch {
+	case err != nil || rel == ".." || strings.HasPrefix(rel, "../"):
+		return Repo{}, false, fmt.Errorf("%w: %s is not below the home directory %s", ErrBadPath, canon, s.home)
+	case rel == ".":
+		return Repo{}, false, fmt.Errorf("%w: %s is the home directory", ErrBadPath, canon)
+	}
+
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if r, ok := s.repos[id]; ok {
+		return r, false, nil
+	}
+	r := Repo{
+		ID: id, Path: canon, Name: filepath.Base(canon),
+		Added: time.Now().UTC().Truncate(time.Second), GitMode: GitGuarded,
+	}
+	s.repos[id] = r
+	if err := s.save(); err != nil {
+		delete(s.repos, id)
+		return Repo{}, false, err
+	}
+	return r, true, nil
+}
+
+// Get returns the repo with the ID.
+func (s *Store) Get(id string) (Repo, bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	r, ok := s.repos[id]
+	return r, ok
+}
+
+// List returns all repos, ordered by name and then by ID.
+func (s *Store) List() []Repo {
+	s.mu.Lock()
+	out := make([]Repo, 0, len(s.repos))
+	for _, r := range s.repos {
+		out = append(out, r)
+	}
+	s.mu.Unlock()
+	slices.SortFunc(out, func(a, b Repo) int {
+		return cmp.Or(cmp.Compare(a.Name, b.Name), cmp.Compare(a.ID, b.ID))
+	})
+	return out
+}
+
+// Remove unregisters the repo. It does not touch the directory.
+func (s *Store) Remove(id string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	r, ok := s.repos[id]
+	if !ok {
+		return ErrNotFound
+	}
+	delete(s.repos, id)
+	if err := s.save(); err != nil {
+		s.repos[id] = r
+		return err
+	}
+	return nil
+}
+
+// save writes the registry. The caller holds mu.
+func (s *Store) save() error {
+	f := fileData{Version: fileVersion, Repos: make([]Repo, 0, len(s.repos))}
+	for _, r := range s.repos {
+		f.Repos = append(f.Repos, r)
+	}
+	slices.SortFunc(f.Repos, func(a, b Repo) int { return cmp.Compare(a.ID, b.ID) })
+	data, err := json.MarshalIndent(f, "", "  ")
+	if err != nil {
+		return err
+	}
+	return fsutil.WriteAtomic(s.path, append(data, '\n'), 0o600)
+}
+
+var slugStrip = regexp.MustCompile(`[^A-Za-z0-9._]+`)
+
+// Slug makes a name safe for a container name or a hostname: letters,
+// digits, dot, and underscore, joined by dashes, 24 characters at most.
+func Slug(name string) string {
+	s := strings.Trim(slugStrip.ReplaceAllString(name, "-"), "-.")
+	if len(s) > 24 {
+		s = strings.TrimRight(s[:24], "-.")
+	}
+	return s
+}

@@ -1,0 +1,11 @@
+# The git config of the container user. The host ~/.gitconfig never goes
+# into a container.
+[safe]
+	directory = /work
+[gc]
+	# gc writes to .git, which is read-only in the read-only git mode.
+	auto = 0
+[core]
+	fsmonitor = false
+[init]
+	defaultBranch = main
