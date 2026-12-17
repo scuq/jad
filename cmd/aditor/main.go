@@ -12,7 +12,11 @@ import (
 const usage = `usage: aditor COMMAND [ARGS]
 
 daemon and host:
-  daemon                     run the daemon in the foreground
+  daemon [--listen ADDR] [--pam-service NAME]
+                             run the daemon in the foreground; the web
+                             interface listens on ADDR (127.0.0.1:7433)
+  open [--print]             log in to the web interface in the browser with
+                             a one-time link; --print only prints the link
   install [--now]            write the systemd user unit; --now also starts it
   image build [--no-cache]   build the image localhost/aditor:latest
   doctor                     check the host
@@ -56,7 +60,9 @@ func run(args []string) int {
 	}
 	switch args[0] {
 	case "daemon":
-		return cmdDaemon()
+		return cmdDaemon(args[1:])
+	case "open":
+		return cmdOpen(args[1:])
 	case "install":
 		return cmdInstall(args[1:])
 	case "image":

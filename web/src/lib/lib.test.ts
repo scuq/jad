@@ -1,0 +1,31 @@
+import { describe, expect, it } from "vitest";
+import { ticketFromHash } from "./auth";
+import { type Envelope, isNewer } from "./realtime";
+
+describe("ticketFromHash", () => {
+  it("takes only a ticket of 64 hexadecimal characters", () => {
+    const t = "a".repeat(64);
+    expect(ticketFromHash(`#ticket=${t}`)).toBe(t);
+    expect(ticketFromHash(`#ticket=${t}&x=1`)).toBeNull();
+    expect(ticketFromHash("#ticket=abc")).toBeNull();
+    expect(ticketFromHash("")).toBeNull();
+  });
+});
+
+describe("isNewer", () => {
+  const env = (topic: string, seq: number): Envelope => ({
+    v: 1,
+    type: "snapshot",
+    topic,
+    seq,
+  });
+
+  it("drops an older snapshot of the same topic", () => {
+    const last = new Map<string, number>();
+    expect(isNewer(last, env("repos", 5))).toBe(true);
+    expect(isNewer(last, env("repos", 3))).toBe(false);
+    expect(isNewer(last, env("repos", 5))).toBe(false);
+    expect(isNewer(last, env("egress.requests", 4))).toBe(true);
+    expect(isNewer(last, env("repos", 6))).toBe(true);
+  });
+});

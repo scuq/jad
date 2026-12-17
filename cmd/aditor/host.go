@@ -148,6 +148,12 @@ func cmdDoctor() int {
 		}
 		report(derr == nil, true, "daemon", "the daemon answers on "+p.DaemonSocket())
 	}
+	if err == nil {
+		_, cerr := os.Stat(p.TLS() + "/ca.pem")
+		report(cerr == nil, true, "tls ca", p.TLS()+"/ca.pem exists: trust it in the browser one time (the daemon makes it at its first start)")
+	}
+	_, perr := os.Stat("/etc/pam.d/aditor")
+	report(perr == nil, true, "pam", "/etc/pam.d/aditor exists (without it, the password login uses /etc/pam.d/other)")
 	if failed {
 		return 1
 	}

@@ -2,15 +2,18 @@
 
 ## BLUF
 
-aditor runs Claude Code, Codex, and a shell in one rootless podman container per repo, controlled by one daemon per user.
-The daemon, the container lifecycle, the guest process that owns the terminals, and the egress proxy work from the command line.
-A container reaches the network only through the daemon, with rules for each repo that end.
-The web workbench and the secret store come next.
+aditor runs Claude Code, Codex, and a shell in one rootless podman container per repo, under one daemon per user.
+The daemon, the containers, the terminals, and the egress proxy work from the command line.
+A container reaches the network only through the daemon, with rules that end.
+The web interface on `127.0.0.1:7433` has a PAM password login and shows the repos.
+The terminal panes, the editor, and the secret store come next.
 Build the image with `aditor image build` first.
 
 ## Usage
 
-**aditor** **daemon**
+**aditor** **daemon** [**--listen** *addr*] [**--pam-service** *name*]
+
+**aditor** **open** [**--print**]
 
 **aditor** **install** [**--now**]
 
@@ -100,12 +103,51 @@ It connects to the address that it checked, so a second DNS answer cannot change
 `egress log` shows the last 500 connections of a repo, allowed and refused.
 The audit log records each allow, answer, revoke, and expiry.
 
+### Web interface
+
+The daemon serves the web interface at `https://127.0.0.1:7433` with TLS 1.3 and HTTP/2.
+A local certificate authority (CA) in `~/.config/aditor/tls` signs the server certificate.
+The daemon makes the CA at its first start.
+The CA can sign only for `localhost`, `127.0.0.0/8`, and `::1`.
+Trust `ca.pem` one time in the browser, as the Examples show.
+
+There are two ways to log in:
+
+- Type the password of your user account. The daemon checks it through PAM, with the service `aditor`.
+- Run `aditor open`. It gets a one-time link from the daemon and opens it in the browser. The link works one time, within 60 seconds.
+
+Both give a session cookie that is valid for 12 hours or until you log out.
+A restart of the daemon ends all sessions.
+After 5 failed passwords, the daemon refuses each login for 30 seconds, and each more failure doubles that time, up to 15 minutes.
+Each failure also waits 2 seconds before the answer.
+The audit log records each login and each refusal, with no password and no ticket.
+
+The daemon refuses a request with a `Host` other than `127.0.0.1:PORT` or `localhost:PORT`, so another site cannot use DNS rebinding.
+It also refuses a request that changes state or opens a WebSocket, unless its `Origin` is the origin of the page.
+The page can run only scripts from the daemon: the Content Security Policy (CSP) permits no inline script and no other host.
+
+The page has two WebSockets.
+`/ws` sends the state of each subscribed topic after each change.
+The topics are the repos, the egress requests, and the rules, the log, and the sessions of each repo.
+`/ws/term` carries the terminals of all repos.
+The daemon keeps the last 512 KiB of output of each session, so a page that attaches again gets the screen back.
+After a restart of the daemon, each guest sends its buffer again.
+
 ### Stop and start
 
 `stop` stops and removes the container.
 The home volume and the scratch directory keep their content for the next `start`.
 
 ## Options
+
+`--listen` *addr*
+: With `daemon`, the address and port of the web interface. It must be a loopback address. The default is `127.0.0.1:7433`.
+
+`--pam-service` *name*
+: With `daemon`, the PAM service of the password login. The default is `aditor`.
+
+`--print`
+: With `open`, print the link and start no browser. Without a graphical session or `xdg-open`, `open` prints the link.
 
 `--now`
 : With `install`, also enable and start the unit.
@@ -167,6 +209,15 @@ The home volume and the scratch directory keep their content for the next `start
 `$XDG_RUNTIME_DIR/aditor/i/ID/ctl.sock`, `$XDG_RUNTIME_DIR/aditor/i/ID/egress.sock`
 : The socket of the guest and the proxy socket of one repo.
 
+`~/.config/aditor/tls/ca.pem`, `~/.config/aditor/tls/ca-key.pem`
+: The local CA of the web interface. The key has mode 0600.
+
+`/etc/pam.d/aditor`
+: The PAM service of the password login. Without it, PAM uses `/etc/pam.d/other`.
+
+`$XDG_RUNTIME_DIR/aditor/open.html`
+: The page that `open` gives the browser. It holds the one-time link, so the link is not in the argument list of the browser.
+
 `~/.config/systemd/user/aditor.service`
 : The unit that `install` writes.
 
@@ -186,9 +237,27 @@ $ aditor session ~/src/example shell
 session 1 (shell) started
 ```
 
+Trust the local CA in Chromium and Firefox on Debian, then open the web interface:
+
+```console
+$ sudo apt install libnss3-tools
+$ certutil -d sql:$HOME/.pki/nssdb -A -t C,, -n aditor -i ~/.config/aditor/tls/ca.pem
+$ aditor open
+opened the workbench in the browser
+```
+
+For Firefox, import `ca.pem` in the certificate settings and select the trust for websites.
+
+On a system where `/etc/pam.d/other` refuses all logins, install a PAM service for aditor:
+
+```console
+$ printf 'auth required pam_unix.so\naccount required pam_unix.so\n' | sudo tee /etc/pam.d/aditor
+```
+
 ## Caveats
 
-- No browser and no command can attach to a session yet. `sessions` shows that the session runs.
+- The page shows the repos, but no terminal yet. The terminal socket works, and the terminal panes come next.
+- The password login answers one password prompt only. A PAM stack that asks for a second factor cannot log in through the page. Use `aditor open`.
 - A repo directory must be below your home directory, and it cannot be the home directory.
 - A `.git` file of a worktree or a submodule gets no mount, so git does not work in that container.
 - A program that ignores `HTTPS_PROXY` and `HTTP_PROXY` has no network.
@@ -198,4 +267,4 @@ session 1 (shell) started
 
 ## See also
 
-docs/spikes.md, podman-run(1), systemd-run(1)
+docs/spikes.md, pam(8), podman-run(1), systemd-run(1)

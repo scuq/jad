@@ -48,9 +48,8 @@ type Options struct {
 	// SessionDir is the directory where a session starts; WorkDir if empty.
 	// Tests that run the guest on the host set it.
 	SessionDir string
-	// OnTerm gets the terminal output of all sessions. If it is nil, the
-	// daemon drops the output.
-	OnTerm func(repo string, session uint32, data []byte)
+	// OnChange gets the topic prefix of each change, for the event socket.
+	OnChange func(prefix string)
 }
 
 // Daemon is the state of aditord.
@@ -65,6 +64,9 @@ type Daemon struct {
 	mu   sync.Mutex
 	inst map[string]*instance   // by repo ID, for each started container
 	ops  map[string]*sync.Mutex // serializes start, stop and remove of one repo
+
+	tmu   sync.Mutex
+	terms map[termKey]*termBuf // the output of each session
 }
 
 // instance is the daemon side of one container: the listener of ctl.sock
@@ -116,6 +118,7 @@ func New(opt Options) (*Daemon, error) {
 	d := &Daemon{
 		opt: opt, log: log, reg: reg, audit: au, guestPath: guestPath,
 		inst: map[string]*instance{}, ops: map[string]*sync.Mutex{},
+		terms: map[termKey]*termBuf{},
 	}
 	// The manager drops the rules that ended while no daemon ran. No proxy
 	// socket is open yet: Reconcile and Start open them.
@@ -124,6 +127,7 @@ func New(opt Options) (*Daemon, error) {
 		DefaultsPath: opt.Paths.EgressDefaults(),
 		Audit:        d.record,
 		Log:          log,
+		OnChange:     func() { d.changed("egress") },
 	})
 	if err != nil {
 		_ = au.Close()
@@ -204,6 +208,11 @@ func (d *Daemon) lockRepo(id string) func() {
 	return m.Unlock
 }
 
+// Record writes an entry to the audit log.
+func (d *Daemon) Record(actor, action, repo string, detail map[string]any, err error) {
+	d.record(actor, action, repo, detail, err)
+}
+
 func (d *Daemon) record(actor, action, repo string, detail map[string]any, err error) {
 	if aerr := d.audit.Record(actor, action, repo, detail, err); aerr != nil {
 		d.log.Error("audit log", "err", aerr)
@@ -266,6 +275,7 @@ func (d *Daemon) detach(id string) {
 		c.Close()
 	}
 	_ = os.RemoveAll(in.dir)
+	d.dropTerms(id, nil)
 }
 
 func (d *Daemon) setPid(id string, pid int) {
@@ -345,6 +355,8 @@ func (d *Daemon) handshake(in *instance, conn *net.UnixConn) {
 		old.Close()
 	}
 	d.log.Info("guest connected", "repo", in.repo, "version", c.Hello.Version)
+	d.changed(TopicRepos)
+	go d.resync(in.repo, c)
 	err = c.Serve()
 	in.mu.Lock()
 	if in.client == c {
@@ -352,6 +364,7 @@ func (d *Daemon) handshake(in *instance, conn *net.UnixConn) {
 	}
 	in.mu.Unlock()
 	d.log.Info("guest disconnected", "repo", in.repo, "err", err)
+	d.changed(TopicRepos)
 }
 
 // handler gets what a guest sends. All of it is untrusted input.
@@ -361,8 +374,8 @@ type handler struct {
 }
 
 func (h *handler) Term(session uint32, data []byte) {
-	if h.d.opt.OnTerm != nil {
-		h.d.opt.OnTerm(h.repo, session, data)
+	if b := h.d.term(h.repo, session, true); b != nil {
+		b.write(data)
 	}
 }
 
@@ -374,7 +387,11 @@ func (h *handler) Event(ev proto.Event) {
 	if json.Unmarshal(ev.Data, &info) != nil {
 		return
 	}
+	if b := h.d.term(h.repo, info.ID, false); b != nil {
+		b.exit(info.ExitCode)
+	}
 	h.d.record("guest", "session.exit", h.repo, map[string]any{"session": info.ID, "exit_code": info.ExitCode}, nil)
+	h.d.changed(TopicSessions + "/" + h.repo)
 }
 
 // GuestStatus is the state of the connection to a guest.
@@ -441,6 +458,7 @@ func (d *Daemon) AddRepo(path string) (registry.Repo, bool, error) {
 	r, created, err := d.reg.Add(path)
 	if created {
 		d.record("user", "repo.add", r.ID, map[string]any{"path": r.Path}, nil)
+		d.changed(TopicRepos)
 	}
 	return r, created, err
 }
@@ -478,6 +496,8 @@ func (d *Daemon) RemoveRepo(ctx context.Context, id string, volumes bool) error 
 		}
 	}
 	d.record("user", "repo.remove", id, map[string]any{"path": r.Path, "volumes": volumes}, err)
+	d.changed(TopicRepos)
+	d.changed("egress")
 	return err
 }
 
@@ -542,6 +562,7 @@ func (d *Daemon) Start(ctx context.Context, id string) error {
 		d.setPid(id, info.Pid)
 	}
 	d.record("user", "repo.start", id, map[string]any{"container": name, "image": image}, nil)
+	d.changed(TopicRepos)
 	return nil
 }
 
@@ -561,6 +582,8 @@ func (d *Daemon) Stop(ctx context.Context, id string) error {
 	d.detach(id)
 	d.egress.EndRepo(id)
 	d.record("user", "repo.stop", id, map[string]any{"container": name}, err)
+	d.changed(TopicRepos)
+	d.changed(TopicSessions + "/" + id)
 	return err
 }
 
@@ -615,6 +638,10 @@ func (d *Daemon) StartSession(ctx context.Context, id, kind string, cols, rows u
 		Name: kind, Kind: kind, Argv: argv, Dir: d.opt.SessionDir, Cols: cols, Rows: rows,
 	}, &info)
 	d.record("user", "session.start", id, map[string]any{"kind": kind, "session": info.ID}, err)
+	if err == nil {
+		d.term(id, info.ID, true)
+		d.changed(TopicSessions + "/" + id)
+	}
 	return info, err
 }
 

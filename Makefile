@@ -9,7 +9,7 @@ GO      ?= go
 PREFIX  ?= $(HOME)/.local
 VERSION ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo 0.0.0-dev)
 LDFLAGS  = -s -w -X github.com/scuq/aditor/internal/version.Version=$(VERSION)
-GOBUILD  = CGO_ENABLED=0 $(GO) build -trimpath -ldflags '$(LDFLAGS)'
+GOBUILD  = $(GO) build -trimpath -ldflags '$(LDFLAGS)'
 GUEST    = internal/guestbin/bin/aditor-guest
 DIST     = internal/web/dist
 
@@ -17,12 +17,13 @@ DIST     = internal/web/dist
 
 all: build
 
+# aditor links libpam through cgo for the password login (ADR-005).
 build: web guest
-	$(GOBUILD) -o aditor ./cmd/aditor
+	CGO_ENABLED=1 $(GOBUILD) -o aditor ./cmd/aditor
 
 # The guest runs in the container, which has the architecture of the host.
 guest:
-	$(GOBUILD) -o $(GUEST) ./cmd/aditor-guest
+	CGO_ENABLED=0 $(GOBUILD) -o $(GUEST) ./cmd/aditor-guest
 
 web: web/node_modules
 	cd web && npm run build

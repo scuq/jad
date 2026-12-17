@@ -572,6 +572,7 @@ func (m *Manager) logConn(repo string, e LogEntry) {
 	}
 	m.logs[repo] = l
 	m.mu.Unlock()
+	m.notify()
 }
 
 // hostAddrs returns the addresses of all interfaces of the host.

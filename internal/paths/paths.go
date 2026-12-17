@@ -62,6 +62,13 @@ func (p Paths) EgressRules() string { return filepath.Join(p.State, "egress.json
 // edits it. The daemon makes it at its first start.
 func (p Paths) EgressDefaults() string { return filepath.Join(p.Config, "egress-default.txt") }
 
+// TLS is the directory of the local CA of the web interface.
+func (p Paths) TLS() string { return filepath.Join(p.Config, "tls") }
+
+// OpenPage is the page that aditor open gives the browser. It holds a
+// one-time ticket, so the ticket is not in the argv of the browser.
+func (p Paths) OpenPage() string { return filepath.Join(p.Runtime, "open.html") }
+
 // Guest is the aditor-guest binary with the given hash.
 func (p Paths) Guest(hash string) string {
 	return filepath.Join(p.State, "guest", "aditor-guest-"+hash)
