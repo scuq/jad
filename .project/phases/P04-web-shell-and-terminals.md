@@ -1,7 +1,7 @@
 ---
 id: P04
 title: Web shell and terminals
-status: planned
+status: in_progress
 ---
 
 ## Goal
