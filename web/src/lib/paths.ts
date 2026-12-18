@@ -31,3 +31,30 @@ export function short(home: string, path: string): string {
   }
   return path.startsWith(`${home}/`) ? `~${path.slice(home.length)}` : path;
 }
+
+/** A path that the user types into the folder dialog, split in two. */
+export interface Typed {
+  /** The folder part, absolute, with no "/" at the end. */
+  dir: string;
+  /** The text after the last "/", which filters the folder. */
+  rest: string;
+}
+
+/**
+ * Splits a typed path that starts with "~" or "/". Returns null for other
+ * text, which is a search and not a path.
+ */
+export function splitTyped(home: string, typed: string): Typed | null {
+  let t = typed;
+  if (t === "~") {
+    return { dir: home, rest: "" };
+  }
+  if (t.startsWith("~/")) {
+    t = home + t.slice(1);
+  } else if (!t.startsWith("/")) {
+    return null;
+  }
+  const i = t.lastIndexOf("/");
+  const dir = t.slice(0, i).replace(/\/+$/, "") || "/";
+  return { dir, rest: t.slice(i + 1) };
+}

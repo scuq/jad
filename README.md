@@ -281,6 +281,18 @@ Stop asks for a confirmation, because each session in the container ends.
 Add repo opens a folder dialog below the home directory.
 It shows only directories and marks each git repo and each repo that aditor knows.
 It follows a symlink only to a directory below the home directory.
+Type into the field at the top to filter the folder.
+With two or more characters, the dialog also finds folders anywhere below the home directory, and the git repos first.
+The search reads the folder tree to depth 6, at most 20000 folders or 2 seconds, and keeps it for 30 seconds.
+It skips hidden folders unless Show hidden is on, and also `node_modules`, `__pycache__`, `site-packages`, `venv`, `~/go/pkg`, and the `target` folder of a Cargo project.
+A text that starts with `~` or `/` is a path: the dialog shows its folder as you type.
+The keys of the field:
+
+- The arrow keys select a folder, and Enter opens it.
+- Ctrl+Enter adds the selected folder.
+- Tab completes the path of the selected folder.
+- Backspace in the empty field goes to the parent folder, and Escape clears the field.
+
 Remove is possible for a stopped repo and asks for a confirmation.
 An option of that dialog also removes the home volume and the scratch directory.
 

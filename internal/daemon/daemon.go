@@ -82,6 +82,8 @@ type Daemon struct {
 
 	fmu   sync.Mutex
 	files map[string]*FileChanges // by repo
+
+	fsIndex fsIndexCache
 }
 
 // instance is the daemon side of one container: the listener of ctl.sock

@@ -70,6 +70,7 @@ func (d *Daemon) Handler() http.Handler {
 	mux.HandleFunc("GET /v1/repos/{id}/git/head", d.hGitHead)
 	mux.HandleFunc("PUT /v1/repos/{id}/file", d.hWriteFile)
 	mux.HandleFunc("GET /v1/fs", d.hFS)
+	mux.HandleFunc("GET /v1/fs/index", d.hFSIndex)
 	mux.HandleFunc("GET /v1/egress/requests", d.hRequests)
 	mux.HandleFunc("POST /v1/egress/requests/{req}", d.hAnswer)
 	return http.MaxBytesHandler(mux, 64<<10)
@@ -301,6 +302,15 @@ func (d *Daemon) hFS(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, l)
+}
+
+func (d *Daemon) hFSIndex(w http.ResponseWriter, r *http.Request) {
+	idx, err := d.DirIndex(r.URL.Query().Get("hidden") == "1")
+	if err != nil {
+		writeErr(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, idx)
 }
 
 func (d *Daemon) hRequests(w http.ResponseWriter, _ *http.Request) {

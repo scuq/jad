@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { crumbs, short } from "./paths";
+import { crumbs, short, splitTyped } from "./paths";
 
 describe("crumbs", () => {
   it("splits a path below home", () => {
@@ -21,5 +21,19 @@ describe("short", () => {
     expect(short("/home/alice", "/home/alice/src")).toBe("~/src");
     expect(short("/home/alice", "/home/alice")).toBe("~");
     expect(short("/home/alice", "/srv/x")).toBe("/srv/x");
+  });
+});
+
+describe("splitTyped", () => {
+  const home = "/home/alice";
+  it("splits a path at the last slash", () => {
+    expect(splitTyped(home, "~/repos/ad")).toEqual({ dir: "/home/alice/repos", rest: "ad" });
+    expect(splitTyped(home, "~/repos/")).toEqual({ dir: "/home/alice/repos", rest: "" });
+    expect(splitTyped(home, "~")).toEqual({ dir: home, rest: "" });
+    expect(splitTyped(home, "~/")).toEqual({ dir: home, rest: "" });
+    expect(splitTyped(home, "/home/alice//x")).toEqual({ dir: home, rest: "x" });
+  });
+  it("gives null for a search", () => {
+    expect(splitTyped(home, "aditor")).toBeNull();
   });
 });
