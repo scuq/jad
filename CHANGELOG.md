@@ -15,6 +15,7 @@ Before 1.0.0, a minor version may break the command line, the state files, or th
 
 - An Allow on AskUserQuestion sent no answers, so Claude went on as if the user did not answer.
 - After an update from aditor, the daemon did not start: it could not decrypt the secrets that aditor stored. It now reads them and stores them again under the jad name (audit action `secret.reseal`).
+- After an update from aditor, a large home volume made the start of the daemon time out, and the next start kept the part copy. The daemon now extends the start timeout while it copies, and copies a volume again until the copy is done.
 
 ## [0.1.1] - 2026-12-18
 

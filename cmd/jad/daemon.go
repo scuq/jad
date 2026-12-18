@@ -82,7 +82,24 @@ func cmdDaemon(args []string) int {
 		_ = ln.Close()
 		return fail("%v", err)
 	}
-	if err := d.MigrateLegacy(ctx); err != nil {
+	// A copy of a large home volume takes longer than the start timeout of
+	// systemd: extend it while the move runs.
+	moving := make(chan struct{})
+	go func() {
+		t := time.NewTicker(20 * time.Second)
+		defer t.Stop()
+		for {
+			select {
+			case <-moving:
+				return
+			case <-t.C:
+				_ = daemon.Notify("EXTEND_TIMEOUT_USEC=60000000")
+			}
+		}
+	}()
+	err = d.MigrateLegacy(ctx)
+	close(moving)
+	if err != nil {
 		log.Error("move the containers and volumes of aditor", "err", err)
 	}
 	if err := d.Reconcile(ctx); err != nil {

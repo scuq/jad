@@ -59,7 +59,15 @@ type Runtime interface {
 	// VolumeRemove removes a named volume. A missing volume is not an
 	// error.
 	VolumeRemove(ctx context.Context, name string) error
-	// VolumeCopy makes the volume dst with the content of src. It copies
-	// nothing and returns false if src does not exist or dst exists.
+	// VolumeCopy makes the volume dst with the label LabelCopyOf=src and
+	// the content of src. A dst with that label is a copy that maybe did
+	// not end, as after a stop of the daemon: VolumeCopy removes it and
+	// copies again, so the caller calls it only until a copy is done. It
+	// copies nothing and returns false if src does not exist or dst exists
+	// without that label.
 	VolumeCopy(ctx context.Context, src, dst string) (bool, error)
 }
+
+// LabelCopyOf marks a volume that VolumeCopy made, with the name of its
+// source.
+const LabelCopyOf = "io.jad.copy-of"

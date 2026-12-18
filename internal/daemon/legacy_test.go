@@ -43,4 +43,31 @@ func TestMigrateLegacy(t *testing.T) {
 	if err := e.d.MigrateLegacy(ctx); err != nil {
 		t.Fatal(err)
 	}
+	if e.rt.Copies != 1 {
+		t.Fatalf("%d copies, want 1", e.rt.Copies)
+	}
+
+	// A copy that a stop cut off has the label but no done file: the next
+	// start copies it again.
+	if err := os.Remove(e.d.homeCopied(r.ID)); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.d.MigrateLegacy(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if e.rt.Copies != 2 {
+		t.Fatalf("%d copies, want 2: the unfinished copy stayed", e.rt.Copies)
+	}
+
+	// A home volume that jad made, without the label, stays.
+	if err := os.Remove(e.d.homeCopied(r.ID)); err != nil {
+		t.Fatal(err)
+	}
+	delete(e.rt.CopyOf, HomeVolume(r.ID))
+	if err := e.d.MigrateLegacy(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if e.rt.Copies != 2 {
+		t.Fatal("a home volume of jad was copied over")
+	}
 }

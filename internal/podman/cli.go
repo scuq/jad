@@ -185,10 +185,18 @@ func (c *CLI) VolumeCopy(ctx context.Context, src, dst string) (bool, error) {
 	if ok, err := c.volumeExists(ctx, src); err != nil || !ok {
 		return false, err
 	}
-	if ok, err := c.volumeExists(ctx, dst); err != nil || ok {
+	if ok, err := c.volumeExists(ctx, dst); err != nil {
 		return false, err
+	} else if ok {
+		from, err := c.run(ctx, "volume", "inspect", "--format", `{{index .Labels "`+LabelCopyOf+`"}}`, dst)
+		if err != nil || strings.TrimSpace(from) != src {
+			return false, err
+		}
+		if err := c.VolumeRemove(ctx, dst); err != nil {
+			return false, err
+		}
 	}
-	if _, err := c.run(ctx, "volume", "create", dst); err != nil {
+	if _, err := c.run(ctx, "volume", "create", "--label", LabelCopyOf+"="+src, dst); err != nil {
 		return false, err
 	}
 	exp := exec.CommandContext(ctx, c.Exe, "volume", "export", src)
