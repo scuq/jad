@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount, untrack } from "svelte";
+  import { onMount, tick, untrack } from "svelte";
   import AddRepo from "./AddRepo.svelte";
   import Confirm from "./Confirm.svelte";
   import { errorText, send } from "./lib/auth";
@@ -9,6 +9,8 @@
   import NetworkPanel from "./NetworkPanel.svelte";
   import RequestBar from "./RequestBar.svelte";
   import Editor from "./Editor.svelte";
+  import Palette, { type Item } from "./Palette.svelte";
+  import SearchDialog from "./SearchDialog.svelte";
   import SecretsPanel from "./SecretsPanel.svelte";
   import TermView from "./TermView.svelte";
 
@@ -41,6 +43,9 @@
   // The repos with an editor. An editor stays while its repo runs, so its
   // tabs keep their text and their changes across switches.
   let editors = $state<string[]>([]);
+  let editorRefs = $state<Record<string, Editor>>({});
+  let palette = $state<{ title: string; placeholder: string; items: Item[]; pick: (i: Item) => void } | null>(null);
+  let searching = $state(false);
 
   const rt = new Realtime(`wss://${location.host}/ws`, (up) => {
     eventsUp = up;
@@ -192,19 +197,118 @@
     select(id);
   }
 
-  async function newSession(): Promise<void> {
+  async function newSession(k: Kind = kind): Promise<void> {
     const r = repo;
     if (!r) {
       return;
     }
-    const resp = await act(`New ${kind} session`, `/api/v1/repos/${r.id}/sessions`, {
-      kind,
+    view = "terminals";
+    const resp = await act(`New ${k} session`, `/api/v1/repos/${r.id}/sessions`, {
+      kind: k,
       cols: 100,
       rows: 30,
     });
     if (resp) {
       const info = (await resp.json()) as SessionInfo;
       activeSession[r.id] = info.id;
+    }
+  }
+
+  let ready = $derived(repo?.state === "running" && repo.guest.connected);
+
+  /** Opens a file of the selected repo in the editor, at a line if given. */
+  async function openInEditor(path: string, line?: number, col?: number): Promise<void> {
+    view = "editor";
+    // The editor of the repo mounts after the view switch.
+    for (let i = 0; i < 3 && !editorRefs[selected]; i++) {
+      await tick();
+    }
+    await editorRefs[selected]?.openAt(path, line, col);
+  }
+
+  async function quickOpen(): Promise<void> {
+    const r = repo;
+    if (!r || !ready) {
+      return;
+    }
+    const resp = await fetch(`/api/v1/repos/${r.id}/files/all`);
+    if (!resp.ok) {
+      notice = `Quick open: ${await errorText(resp)}`;
+      return;
+    }
+    const list = (await resp.json()) as { paths: string[] };
+    palette = {
+      title: `Open a file of ${r.name}`,
+      placeholder: "File name",
+      items: list.paths.map((p) => ({ id: p, label: p })),
+      pick: (i) => {
+        palette = null;
+        void openInEditor(i.id);
+      },
+    };
+  }
+
+  function commandList(): (Item & { run: () => void })[] {
+    const out: (Item & { run: () => void })[] = [];
+    const add = (id: string, label: string, run: () => void, detail?: string) => out.push({ id, label, detail, run });
+    for (const v of ["terminals", "editor", "network", "secrets"] as const) {
+      add(`view.${v}`, `View: ${v[0]?.toUpperCase()}${v.slice(1)}`, () => (view = v));
+    }
+    for (const r of repos) {
+      if (r.id !== selected) {
+        add(`repo.${r.id}`, `Repo: ${r.name}`, () => select(r.id), r.path);
+      }
+    }
+    const cur = repo;
+    if (cur && ready) {
+      add("file.open", "File: Quick open", () => void quickOpen(), "Ctrl-P in the editor");
+      add("file.search", "File: Search in files", () => (searching = true), "Ctrl-Shift-F in the editor");
+      for (const k of kinds) {
+        add(`session.${k}`, `Session: New ${k}`, () => void newSession(k));
+      }
+    }
+    if (cur?.state === "running") {
+      add("repo.stop", `Container: Stop ${cur.name}`, () => (confirmStop = cur));
+    } else if (cur) {
+      add("repo.start", `Container: Start ${cur.name}`, () => void start(cur));
+    }
+    add("repo.add", "Repo: Add repo", () => (adding = true));
+    add("logout", "Log out", onlogout);
+    return out;
+  }
+
+  function commands(): void {
+    const list = commandList();
+    palette = {
+      title: "Commands",
+      placeholder: "Command",
+      items: list,
+      pick: (i) => {
+        palette = null;
+        list.find((c) => c.id === i.id)?.run();
+      },
+    };
+  }
+
+  // Ctrl-Shift-P works in each view. Ctrl-P and Ctrl-Shift-F work in the
+  // editor only: in a terminal they belong to the shell.
+  function onKey(e: KeyboardEvent): void {
+    if (!(e.ctrlKey || e.metaKey) || e.altKey || palette || searching) {
+      return;
+    }
+    const k = e.key.toLowerCase();
+    if (e.shiftKey && k === "p") {
+      e.preventDefault();
+      e.stopPropagation();
+      commands();
+    } else if (view === "editor" && !e.shiftKey && k === "p") {
+      e.preventDefault();
+      e.stopPropagation();
+      void quickOpen();
+    } else if (view === "editor" && e.shiftKey && k === "f" && ready) {
+      e.preventDefault();
+      e.stopPropagation();
+      searching = true;
     }
   }
 
@@ -252,6 +356,7 @@
           <button role="tab" aria-selected={view === "network"} class:on={view === "network"} onclick={() => (view = "network")}>Network</button>
           <button role="tab" aria-selected={view === "secrets"} class:on={view === "secrets"} onclick={() => (view = "secrets")}>Secrets</button>
         </div>
+        <button title="Ctrl-Shift-P" onclick={commands}>Commands</button>
         {#if repo.state === "running"}
           <button disabled={busy !== ""} onclick={() => (confirmStop = repo ?? null)}>Stop</button>
         {:else}
@@ -277,7 +382,7 @@
           <select bind:value={kind} aria-label="Session kind">
             {#each kinds as k (k)}<option value={k}>{k}</option>{/each}
           </select>
-          <button disabled={busy !== "" || !repo.guest.connected} onclick={newSession}>New session</button>
+          <button disabled={busy !== "" || !repo.guest.connected} onclick={() => newSession()}>New session</button>
         </div>
       {/if}
     {/if}
@@ -286,7 +391,7 @@
       {@const er = repos.find((x) => x.id === id)}
       {#if er}
         <div class="network" class:hidden={view !== "editor" || id !== selected}>
-          <Editor {rt} repo={er} active={view === "editor" && id === selected} />
+          <Editor bind:this={editorRefs[id]} {rt} repo={er} active={view === "editor" && id === selected} />
         </div>
       {/if}
     {/each}
@@ -359,6 +464,24 @@
       Also delete the home volume aditor-home-{r.id} (the agent logins, shell history, and caches) and the scratch directory.
     </label>
   </Confirm>
+{/if}
+
+<svelte:window onkeydowncapture={onKey} />
+
+{#if palette}
+  {@const pl = palette}
+  <Palette title={pl.title} placeholder={pl.placeholder} items={pl.items} onpick={pl.pick} onclose={() => (palette = null)} />
+{/if}
+
+{#if searching && repo}
+  <SearchDialog
+    {repo}
+    onpick={(m) => {
+      searching = false;
+      void openInEditor(m.path, m.line, m.col);
+    }}
+    onclose={() => (searching = false)}
+  />
 {/if}
 
 {#if adding}

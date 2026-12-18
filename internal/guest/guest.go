@@ -258,6 +258,14 @@ func (s *Server) call(method string, params json.RawMessage) (any, error) {
 			return s.fsList(p.Path)
 		}
 		return s.fsRead(p.Path)
+	case proto.MFsFiles:
+		return s.fsFiles()
+	case proto.MFsSearch:
+		var p proto.FsSearch
+		if err := json.Unmarshal(params, &p); err != nil {
+			return nil, err
+		}
+		return s.fsSearch(p)
 	case proto.MFsWrite:
 		var p proto.FsWrite
 		if err := json.Unmarshal(params, &p); err != nil {

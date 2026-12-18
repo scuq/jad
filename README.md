@@ -6,7 +6,7 @@ aditor runs Claude Code, Codex, and a shell in one rootless podman container per
 The daemon, containers, terminals, egress proxy, secret store, and agent logins work from the command line.
 A container reaches the network and the secrets only through the daemon, with rules and grants that end.
 The web interface on `127.0.0.1:7433` shows the repos, terminals, an editor, network rules, and secrets.
-Search and git status in the editor come next.
+The git status and diff in the editor come next.
 Build the image with `aditor image build` first.
 
 ## Usage
@@ -245,6 +245,11 @@ It also shows the last connections, allowed and refused, with the refusal reason
 The Editor view of a running repo shows its files in a tree and opens a text file in a tab.
 The editor loads on its first use and colors the syntax of most languages.
 Ctrl-S saves the file, and F1 lists the commands of the editor.
+In the Editor view, Ctrl-P opens a file by name, and Ctrl-Shift-F searches the text of the files with ripgrep.
+Both leave out the files that `.gitignore` names, and `.git`.
+The search shows the first 1000 matches and opens the file at the line of a match.
+In the Terminals view, these keys go to the shell.
+Ctrl-Shift-P and the Commands button list the commands of the page in each view.
 If a process changes an open file, a tab without changes loads the new text, and Undo brings the old text back.
 A tab with changes shows "changed on disk" instead.
 Its next save asks if you want to load the file from disk or overwrite it.
@@ -415,7 +420,7 @@ $ printf 'auth required pam_unix.so\naccount required pam_unix.so\n' | sudo tee 
 - A program that ignores `HTTPS_PROXY` and `HTTP_PROXY` has no network.
 - A restart of the daemon closes all open proxy connections. The rules stay.
 - A process that read a secret can keep it after the grant ends. Revoke ends the next read, not the copies.
-- A container that ran before this version has no `creds` and `request`. Stop and start it.
+- A container keeps the guest of the aditor version that started it. After an update, a new feature of the guest, such as `creds` or the search, fails with "unknown method" until you stop and start the container.
 - A backup of `secrets.json` without `secret.key` cannot be decrypted.
 - The connection log is in memory. A restart of the daemon clears it.
 - Without linger, a logout stops the containers. `aditor doctor` shows the setting.

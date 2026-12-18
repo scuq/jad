@@ -101,3 +101,17 @@ func (d *Daemon) WriteFile(ctx context.Context, id, path, content, base string) 
 	d.record("user", "file.write", id, map[string]any{"path": path, "size": len(content), "conflict": out.Conflict}, err)
 	return out, err
 }
+
+// AllFiles lists the files of the repo for quick open.
+func (d *Daemon) AllFiles(ctx context.Context, id string) (proto.FsFiles, error) {
+	var out proto.FsFiles
+	err := d.fileCall(ctx, id, proto.MFsFiles, nil, &out)
+	return out, err
+}
+
+// Search searches the text of the files of the repo.
+func (d *Daemon) Search(ctx context.Context, id string, q proto.FsSearch) (proto.FsMatches, error) {
+	var out proto.FsMatches
+	err := d.fileCall(ctx, id, proto.MFsSearch, q, &out)
+	return out, err
+}

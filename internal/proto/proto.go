@@ -257,3 +257,37 @@ type FsChange struct {
 	Paths []string `json:"paths,omitempty"`
 	All   bool     `json:"all,omitempty"`
 }
+
+// The search methods of the guest.
+const (
+	MFsFiles  = "fs.files"  // nothing -> FsFiles
+	MFsSearch = "fs.search" // FsSearch -> FsMatches
+)
+
+// FsFiles lists the files of the work directory, without those that
+// .gitignore names.
+type FsFiles struct {
+	Paths     []string `json:"paths"`
+	Truncated bool     `json:"truncated,omitempty"`
+}
+
+// FsSearch is a text search in the work directory.
+type FsSearch struct {
+	Query string `json:"query"`
+	Regex bool   `json:"regex,omitempty"`
+	Case  bool   `json:"case,omitempty"`
+}
+
+// FsMatch is one line that matches. Col counts characters from 1.
+type FsMatch struct {
+	Path string `json:"path"`
+	Line int    `json:"line"`
+	Col  int    `json:"col"`
+	Text string `json:"text"`
+}
+
+// FsMatches is the result of a search.
+type FsMatches struct {
+	Matches   []FsMatch `json:"matches"`
+	Truncated bool      `json:"truncated,omitempty"`
+}

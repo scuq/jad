@@ -57,6 +57,8 @@ func (d *Daemon) Handler() http.Handler {
 	mux.HandleFunc("GET /v1/login-kinds", d.hLoginKinds)
 	mux.HandleFunc("GET /v1/repos/{id}/files", d.hListFiles)
 	mux.HandleFunc("GET /v1/repos/{id}/file", d.hReadFile)
+	mux.HandleFunc("GET /v1/repos/{id}/files/all", d.hAllFiles)
+	mux.HandleFunc("GET /v1/repos/{id}/search", d.hSearch)
 	mux.HandleFunc("PUT /v1/repos/{id}/file", d.hWriteFile)
 	mux.HandleFunc("GET /v1/fs", d.hFS)
 	mux.HandleFunc("GET /v1/egress/requests", d.hRequests)
@@ -513,6 +515,35 @@ func (d *Daemon) hWriteFile(w http.ResponseWriter, r *http.Request) {
 	}
 	if res.Conflict {
 		writeJSON(w, http.StatusConflict, map[string]any{"error": "the file changed since it was read", "current": res.Current, "conflict": true})
+		return
+	}
+	writeJSON(w, http.StatusOK, res)
+}
+
+func (d *Daemon) hAllFiles(w http.ResponseWriter, r *http.Request) {
+	id, ok := d.repo(w, r)
+	if !ok {
+		return
+	}
+	list, err := d.AllFiles(r.Context(), id)
+	if err != nil {
+		writeErr(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, list)
+}
+
+// hSearch takes q, and regex=1 and case=1 as options.
+func (d *Daemon) hSearch(w http.ResponseWriter, r *http.Request) {
+	id, ok := d.repo(w, r)
+	if !ok {
+		return
+	}
+	v := r.URL.Query()
+	q := proto.FsSearch{Query: v.Get("q"), Regex: v.Get("regex") == "1", Case: v.Get("case") == "1"}
+	res, err := d.Search(r.Context(), id, q)
+	if err != nil {
+		writeErr(w, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, res)

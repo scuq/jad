@@ -138,6 +138,16 @@
     return m;
   }
 
+  /** Opens a file, and moves the cursor to line and column if given. */
+  export async function openAt(path: string, line?: number, col?: number): Promise<void> {
+    await openFile(path);
+    if (ed && current === path && line) {
+      ed.setPosition({ lineNumber: line, column: col ?? 1 });
+      ed.revealLineInCenter(line);
+      ed.focus();
+    }
+  }
+
   async function openFile(path: string): Promise<void> {
     error = "";
     const mm = await monacoReady();
