@@ -50,6 +50,8 @@ jobs:
           apt-get install -y --no-install-recommends \
             ca-certificates curl git make gcc libc6-dev libpam0g-dev binutils xz-utils
       - uses: actions/checkout@v4
+      # The checkout belongs to another user than root of the container.
+      - run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
       - uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
