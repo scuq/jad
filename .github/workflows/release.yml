@@ -66,11 +66,11 @@ jobs:
           make build VERSION="$GITHUB_REF_NAME"
           mv jad "jad-linux-${{ matrix.arch }}"
       - name: Check the links
-        # Only libc and libpam, and no glibc symbol newer than 2.31.
+        # Only libraries of glibc and libpam, and no glibc symbol newer than 2.31.
         run: |
           bin="jad-linux-${{ matrix.arch }}"
           readelf -d "$bin" | sed -n 's/.*(NEEDED).*\[\(.*\)\]/\1/p' | tee needed.txt
-          bad=$(grep -v -x -e libc.so.6 -e libpam.so.0 -e libpthread.so.0 -e libdl.so.2 needed.txt || true)
+          bad=$(grep -v -x -e libc.so.6 -e libpam.so.0 -e libpthread.so.0 -e libdl.so.2 -e libresolv.so.2 needed.txt || true)
           if [ -n "$bad" ]; then echo "unexpected libraries: $bad"; exit 1; fi
           max=$(objdump -T "$bin" | grep -o 'GLIBC_[0-9.]*' | sort -u -V | tail -n 1)
           echo "newest glibc symbol: $max"
