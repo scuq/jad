@@ -3,10 +3,10 @@
 ## BLUF
 
 aditor runs Claude Code, Codex, and a shell in one rootless podman container per repo.
-The daemon, containers, terminals, egress proxy, secret store, and agent logins work from the command line.
+The daemon, containers, egress proxy, secrets, and agent logins work from the command line.
 A container reaches the network and the secrets only through the daemon, with rules and grants that end.
-The web interface on `127.0.0.1:7433` shows the repos, terminals, an editor, network rules, and secrets.
-The git status and diff in the editor come next.
+The web interface on `127.0.0.1:7433` shows repos, terminals, an editor with git changes, network rules, and secrets.
+Host folders, git modes, and previews come next.
 Build the image with `aditor image build` first.
 
 ## Usage
@@ -194,6 +194,10 @@ The audit log records each write with its path and size.
 The guest watches `/work` without `.git` and `node_modules`, and reports the changed paths after 100 ms without a change.
 The page gets them through the topic of the files of the repo.
 
+The guest also runs `git status` and `git show HEAD:PATH` in `/work` for the editor.
+git runs only in the container, never on the host, with `core.fsmonitor` off and no optional locks.
+`git show` gives a file of HEAD up to 512 KiB, and only UTF-8 text.
+
 ### Web interface
 
 The daemon serves the web interface at `https://127.0.0.1:7433` with TLS 1.3 and HTTP/2.
@@ -254,6 +258,14 @@ If a process changes an open file, a tab without changes loads the new text, and
 A tab with changes shows "changed on disk" instead.
 Its next save asks if you want to load the file from disk or overwrite it.
 The tabs keep their text across a switch of the view or the repo, and close when the container stops.
+
+In a git repo, the tree marks each changed file with a code.
+The codes are M changed, A added, D removed, R renamed, U in conflict, and ? not tracked.
+A directory with a changed file below it shows a dot.
+Changes lists only the changed files, with the branch.
+A click on a changed file shows it against HEAD side by side, and Diff and Edit switch the open tab between the two views.
+The right side of the diff is the tab itself, so an edit there changes the file, and Ctrl-S saves it.
+The marks follow each change of a file and each switch to the Editor view, so a commit in a terminal shows when you come back.
 
 A secret request shows in the same place, and the rail marks its repo.
 Allow is possible only for a secret that is in the store.

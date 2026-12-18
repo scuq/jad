@@ -59,6 +59,8 @@ func (d *Daemon) Handler() http.Handler {
 	mux.HandleFunc("GET /v1/repos/{id}/file", d.hReadFile)
 	mux.HandleFunc("GET /v1/repos/{id}/files/all", d.hAllFiles)
 	mux.HandleFunc("GET /v1/repos/{id}/search", d.hSearch)
+	mux.HandleFunc("GET /v1/repos/{id}/git/status", d.hGitStatus)
+	mux.HandleFunc("GET /v1/repos/{id}/git/head", d.hGitHead)
 	mux.HandleFunc("PUT /v1/repos/{id}/file", d.hWriteFile)
 	mux.HandleFunc("GET /v1/fs", d.hFS)
 	mux.HandleFunc("GET /v1/egress/requests", d.hRequests)
@@ -547,4 +549,30 @@ func (d *Daemon) hSearch(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, res)
+}
+
+func (d *Daemon) hGitStatus(w http.ResponseWriter, r *http.Request) {
+	id, ok := d.repo(w, r)
+	if !ok {
+		return
+	}
+	st, err := d.GitStatus(r.Context(), id)
+	if err != nil {
+		writeErr(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, st)
+}
+
+func (d *Daemon) hGitHead(w http.ResponseWriter, r *http.Request) {
+	id, ok := d.repo(w, r)
+	if !ok {
+		return
+	}
+	h, err := d.GitHead(r.Context(), id, r.URL.Query().Get("path"))
+	if err != nil {
+		writeErr(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, h)
 }

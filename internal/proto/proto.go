@@ -291,3 +291,35 @@ type FsMatches struct {
 	Matches   []FsMatch `json:"matches"`
 	Truncated bool      `json:"truncated,omitempty"`
 }
+
+// The git methods of the guest. git runs in the container, never on the
+// host.
+const (
+	MGitStatus = "git.status" // nothing -> GitStatus
+	MGitHead   = "git.head"   // FsPath -> GitHead
+)
+
+// GitFile is one changed file. Code is M, A, D, R, U (a conflict), or ?
+// (not tracked). Staged is true if the index has a change of the file.
+type GitFile struct {
+	Path   string `json:"path"`
+	Code   string `json:"code"`
+	Staged bool   `json:"staged,omitempty"`
+	Orig   string `json:"orig,omitempty"` // the old path of a rename
+}
+
+// GitStatus is the state of the work tree. Repo is false if the work
+// directory is no git repository.
+type GitStatus struct {
+	Repo   bool      `json:"repo"`
+	Branch string    `json:"branch,omitempty"`
+	Files  []GitFile `json:"files"`
+}
+
+// GitHead is the text of a file in the commit HEAD. New is true if HEAD has
+// no such file.
+type GitHead struct {
+	Path    string `json:"path"`
+	Content string `json:"content"`
+	New     bool   `json:"new,omitempty"`
+}

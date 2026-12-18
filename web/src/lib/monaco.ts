@@ -97,3 +97,30 @@ export function createModel(repo: string, path: string, text: string): monaco.ed
     monaco.Uri.from({ scheme: "aditor", authority: repo, path: `/${path}` }),
   );
 }
+
+/** Makes a read-only model with the text of a file in HEAD, for a diff. */
+export function createHeadModel(
+  repo: string,
+  path: string,
+  text: string,
+): monaco.editor.ITextModel {
+  return monaco.editor.createModel(
+    text,
+    undefined,
+    monaco.Uri.from({ scheme: "aditor-head", authority: repo, path: `/${path}` }),
+  );
+}
+
+/** Makes a side-by-side diff editor in host. */
+export function createDiff(host: HTMLElement): monaco.editor.IStandaloneDiffEditor {
+  return monaco.editor.createDiffEditor(host, {
+    theme: "aditor-noir",
+    automaticLayout: true,
+    fontFamily: token("--font-code"),
+    fontSize: 13,
+    minimap: { enabled: false },
+    originalEditable: false,
+    renderSideBySide: true,
+    scrollBeyondLastLine: false,
+  });
+}

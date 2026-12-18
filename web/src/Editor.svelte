@@ -1,14 +1,16 @@
 <script lang="ts">
-  import { onMount } from "svelte";
+  import { onMount, untrack } from "svelte";
   import Confirm from "./Confirm.svelte";
   import { errorText, send } from "./lib/auth";
   import { changedSince, dirsToRefresh, type FileChanges, join } from "./lib/editor";
+  import { changedDirs, codeClass, codes, type GitStatus } from "./lib/git";
   import type { Realtime } from "./lib/realtime";
   import type { Repo } from "./lib/types";
 
   type M = typeof import("./lib/monaco");
   type Model = import("monaco-editor/editor/editor.api.js").editor.ITextModel;
   type Ed = import("monaco-editor/editor/editor.api.js").editor.IStandaloneCodeEditor;
+  type DiffEd = import("monaco-editor/editor/editor.api.js").editor.IStandaloneDiffEditor;
   type ViewState = import("monaco-editor/editor/editor.api.js").editor.ICodeEditorViewState;
 
   interface Props {
@@ -39,6 +41,16 @@
   const models = new Map<string, Model>();
   const views = new Map<string, ViewState | null>();
   let host = $state<HTMLDivElement>();
+  let diffHost = $state<HTMLDivElement>();
+  let diffEd: DiffEd | null = null;
+  let headModel: Model | null = null;
+  let emptyModel: Model | null = null;
+  let diffing = $state(false);
+  let git = $state<GitStatus>({ repo: false, files: [] });
+  let showChanges = $state(false);
+  let gitCodes = $derived(codes(git.files));
+  let gitDirs = $derived(changedDirs(git.files));
+  let gitTimer: ReturnType<typeof setTimeout> | undefined;
 
   let dirs = $state<Record<string, Entry[]>>({});
   let expanded = $state<Record<string, boolean>>({ ".": true });
@@ -76,12 +88,30 @@
     }
   }
 
+  async function loadGit(): Promise<void> {
+    const r = await fetch(`/api/v1/repos/${repo.id}/git/status`);
+    if (r.ok) {
+      git = (await r.json()) as GitStatus;
+    }
+  }
+
+  // A burst of file changes, as from a build, reads the status once.
+  function gitSoon(): void {
+    clearTimeout(gitTimer);
+    gitTimer = setTimeout(() => void loadGit(), 400);
+  }
+
   onMount(() => {
     void loadDir(".");
+    void loadGit();
     const off = rt.subscribe(`files/${repo.id}`, (d) => onChanges(d as FileChanges));
     return () => {
       off();
+      clearTimeout(gitTimer);
       ed?.dispose();
+      diffEd?.dispose();
+      headModel?.dispose();
+      emptyModel?.dispose();
       for (const model of models.values()) {
         model.dispose();
       }
@@ -89,6 +119,10 @@
   });
 
   $effect(() => {
+    if (active) {
+      // A commit changes no file that the watch sees.
+      void untrack(() => loadGit());
+    }
     if (active && ed) {
       requestAnimationFrame(() => {
         ed?.layout();
@@ -114,6 +148,7 @@
       void loadDir(d);
     }
     treeGen = fc.gen;
+    gitSoon();
   }
 
   async function monacoReady(): Promise<M> {
@@ -170,9 +205,10 @@
     if (!ed) {
       return;
     }
-    if (current) {
+    if (current && !diffing) {
       views.set(current, ed.saveViewState());
     }
+    diffing = false;
     ed.setModel(models.get(path) ?? null);
     const v = views.get(path);
     if (v) {
@@ -235,6 +271,7 @@
     t.stale = false;
     t.gen = gen;
     notice = `Saved ${t.path}.`;
+    gitSoon();
   }
 
   async function resolve(choice: "reload" | "overwrite"): Promise<void> {
@@ -274,6 +311,57 @@
     }
   }
 
+  /**
+   * Shows a file against HEAD side by side. The right side is the model of
+   * the tab, so an edit there is an edit of the file, and Ctrl-S saves it.
+   */
+  async function openDiff(path: string, gone = false): Promise<void> {
+    error = "";
+    const mm = await monacoReady();
+    if (!gone) {
+      await openFile(path);
+      if (current !== path) {
+        return;
+      }
+    }
+    const r = await fetch(`/api/v1/repos/${repo.id}/git/head?path=${encodeURIComponent(path)}`);
+    if (!r.ok) {
+      error = `Diff ${path}: ${await errorText(r)}`;
+      return;
+    }
+    const h = (await r.json()) as { content: string; new?: boolean };
+    if (!diffHost) {
+      return;
+    }
+    if (!diffEd) {
+      diffEd = mm.createDiff(diffHost);
+      diffEd.getModifiedEditor().addCommand(mm.monaco.KeyMod.CtrlCmd | mm.monaco.KeyCode.KeyS, () => void save());
+    }
+    const old = headModel;
+    headModel = mm.createHeadModel(repo.id, path, h.content);
+    let modified = models.get(path);
+    if (gone || !modified) {
+      emptyModel?.dispose();
+      emptyModel = mm.createHeadModel(`${repo.id}.gone`, path, "");
+      modified = emptyModel;
+    }
+    diffEd.setModel({ original: headModel, modified });
+    old?.dispose();
+    if (current && !diffing) {
+      views.set(current, ed?.saveViewState() ?? null);
+    }
+    diffing = true;
+    notice = h.new ? `${path} is not in HEAD.` : gone ? `${path} is removed in the work tree.` : "";
+  }
+
+  function toggleDiff(): void {
+    if (diffing && current) {
+      show(current);
+    } else if (current) {
+      void openDiff(current);
+    }
+  }
+
   function base(path: string): string {
     return path.slice(path.lastIndexOf("/") + 1);
   }
@@ -287,11 +375,13 @@
         {#if e.dir}
           <button class="row" onclick={() => toggle(full)} title={full}>
             <span class="twisty">{expanded[full] ? "▾" : "▸"}</span>{e.name}{#if e.symlink}<span class="muted"> →</span>{/if}
+            {#if gitDirs.has(full)}<span class="git changed" title="Holds changes">•</span>{/if}
           </button>
           {#if expanded[full]}{@render tree(full)}{/if}
         {:else}
           <button class="row file" class:current={full === current} onclick={() => openFile(full)} title={full}>
             {e.name}{#if e.symlink}<span class="muted"> →</span>{/if}
+            {#if gitCodes[full]}<span class="git {codeClass(gitCodes[full] ?? '')}">{gitCodes[full]}</span>{/if}
           </button>
         {/if}
       </li>
@@ -301,7 +391,28 @@
 
 <div class="editor">
   <nav class="tree" aria-label="Files of {repo.name}">
-    {@render tree(".")}
+    <div class="treehead">
+      <button class:on={!showChanges} onclick={() => (showChanges = false)}>Files</button>
+      {#if git.repo}
+        <button class:on={showChanges} onclick={() => (showChanges = true)}>Changes {git.files.length}</button>
+        <span class="muted branch" title="Branch">{git.branch}</span>
+      {/if}
+    </div>
+    {#if showChanges}
+      <ul>
+        {#each git.files as f (f.path)}
+          <li>
+            <button class="row" class:current={f.path === current} title={f.orig ? `${f.orig} → ${f.path}` : f.path} onclick={() => openDiff(f.path, f.code === "D")}>
+              <span class="git {codeClass(f.code)}">{f.code}</span> {f.path}
+            </button>
+          </li>
+        {:else}
+          <li class="muted pad">No change against HEAD.</li>
+        {/each}
+      </ul>
+    {:else}
+      {@render tree(".")}
+    {/if}
   </nav>
   <section class="main">
     <div class="tabs" role="tablist">
@@ -315,11 +426,15 @@
         </span>
       {/each}
       <span class="spacer"></span>
+      {#if current && git.repo}
+        <button class="difft" class:on={diffing} onclick={toggleDiff} title="Compare the file with HEAD">{diffing ? "Edit" : "Diff"}</button>
+      {/if}
       {#if loading}<span class="muted">Loading the editor…</span>{/if}
       {#if notice}<span class="ok">{notice}</span>{/if}
       {#if error}<span class="error" role="alert">{error}</span>{/if}
     </div>
-    <div class="host" bind:this={host}></div>
+    <div class="host" class:hidden={diffing} bind:this={host}></div>
+    <div class="host" class:hidden={!diffing} bind:this={diffHost}></div>
     {#if tabs.length === 0}
       <p class="muted hint">Select a file. Ctrl-S saves. F1 lists the commands of the editor.</p>
     {/if}
@@ -444,6 +559,51 @@
   }
   .dot {
     color: var(--attention);
+  }
+  .hidden {
+    display: none;
+  }
+  .treehead {
+    display: flex;
+    align-items: center;
+    gap: 2px;
+    padding: 0 var(--space-1) var(--space-1);
+    border-bottom: 1px solid var(--border);
+    margin-bottom: var(--space-1);
+  }
+  .treehead button {
+    border: 0;
+    background: none;
+    color: var(--fg-muted);
+  }
+  .treehead button.on {
+    color: var(--fg-bright);
+  }
+  .branch {
+    margin-left: auto;
+    font-size: 12px;
+  }
+  .git {
+    float: right;
+    font-family: var(--font-code);
+    font-size: 12px;
+  }
+  .git.changed {
+    color: var(--attention);
+  }
+  .git.new {
+    color: var(--success);
+  }
+  .git.gone,
+  .git.conflict {
+    color: var(--error);
+  }
+  .difft.on {
+    background: var(--selection);
+    color: var(--fg-bright);
+  }
+  .pad {
+    padding: var(--space-1) var(--space-2);
   }
   .host {
     flex: 1;

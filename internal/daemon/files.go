@@ -115,3 +115,17 @@ func (d *Daemon) Search(ctx context.Context, id string, q proto.FsSearch) (proto
 	err := d.fileCall(ctx, id, proto.MFsSearch, q, &out)
 	return out, err
 }
+
+// GitStatus returns the git status of the work tree of the repo.
+func (d *Daemon) GitStatus(ctx context.Context, id string) (proto.GitStatus, error) {
+	var out proto.GitStatus
+	err := d.fileCall(ctx, id, proto.MGitStatus, nil, &out)
+	return out, err
+}
+
+// GitHead returns the text of a file of the repo in HEAD.
+func (d *Daemon) GitHead(ctx context.Context, id, path string) (proto.GitHead, error) {
+	var out proto.GitHead
+	err := d.fileCall(ctx, id, proto.MGitHead, proto.FsPath{Path: path}, &out)
+	return out, err
+}
