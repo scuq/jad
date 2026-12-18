@@ -1,7 +1,7 @@
 ---
 id: P07
 title: Folders, tools, hardening
-status: in_progress
+status: done
 ---
 
 ## Goal
