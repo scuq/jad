@@ -31,7 +31,10 @@ type Handler = (data: unknown, error?: string) => void;
  */
 export class Realtime {
   private ws: WebSocket | null = null;
-  private handlers = new Map<string, Handler>();
+  // Each topic has a set of handlers and the last data, so a second
+  // subscriber of a topic gets the state at once.
+  private handlers = new Map<string, Set<Handler>>();
+  private data = new Map<string, unknown>();
   private last = new Map<string, number>();
   private delay = 500;
   private closed = false;
@@ -48,6 +51,7 @@ export class Realtime {
     ws.onopen = () => {
       this.delay = 500;
       this.last.clear();
+      this.data.clear();
       this.onState(true);
       for (const topic of this.handlers.keys()) {
         this.sendSub(topic);
@@ -58,11 +62,16 @@ export class Realtime {
       if (!env.topic || !isNewer(this.last, env)) {
         return;
       }
-      const h = this.handlers.get(env.topic);
+      const hs = this.handlers.get(env.topic) ?? new Set<Handler>();
       if (env.type === "error") {
-        h?.(undefined, (env.data as { error?: string })?.error ?? "error");
+        for (const h of hs) {
+          h(undefined, (env.data as { error?: string })?.error ?? "error");
+        }
       } else {
-        h?.(env.data);
+        this.data.set(env.topic, env.data);
+        for (const h of hs) {
+          h(env.data);
+        }
       }
     };
     ws.onclose = () => {
@@ -76,10 +85,23 @@ export class Realtime {
   }
 
   subscribe(topic: string, h: Handler): () => void {
-    this.handlers.set(topic, h);
-    this.sendSub(topic);
+    let hs = this.handlers.get(topic);
+    if (!hs) {
+      hs = new Set();
+      this.handlers.set(topic, hs);
+      this.sendSub(topic);
+    } else if (this.data.has(topic)) {
+      h(this.data.get(topic));
+    }
+    hs.add(h);
     return () => {
+      const set = this.handlers.get(topic);
+      if (!set?.delete(h) || set.size > 0) {
+        return;
+      }
       this.handlers.delete(topic);
+      this.data.delete(topic);
+      this.last.delete(topic);
       if (this.ws?.readyState === WebSocket.OPEN) {
         this.ws.send(JSON.stringify({ type: "unsub", topic }));
       }

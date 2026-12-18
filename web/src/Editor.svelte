@@ -8,6 +8,35 @@
   import { previewKind, previewURL } from "./lib/preview";
   import type { Realtime } from "./lib/realtime";
   import type { Repo } from "./lib/types";
+  import { type FileKind, fileKind } from "./lib/fileicon";
+  import ChevronDown from "@lucide/svelte/icons/chevron-down";
+  import ChevronRight from "@lucide/svelte/icons/chevron-right";
+  import ChevronsDownUp from "@lucide/svelte/icons/chevrons-down-up";
+  import FileIcon from "@lucide/svelte/icons/file";
+  import FileBraces from "@lucide/svelte/icons/file-braces";
+  import FileCode from "@lucide/svelte/icons/file-code";
+  import FileCog from "@lucide/svelte/icons/file-cog";
+  import FileImage from "@lucide/svelte/icons/file-image";
+  import FileTerminal from "@lucide/svelte/icons/file-terminal";
+  import FileText from "@lucide/svelte/icons/file-text";
+  import Folder from "@lucide/svelte/icons/folder";
+  import FolderOpen from "@lucide/svelte/icons/folder-open";
+  import Maximize2 from "@lucide/svelte/icons/maximize-2";
+  import Minimize2 from "@lucide/svelte/icons/minimize-2";
+  import PanelLeftClose from "@lucide/svelte/icons/panel-left-close";
+  import PanelLeftOpen from "@lucide/svelte/icons/panel-left-open";
+  import RefreshCw from "@lucide/svelte/icons/refresh-cw";
+  import Search from "@lucide/svelte/icons/search";
+
+  const kindIcons: Record<FileKind, typeof FileIcon> = {
+    code: FileCode,
+    data: FileBraces,
+    doc: FileText,
+    image: FileImage,
+    config: FileCog,
+    script: FileTerminal,
+    plain: FileIcon,
+  };
 
   type M = typeof import("./lib/monaco");
   type Model = import("monaco-editor/editor/editor.api.js").editor.ITextModel;
@@ -19,8 +48,46 @@
     rt: Realtime;
     repo: Repo;
     active: boolean;
+    explorerOpen: boolean;
+    explorerWidth: number;
+    maximized: boolean;
+    /** Changes the explorer of the layout of the repo. */
+    onexplorer: (open: boolean, width?: number) => void;
+    onmaximize: () => void;
+    onsearch: () => void;
   }
-  let { rt, repo, active }: Props = $props();
+  let { rt, repo, active, explorerOpen, explorerWidth, maximized, onexplorer, onmaximize, onsearch }: Props = $props();
+  let editorEl = $state<HTMLDivElement>();
+
+  // The splitter keeps the explorer between 160 px and 520 px.
+  function dragExplorer(e: PointerEvent): void {
+    const bar = e.currentTarget as HTMLElement;
+    bar.setPointerCapture(e.pointerId);
+    let w = explorerWidth;
+    const move = (m: PointerEvent): void => {
+      const left = editorEl?.getBoundingClientRect().left ?? 0;
+      w = Math.round(Math.min(Math.max(m.clientX - left, 160), 520));
+      onexplorer(true, w);
+    };
+    const up = (): void => {
+      bar.removeEventListener("pointermove", move);
+      bar.removeEventListener("pointerup", up);
+    };
+    bar.addEventListener("pointermove", move);
+    bar.addEventListener("pointerup", up);
+  }
+
+  /** Reads each open directory and the git status again. */
+  function refresh(): void {
+    for (const d of Object.keys(dirs).filter((d) => d === "." || expanded[d])) {
+      void loadDir(d);
+    }
+    void loadGit();
+  }
+
+  function collapseAll(): void {
+    expanded = { ".": true };
+  }
 
   interface Entry {
     name: string;
@@ -430,14 +497,19 @@
       {@const full = join(p, e.name)}
       <li>
         {#if e.dir}
-          <button class="row" onclick={() => toggle(full)} title={full}>
-            <span class="twisty">{expanded[full] ? "▾" : "▸"}</span>{e.name}{#if e.symlink}<span class="muted"> →</span>{/if}
+          <button class="row" onclick={() => toggle(full)} title={full} aria-expanded={!!expanded[full]}>
+            <span class="twisty">{#if expanded[full]}<ChevronDown size={14} />{:else}<ChevronRight size={14} />{/if}</span>
+            <span class="ic">{#if expanded[full]}<FolderOpen size={16} />{:else}<Folder size={16} />{/if}</span>
+            <span class="label">{e.name}{#if e.symlink}<span class="muted"> →</span>{/if}</span>
             {#if gitDirs.has(full)}<span class="git changed" title="Holds changes">•</span>{/if}
           </button>
           {#if expanded[full]}{@render tree(full)}{/if}
         {:else}
-          <button class="row file" class:current={full === current} onclick={() => openEntry(full)} title={full}>
-            {e.name}{#if e.symlink}<span class="muted"> →</span>{/if}
+          {@const kind = fileKind(e.name)}
+          {@const Ic = kindIcons[kind]}
+          <button class="row file" class:current={full === current} class:modified={!!gitCodes[full]} onclick={() => openEntry(full)} title={full}>
+            <span class="ic {kind}"><Ic size={16} /></span>
+            <span class="label">{e.name}{#if e.symlink}<span class="muted"> →</span>{/if}</span>
             {#if gitCodes[full]}<span class="git {codeClass(gitCodes[full] ?? '')}">{gitCodes[full]}</span>{/if}
           </button>
         {/if}
@@ -446,15 +518,26 @@
   </ul>
 {/snippet}
 
-<div class="editor">
-  <nav class="tree" aria-label="Files of {repo.name}">
+<div class="editor" bind:this={editorEl} style:grid-template-columns={explorerOpen ? `${explorerWidth}px 4px 1fr` : "32px 1fr"}>
+  {#if !explorerOpen}
+    <div class="strip">
+      <button class="icon" title="Show the explorer" aria-label="Show the explorer" onclick={() => onexplorer(true)}><PanelLeftOpen size={16} /></button>
+      <button class="icon" title="Search in files (Ctrl-Shift-F)" aria-label="Search in files" onclick={onsearch}><Search size={16} /></button>
+    </div>
+  {/if}
+  <nav class="tree" class:hidden={!explorerOpen} aria-label="Files of {repo.name}">
     <div class="treehead">
       <button class:on={!showChanges} onclick={() => (showChanges = false)}>Files</button>
       {#if git.repo}
         <button class:on={showChanges} onclick={() => (showChanges = true)}>Changes {git.files.length}</button>
-        <span class="muted branch" title="Branch">{git.branch}</span>
       {/if}
+      <span class="spacer"></span>
+      <button class="icon" title="Search in files (Ctrl-Shift-F)" aria-label="Search in files" onclick={onsearch}><Search size={16} /></button>
+      <button class="icon" title="Refresh" aria-label="Refresh the files" onclick={refresh}><RefreshCw size={16} /></button>
+      <button class="icon" title="Collapse all folders" aria-label="Collapse all folders" onclick={collapseAll}><ChevronsDownUp size={16} /></button>
+      <button class="icon" title="Hide the explorer" aria-label="Hide the explorer" onclick={() => onexplorer(false)}><PanelLeftClose size={16} /></button>
     </div>
+    {#if git.repo && git.branch}<div class="branch muted" title="Branch">{git.branch}</div>{/if}
     {#if showChanges}
       <ul>
         {#each git.files as f (f.path)}
@@ -471,12 +554,16 @@
       {@render tree(".")}
     {/if}
   </nav>
+  {#if explorerOpen}
+    <!-- svelte-ignore a11y_no_static_element_interactions -->
+    <div class="split" title="Drag to resize" onpointerdown={dragExplorer}></div>
+  {/if}
   <section class="main">
     <div class="tabs" role="tablist">
       {#each tabs as t (t.path)}
         <span class="tab" class:on={t.path === current}>
           <button role="tab" aria-selected={t.path === current} class="name" title={t.path} onclick={() => show(t.path)}>
-            {base(t.path)}{#if t.dirty}<span class="dot" title="Not saved"> ●</span>{/if}
+            {base(t.path)}{#if t.dirty}<span class="dot" title="Not saved" aria-label="not saved"> ●</span>{/if}
             {#if t.stale}<span class="warn" title="The file changed on disk"> changed on disk</span>{/if}
           </button>
           <button class="x" aria-label="Close {t.path}" onclick={() => close(t)}>×</button>
@@ -489,6 +576,17 @@
       {#if current && git.repo}
         <button class="difft" class:on={diffing} onclick={toggleDiff} title="Compare the file with HEAD">{diffing ? "Edit" : "Diff"}</button>
       {/if}
+      <button class="icon" title={maximized ? "Restore the layout" : "Maximize the editor"} aria-label={maximized ? "Restore the layout" : "Maximize the editor"} onclick={onmaximize}>
+        {#if maximized}<Minimize2 size={16} />{:else}<Maximize2 size={16} />{/if}
+      </button>
+    </div>
+    <div class="crumbs" aria-label="Path">
+      {#if current}
+        {#each current.split("/") as part, i (i)}
+          {#if i > 0}<ChevronRight size={12} />{/if}<span class:last={i === current.split("/").length - 1}>{part}</span>
+        {/each}
+      {/if}
+      <span class="spacer"></span>
       {#if loading}<span class="muted">Loading the editor…</span>{/if}
       {#if notice}<span class="ok">{notice}</span>{/if}
       {#if error}<span class="error" role="alert">{error}</span>{/if}
@@ -544,28 +642,50 @@
 <style>
   .editor {
     display: grid;
-    grid-template-columns: 240px 1fr;
     height: 100%;
     min-height: 0;
+    background: var(--bg);
+  }
+  .strip {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: var(--space-1);
+    padding-top: var(--space-1);
+    background: var(--explorer);
+    border-right: 1px solid var(--border);
   }
   .tree {
     overflow: auto;
-    border-right: 1px solid var(--border);
-    background: var(--surface);
-    padding: var(--space-1) 0;
+    background: var(--explorer);
+    padding-bottom: var(--space-1);
+  }
+  .split {
+    cursor: col-resize;
+    background: var(--border);
+    transition: background-color var(--ease);
+  }
+  .split:hover {
+    background: var(--accent);
   }
   ul {
     list-style: none;
-    margin: 0;
-    padding: 0 0 0 12px;
+    margin: 0 0 0 15px;
+    padding: 0 0 0 4px;
+    border-left: 1px solid transparent;
+  }
+  .tree:hover ul ul {
+    border-left-color: var(--border);
   }
   .tree > ul {
-    padding-left: var(--space-1);
+    margin-left: var(--space-1);
   }
   .row {
-    display: block;
+    display: flex;
+    align-items: center;
+    gap: 4px;
     width: 100%;
-    min-height: 22px;
+    height: 24px;
     padding: 0 var(--space-1);
     border: 0;
     border-radius: 0;
@@ -573,11 +693,40 @@
     color: var(--fg);
     text-align: left;
     white-space: nowrap;
+  }
+  .label {
+    flex: 1;
+    min-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;
   }
+  .ic {
+    display: inline-flex;
+    color: var(--fg-muted);
+  }
+  .ic.code {
+    color: var(--accent-soft);
+  }
+  .ic.data,
+  .ic.config {
+    color: var(--attention);
+  }
+  .ic.image,
+  .ic.script {
+    color: var(--sage);
+  }
+  .ic.code,
+  .ic.data,
+  .ic.config,
+  .ic.image,
+  .ic.script {
+    opacity: 0.75;
+  }
+  .row.modified .label {
+    color: var(--attention);
+  }
   .row:hover {
-    background: var(--active-line);
+    background: var(--hover);
   }
   .row.current {
     background: var(--selection);
@@ -585,12 +734,27 @@
     color: var(--fg-bright);
   }
   .file {
-    padding-left: 18px;
+    padding-left: 22px;
   }
   .twisty {
-    display: inline-block;
+    display: inline-flex;
     width: 14px;
     color: var(--fg-muted);
+  }
+  .crumbs {
+    display: flex;
+    align-items: center;
+    gap: 2px;
+    height: 24px;
+    padding: 0 var(--space-2) 0 12px;
+    font-size: 12px;
+    color: var(--fg-muted);
+    background: var(--bg);
+    white-space: nowrap;
+    overflow: hidden;
+  }
+  .crumbs .last {
+    color: var(--fg);
   }
   .main {
     display: flex;
@@ -601,11 +765,11 @@
   }
   .tabs {
     display: flex;
-    align-items: center;
-    gap: 2px;
-    min-height: 32px;
-    padding: 0 var(--space-2);
-    background: var(--surface);
+    align-items: stretch;
+    gap: 0;
+    min-height: 34px;
+    padding: 0 var(--space-1) 0 0;
+    background: var(--chrome);
     border-bottom: 1px solid var(--border);
     overflow-x: auto;
     white-space: nowrap;
@@ -613,13 +777,23 @@
   .tab {
     display: inline-flex;
     align-items: center;
-    border: 1px solid transparent;
-    border-radius: var(--radius);
+    border-right: 1px solid var(--border);
+    border-bottom: 2px solid transparent;
+    color: var(--fg-muted);
+  }
+  .tab:hover {
+    background: var(--hover);
   }
   .tab.on {
-    background: var(--terminal-bg);
-    border-radius: 0;
+    background: var(--bg);
     border-bottom-color: var(--accent);
+  }
+  .tabs > .difft,
+  .tabs > .icon {
+    align-self: center;
+  }
+  .tab .name {
+    color: var(--fg-muted);
   }
   .tab button {
     border: 0;
@@ -627,6 +801,7 @@
   }
   .tab.on .name {
     color: var(--fg-bright);
+    font-weight: 500;
   }
   .x {
     color: var(--fg-muted);
@@ -638,14 +813,20 @@
     display: none;
   }
   .treehead {
+    position: sticky;
+    top: 0;
+    z-index: 1;
     display: flex;
     align-items: center;
-    gap: 2px;
-    padding: 0 var(--space-1) var(--space-1);
+    gap: 0;
+    height: 34px;
+    padding: 0 var(--space-1);
+    background: var(--explorer);
     border-bottom: 1px solid var(--border);
     margin-bottom: var(--space-1);
   }
   .treehead button {
+    white-space: nowrap;
     border: 0;
     background: none;
     color: var(--fg-muted);
@@ -654,11 +835,12 @@
     color: var(--fg-bright);
   }
   .branch {
-    margin-left: auto;
+    padding: 0 var(--space-2) var(--space-1);
     font-size: 12px;
   }
   .git {
-    float: right;
+    margin-left: auto;
+    padding-right: var(--space-1);
     font-family: var(--font-code);
     font-size: 12px;
   }
@@ -713,7 +895,7 @@
   }
   .hint {
     position: absolute;
-    top: 48px;
+    top: 64px;
     left: var(--space-2);
   }
   .spacer {

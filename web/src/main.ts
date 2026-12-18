@@ -1,5 +1,6 @@
 import { mount } from "svelte";
 import App from "./App.svelte";
+import "@fontsource-variable/inter";
 import "@fontsource-variable/jetbrains-mono";
 import "./app.css";
 
@@ -9,5 +10,5 @@ if (!target) {
 }
 // xterm.js measures the cell size at start: load the font first. A
 // missing font gives the fallback, not an error.
-await document.fonts.load('13px "JetBrains Mono Variable"').catch(() => undefined);
+await document.fonts.load('14px "JetBrains Mono Variable"').catch(() => undefined);
 mount(App, { target });

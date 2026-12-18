@@ -84,23 +84,23 @@
 {/if}
 
 <style>
-  .requests {
-    border-bottom: 1px solid var(--attention);
-    background: var(--chrome);
-  }
   .req {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     gap: var(--space-2);
     padding: var(--space-1) var(--space-2);
-    border-left: 3px solid var(--attention);
+    margin-bottom: var(--space-1);
+    background: var(--chrome);
+    border-left: 2px solid var(--attention);
   }
   code {
     font-family: var(--font-code);
     color: var(--fg-bright);
   }
   .allow {
-    border-color: var(--success);
+    border-color: var(--attention);
+    color: var(--fg-bright);
   }
   .spacer {
     flex: 1;

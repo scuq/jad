@@ -7,7 +7,28 @@
   import { TermSocket } from "./lib/term";
   import { type EgressRequest, type Kind, kinds, type Repo, type SecretRequest, type SessionInfo } from "./lib/types";
   import NetworkPanel from "./NetworkPanel.svelte";
-  import RequestBar from "./RequestBar.svelte";
+  import HostDrawer from "./HostDrawer.svelte";
+  import { type Layout, type Preset, parseLayout, presetOf, presets } from "./lib/layout";
+  import { parseNames, sessionLabel } from "./lib/sessions";
+  import Asterisk from "@lucide/svelte/icons/asterisk";
+  import Braces from "@lucide/svelte/icons/braces";
+  import ChevronsLeft from "@lucide/svelte/icons/chevrons-left";
+  import ChevronsRight from "@lucide/svelte/icons/chevrons-right";
+  import Columns2 from "@lucide/svelte/icons/columns-2";
+  import ExternalLink from "@lucide/svelte/icons/external-link";
+  import FolderGit2 from "@lucide/svelte/icons/folder-git-2";
+  import LogOut from "@lucide/svelte/icons/log-out";
+  import Maximize2 from "@lucide/svelte/icons/maximize-2";
+  import Minimize2 from "@lucide/svelte/icons/minimize-2";
+  import PanelLeft from "@lucide/svelte/icons/panel-left";
+  import PanelRight from "@lucide/svelte/icons/panel-right";
+  import Pencil from "@lucide/svelte/icons/pencil";
+  import Plus from "@lucide/svelte/icons/plus";
+  import Search from "@lucide/svelte/icons/search";
+  import Settings from "@lucide/svelte/icons/settings";
+  import ShieldIcon from "@lucide/svelte/icons/shield";
+  import ShieldAlert from "@lucide/svelte/icons/shield-alert";
+  import SquareTerminal from "@lucide/svelte/icons/square-terminal";
   import Editor from "./Editor.svelte";
   import Palette, { type Item } from "./Palette.svelte";
   import SearchDialog from "./SearchDialog.svelte";
@@ -50,26 +71,95 @@
   // The workspace view shows the editor and, at its right, the sessions.
   let withEditor = $derived(view === "editor" || view === "workspace");
   let withSessions = $derived(view === "terminals" || view === "workspace");
-  let sideWidth = $state(Number(localStorage.getItem("aditor.side")) || 560);
   let mainEl = $state<HTMLDivElement>();
 
-  // The splitter keeps 280 px for each side.
+  // Each repo has its own layout, kept in localStorage.
+  let layouts = $state<Record<string, Layout>>({});
+  let lay = $derived(layouts[selected] ?? parseLayout(localStorage.getItem(`aditor.layout.${selected}`)));
+  function setLayout(patch: Partial<Layout>, keep = true): void {
+    const next = { ...lay, ...patch };
+    layouts[selected] = next;
+    if (keep) {
+      localStorage.setItem(`aditor.layout.${selected}`, JSON.stringify(next));
+    }
+  }
+  function usePreset(p: Preset): void {
+    if (view !== "workspace") {
+      view = "workspace";
+    }
+    setLayout({ ...presets[p] });
+  }
+  let editorShown = $derived(withEditor && !(view === "workspace" && lay.max === "agents"));
+  let sessionsShown = $derived(withSessions && !(view === "workspace" && lay.max === "editor"));
+
+  // The splitter keeps the agent panel between 20 % and 80 % of the width.
   function drag(e: PointerEvent): void {
     const bar = e.currentTarget as HTMLElement;
     bar.setPointerCapture(e.pointerId);
     const move = (m: PointerEvent): void => {
       const box = mainEl?.getBoundingClientRect();
-      if (box) {
-        sideWidth = Math.round(Math.min(Math.max(box.right - m.clientX, 280), box.width - 280));
+      if (box && box.width > 0) {
+        setLayout({ side: Math.min(Math.max((box.right - m.clientX) / box.width, 0.2), 0.8) }, false);
       }
     };
     const up = (): void => {
       bar.removeEventListener("pointermove", move);
       bar.removeEventListener("pointerup", up);
-      localStorage.setItem("aditor.side", String(sideWidth));
+      setLayout({});
     };
     bar.addEventListener("pointermove", move);
     bar.addEventListener("pointerup", up);
+  }
+
+  let railMin = $state(localStorage.getItem("aditor.rail") === "min");
+  function toggleRail(): void {
+    railMin = !railMin;
+    localStorage.setItem("aditor.rail", railMin ? "min" : "full");
+  }
+
+  // The host control drawer opens when a new request comes, and takes no focus.
+  let drawer = $state(false);
+  let lastPending = 0;
+
+  // The names that the user gave to sessions, as "REPO/SESSION": name.
+  let names = $state(parseNames(localStorage.getItem("aditor.names")));
+  let renaming = $state<number | null>(null);
+  let renameText = $state("");
+  function startRename(id: number): void {
+    const s = list.find((x) => x.id === id);
+    if (!s) {
+      return;
+    }
+    renaming = id;
+    renameText = sessionLabel(list, s, names, selected);
+  }
+  function endRename(save: boolean): void {
+    if (renaming !== null && save) {
+      const key = `${selected}/${renaming}`;
+      const t = renameText.trim().slice(0, 64);
+      if (t) {
+        names[key] = t;
+      } else {
+        delete names[key];
+      }
+      localStorage.setItem("aditor.names", JSON.stringify(names));
+    }
+    renaming = null;
+  }
+  function focusInput(el: HTMLInputElement): void {
+    el.focus();
+    el.select();
+  }
+
+  let plusOpen = $state(false);
+  // The second session of a split, for each repo, and the half that a tab click fills.
+  let splits = $state<Record<string, number>>({});
+  let slot = $state(0);
+
+  function detach(): void {
+    if (current !== undefined) {
+      window.open(`/#detach=${selected}/${current}`, `aditor-${selected}-${current}`, "popup,width=960,height=640");
+    }
   }
   // The repos with an editor. An editor stays while its repo runs, so its
   // tabs keep their text and their changes across switches.
@@ -179,13 +269,71 @@
       : list.at(-1)?.id,
   );
 
-  // The tab that shows is a terminal: make sure that it exists.
+  let second = $derived.by(() => {
+    const id = splits[selected];
+    return id !== undefined && id !== current && list.some((s) => s.id === id) ? id : undefined;
+  });
+
+  // The tabs that show are terminals: make sure that they exist.
   $effect(() => {
     const repoID = selected;
     const id = current;
+    const two = second;
     if (repoID && id !== undefined) {
       untrack(() => show(repoID, id));
     }
+    if (repoID && two !== undefined) {
+      untrack(() => show(repoID, two));
+    }
+  });
+
+  function pick(id: number): void {
+    if (second !== undefined && slot === 1) {
+      if (id === current) {
+        activeSession[selected] = second;
+      }
+      splits[selected] = id;
+    } else {
+      if (id === second && current !== undefined) {
+        splits[selected] = current;
+      }
+      activeSession[selected] = id;
+    }
+  }
+
+  function toggleSplit(): void {
+    if (second !== undefined) {
+      delete splits[selected];
+      slot = 0;
+      return;
+    }
+    const other = list.filter((s) => s.id !== current).at(-1);
+    if (!other) {
+      notice = "Open a second session to split the panel.";
+      return;
+    }
+    splits[selected] = other.id;
+  }
+
+  $effect(() => {
+    const n = requests.length + secretRequests.length;
+    if (n > lastPending) {
+      drawer = true;
+    }
+    lastPending = n;
+  });
+
+  // The egress rules of the selected repo, for the status bar.
+  let ruleCount = $state<number | null>(null);
+  $effect(() => {
+    const id = selected;
+    ruleCount = null;
+    if (!id) {
+      return;
+    }
+    return rt.subscribe(`egress.rules/${id}`, (d) => {
+      ruleCount = ((d as unknown[]) ?? []).length;
+    });
   });
 
   async function act(
@@ -233,8 +381,11 @@
     if (!r) {
       return;
     }
+    plusOpen = false;
     if (!withSessions) {
       view = "terminals";
+    } else if (view === "workspace" && lay.max === "editor") {
+      setLayout({ max: "" });
     }
     const resp = await act(`New ${k} session`, `/api/v1/repos/${r.id}/sessions`, {
       kind: k,
@@ -259,6 +410,8 @@
   async function openInEditor(path: string, line?: number, col?: number): Promise<void> {
     if (!withEditor) {
       view = "editor";
+    } else if (view === "workspace" && lay.max === "agents") {
+      setLayout({ max: "" });
     }
     // The editor of the repo mounts after the view switch.
     for (let i = 0; i < 3 && !editorRefs[selected]; i++) {
@@ -295,6 +448,11 @@
     for (const v of views) {
       add(`view.${v}`, `View: ${v[0]?.toUpperCase()}${v.slice(1)}`, () => (view = v));
     }
+    add("layout.balanced", "Layout: Balanced", () => usePreset("balanced"), "Editor and agents side by side");
+    add("layout.agents", "Layout: Agent focus", () => usePreset("agents"), "A large agent panel");
+    add("layout.editor", "Layout: Editor focus", () => usePreset("editor"), "A large editor");
+    add("host", "Host control: Show or hide", () => (drawer = !drawer), "Requests and grants");
+    add("rail", "Repos: Collapse or expand the list", toggleRail);
     for (const r of repos) {
       if (r.id !== selected) {
         add(`repo.${r.id}`, `Repo: ${r.name}`, () => select(r.id), r.path);
@@ -337,6 +495,10 @@
     return withEditor && !(e.target instanceof Element && e.target.closest(".side"));
   }
   function onKey(e: KeyboardEvent): void {
+    if (e.key === "Escape" && plusOpen) {
+      plusOpen = false;
+      return;
+    }
     if (!(e.ctrlKey || e.metaKey) || e.altKey || palette || searching) {
       return;
     }
@@ -366,50 +528,86 @@
   }
 </script>
 
-<div class="shell">
+<div class="shell" class:railmin={railMin}>
   <header class="top">
     <span class="logo" aria-hidden="true"></span>
     <strong class="brand">aditor</strong>
-    <span class="muted">Workbench</span>
+    <span class="muted sub">Workbench</span>
     <span class="spacer"></span>
-    <button class="find" title="Ctrl-Shift-P" onclick={commands}>Commands <span class="muted">Ctrl-Shift-P</span></button>
+    <button class="find" onclick={commands}>
+      <Search size={16} />
+      <span>Search commands, repos, and layouts</span>
+      <span class="spacer"></span>
+      <kbd>Ctrl</kbd><kbd>Shift</kbd><kbd>P</kbd>
+    </button>
     <span class="spacer"></span>
-    {#if pending > 0}
-      <span class="warn">● {pending} {pending === 1 ? "request" : "requests"}</span>
-    {:else}
-      <span class="muted">No request</span>
-    {/if}
+    <button
+      class="hostbtn"
+      class:pending={pending > 0}
+      class:on={drawer}
+      aria-pressed={drawer}
+      title="Host control: requests and grants"
+      onclick={() => (drawer = !drawer)}
+    >
+      {#if pending > 0}
+        <ShieldAlert size={16} /> {pending} pending {pending === 1 ? "request" : "requests"}
+      {:else}
+        <ShieldIcon size={16} /> No pending request
+      {/if}
+    </button>
   </header>
+
   <nav class="rail" aria-label="Repos">
     <div class="railhead">
-      <span>REPOS</span>
-      <button class="plus" title="Add repo" aria-label="Add repo" onclick={() => (adding = true)}>+</button>
+      {#if !railMin}<span>REPOS</span>{/if}
+      <span class="spacer"></span>
+      {#if !railMin}<button class="icon" title="Add repo" aria-label="Add repo" onclick={() => (adding = true)}><Plus size={16} /></button>{/if}
+      <button class="icon" title={railMin ? "Expand the repo list" : "Collapse the repo list"} aria-label={railMin ? "Expand the repo list" : "Collapse the repo list"} onclick={toggleRail}>
+        {#if railMin}<ChevronsRight size={16} />{:else}<ChevronsLeft size={16} />{/if}
+      </button>
     </div>
     {#each repos as r (r.id)}
       {@const st = stateOf(r)}
-      <button
-        class="repo"
-        class:selected={r.id === selected}
-        onclick={() => select(r.id)}
-        title={r.path}
-      >
-        <span class="name"><span class="dot {st.cls}" aria-hidden="true">●</span> {r.name}</span>
-        <span class="state {st.cls}">{st.text}{#if r.state === "running" && agents(r.id) > 0}{" · "}{agents(r.id)} {agents(r.id) === 1 ? "session" : "sessions"}{/if}</span>
-        {#if requests.some((q) => q.repo === r.id)}<span class="asks">asks for network access</span>{/if}
-        {#if secretRequests.some((q) => q.repo === r.id)}<span class="asks">asks for a secret</span>{/if}
+      {@const n = agents(r.id)}
+      {@const asks = requests.some((q) => q.repo === r.id) || secretRequests.some((q) => q.repo === r.id)}
+      <button class="repo" class:selected={r.id === selected} onclick={() => select(r.id)} title="{r.name}: {st.text}. {r.path}">
+        <span class="ricon">
+          <FolderGit2 size={16} />
+          <span class="dot {st.cls}" aria-hidden="true"></span>
+        </span>
+        {#if !railMin}
+          <span class="rtext">
+            <span class="name">{r.name}</span>
+            <span class="state">
+              <span class={st.cls === "ok" ? "muted" : st.cls}>{st.text}</span>
+              {#if r.state === "running" && n > 0}<span class="chip">{n} {n === 1 ? "session" : "sessions"}</span>{/if}
+              {#if asks}<span class="asks">waits for you</span>{/if}
+            </span>
+          </span>
+        {/if}
       </button>
     {:else}
-      <p class="muted pad">No repo is registered.</p>
+      {#if !railMin}<p class="muted pad">No repo is registered.</p>{/if}
     {/each}
+    {#if railMin}
+      <button class="icon addmin" title="Add repo" aria-label="Add repo" onclick={() => (adding = true)}><Plus size={16} /></button>
+    {/if}
   </nav>
 
   <section class="work">
-    <RequestBar {requests} {secretRequests} {repos} />
     {#if repo}
       <div class="bar">
-        <strong>{repo.name}</strong>
+        <strong class="rname">{repo.name}</strong>
         <span class="muted path">{repo.path}</span>
         <span class="spacer"></span>
+        {#if view === "workspace"}
+          {@const pr = lay.max === "" ? presetOf(lay) : ""}
+          <div class="presets" role="group" aria-label="Layout">
+            <button class="icon" class:on={pr === "balanced"} title="Balanced: editor and agents side by side" aria-label="Balanced layout" onclick={() => usePreset("balanced")}><Columns2 size={16} /></button>
+            <button class="icon" class:on={pr === "agents"} title="Agent focus: a large agent panel" aria-label="Agent focus layout" onclick={() => usePreset("agents")}><PanelRight size={16} /></button>
+            <button class="icon" class:on={pr === "editor"} title="Editor focus: a large editor" aria-label="Editor focus layout" onclick={() => usePreset("editor")}><PanelLeft size={16} /></button>
+          </div>
+        {/if}
         <div class="views" role="tablist" aria-label="View">
           {#each views as v (v)}
             <button role="tab" aria-selected={view === v} class:on={view === v} onclick={() => (view = v)}>{v[0]?.toUpperCase()}{v.slice(1)}</button>
@@ -425,75 +623,133 @@
     {/if}
 
     <div class="main" bind:this={mainEl}>
-    {#each editors as id (id)}
-      {@const er = repos.find((x) => x.id === id)}
-      {#if er}
-        <div class="network" class:hidden={!withEditor || id !== selected}>
-          <Editor bind:this={editorRefs[id]} {rt} repo={er} active={withEditor && id === selected} />
-        </div>
-      {/if}
-    {/each}
-    {#if repo && withEditor && !(repo.state === "running" && repo.guest.connected)}
-      <p class="muted pad">The editor reads the files through the container. Start the container to edit.</p>
-    {/if}
-    {#if repo && view === "network"}
-      <div class="network"><NetworkPanel {rt} {repo} /></div>
-    {/if}
-    {#if repo && view === "secrets"}
-      <div class="network"><SecretsPanel {rt} {repo} {repos} /></div>
-    {/if}
-    {#if repo && view === "folders"}
-      <div class="network"><FoldersPanel {rt} {repo} /></div>
-    {/if}
-    {#if repo && view === "settings"}
-      <div class="network"><RepoSettings {repo} /></div>
-    {/if}
-    {#if view === "workspace"}
-      <!-- svelte-ignore a11y_no_static_element_interactions -->
-      <div class="split" title="Drag to resize" onpointerdown={drag}></div>
-    {/if}
-    <div class="side" class:hidden={!withSessions} class:full={view === "terminals"} style:width={view === "workspace" ? `${sideWidth}px` : undefined}>
-    {#if repo?.state === "running"}
-      <div class="bar tabs" role="tablist">
-        {#each list as s (s.id)}
-          <button
-            role="tab"
-            aria-selected={s.id === current}
-            class="tab"
-            class:selected={s.id === current}
-            onclick={() => (activeSession[selected] = s.id)}
-          >
-            {s.id} {s.kind}
-            {#if !s.running}<span class="muted">exited {s.exit_code}</span>{/if}
-          </button>
-        {/each}
-        <span class="spacer"></span>
-        {#each kinds as k (k)}
-          <button title="New {k} session" disabled={busy !== "" || !repo.guest.connected} onclick={() => newSession(k)}>+ {k}</button>
-        {/each}
-      </div>
-    {/if}
-    <div class="panes">
-      {#each opened as o (`${o.repo}/${o.session}`)}
-        <TermView
-          sock={ts}
-          repo={o.repo}
-          session={o.session}
-          active={withSessions && o.repo === selected && o.session === current}
-        />
+      {#each editors as id (id)}
+        {@const er = repos.find((x) => x.id === id)}
+        {#if er}
+          {@const el = layouts[id] ?? parseLayout(localStorage.getItem(`aditor.layout.${id}`))}
+          <div class="network" class:hidden={!editorShown || id !== selected}>
+            <Editor
+              bind:this={editorRefs[id]}
+              {rt}
+              repo={er}
+              active={editorShown && id === selected}
+              explorerOpen={el.explorerOpen}
+              explorerWidth={el.explorer}
+              maximized={view === "workspace" && el.max === "editor"}
+              onexplorer={(open, width) => setLayout(width === undefined ? { explorerOpen: open } : { explorerOpen: open, explorer: width }, width === undefined)}
+              onmaximize={() => (view === "workspace" ? setLayout({ max: lay.max === "editor" ? "" : "editor" }) : (view = "workspace"))}
+              onsearch={() => (searching = true)}
+            />
+          </div>
+        {/if}
       {/each}
-      {#if !repo}
-        <p class="muted pad">Select a repo.</p>
-      {:else if repo.state !== "running"}
-        <p class="muted pad">The container is stopped. Start it to open a session.</p>
-      {:else if !repo.guest.connected}
-        <p class="warn pad">The container runs, and its guest is not connected yet.</p>
-      {:else if list.length === 0}
-        <p class="muted pad">No session runs. Click + claude, + codex, or + shell.</p>
+      {#if repo && editorShown && !(repo.state === "running" && repo.guest.connected)}
+        <p class="muted pad">The editor reads the files through the container. Start the container to edit.</p>
       {/if}
+      {#if repo && view === "network"}
+        <div class="network"><NetworkPanel {rt} {repo} /></div>
+      {/if}
+      {#if repo && view === "secrets"}
+        <div class="network"><SecretsPanel {rt} {repo} {repos} /></div>
+      {/if}
+      {#if repo && view === "folders"}
+        <div class="network"><FoldersPanel {rt} {repo} /></div>
+      {/if}
+      {#if repo && view === "settings"}
+        <div class="network"><RepoSettings {repo} /></div>
+      {/if}
+      {#if view === "workspace" && lay.max === ""}
+        <!-- svelte-ignore a11y_no_static_element_interactions -->
+        <div class="split" title="Drag to resize" onpointerdown={drag}></div>
+      {/if}
+      <div
+        class="side"
+        class:hidden={!sessionsShown}
+        class:full={view === "terminals" || lay.max === "agents"}
+        style:width={view === "workspace" && lay.max === "" ? `${lay.side * 100}%` : undefined}
+        aria-label="Agent sessions"
+      >
+        {#if repo?.state === "running"}
+          <div class="atabs" role="tablist">
+            {#each list as s (s.id)}
+              {@const label = sessionLabel(list, s, names, selected)}
+              {#if renaming === s.id}
+                <input
+                  class="rename"
+                  aria-label="Name of the session"
+                  maxlength="64"
+                  bind:value={renameText}
+                  use:focusInput
+                  onkeydown={(e) => {
+                    if (e.key === "Enter") endRename(true);
+                    if (e.key === "Escape") endRename(false);
+                  }}
+                  onblur={() => endRename(true)}
+                />
+              {:else}
+                <button
+                  role="tab"
+                  aria-selected={s.id === current || s.id === second}
+                  class="atab k-{s.kind}"
+                  class:selected={s.id === current || s.id === second}
+                  title="{label}: {s.argv.join(' ')}. Double-click to rename."
+                  onclick={() => pick(s.id)}
+                  ondblclick={() => startRename(s.id)}
+                >
+                  {#if s.kind === "claude"}<Asterisk size={14} />{:else if s.kind === "codex"}<Braces size={14} />{:else}<SquareTerminal size={14} />{/if}
+                  <span>{label}</span>
+                  {#if !s.running}<span class="muted">exited {s.exit_code}</span>{/if}
+                </button>
+              {/if}
+            {/each}
+            <div class="plus">
+              <button class="icon" title="New session" aria-label="New session" aria-haspopup="menu" aria-expanded={plusOpen} disabled={busy !== "" || !repo.guest.connected} onclick={() => (plusOpen = !plusOpen)}><Plus size={16} /></button>
+              {#if plusOpen}
+                <div class="menu" role="menu">
+                  {#each kinds as k (k)}
+                    <button role="menuitem" onclick={() => newSession(k)}>
+                      {#if k === "claude"}<Asterisk size={14} />{:else if k === "codex"}<Braces size={14} />{:else}<SquareTerminal size={14} />{/if}
+                      New {k} session
+                    </button>
+                  {/each}
+                </div>
+              {/if}
+            </div>
+            <span class="spacer"></span>
+            <button class="icon" class:on={second !== undefined} title={second !== undefined ? "Show one session" : "Split: show two sessions side by side"} aria-label="Split" disabled={list.length < 2} onclick={toggleSplit}><Columns2 size={16} /></button>
+            <button class="icon" title="Rename the session" aria-label="Rename the session" disabled={current === undefined} onclick={() => current !== undefined && startRename(current)}><Pencil size={16} /></button>
+            <button class="icon" title="Open the session in a new window" aria-label="Detach the session" disabled={current === undefined} onclick={detach}><ExternalLink size={16} /></button>
+            {#if view === "workspace"}
+              <button class="icon" title={lay.max === "agents" ? "Restore the layout" : "Maximize the agent panel"} aria-label={lay.max === "agents" ? "Restore the layout" : "Maximize the agent panel"} onclick={() => setLayout({ max: lay.max === "agents" ? "" : "agents" })}>
+                {#if lay.max === "agents"}<Minimize2 size={16} />{:else}<Maximize2 size={16} />{/if}
+              </button>
+            {/if}
+          </div>
+        {/if}
+        <div class="panes" class:two={second !== undefined}>
+          {#each opened as o (`${o.repo}/${o.session}`)}
+            {@const shown = sessionsShown && o.repo === selected && (o.session === current || o.session === second)}
+            {@const half = o.session === second ? 1 : 0}
+            <!-- svelte-ignore a11y_no_static_element_interactions -->
+            <div class="slot" class:hidden={!shown} class:focused={second !== undefined && slot === half} style:order={half} onfocusin={() => (slot = half)}>
+              <TermView sock={ts} repo={o.repo} session={o.session} active={shown} focus={half === slot || second === undefined} />
+            </div>
+          {/each}
+          {#if !repo}
+            <p class="muted pad">Select a repo.</p>
+          {:else if repo.state !== "running"}
+            <p class="muted pad">The container is stopped. Start it to open a session.</p>
+          {:else if !repo.guest.connected}
+            <p class="warn pad">The container runs, and its guest is not connected yet.</p>
+          {:else if list.length === 0}
+            <p class="muted pad">No session runs. Click + to start Claude, Codex, or a shell.</p>
+          {/if}
+        </div>
+      </div>
     </div>
-    </div>
-    </div>
+    {#if drawer}
+      <HostDrawer {rt} {repo} {repos} {requests} {secretRequests} onclose={() => (drawer = false)} />
+    {/if}
   </section>
 
   <footer class="status">
@@ -501,17 +757,24 @@
       <span class="brandname">◆ {repo.name}</span>
       <span class="muted">{stateOf(repo).text}</span>
       {#if repo.run_git_mode || repo.git_mode}<span class="muted">git {repo.run_git_mode || repo.git_mode}</span>{/if}
+      <span class="muted" title="Unknown hosts wait for your answer">egress: ask{ruleCount !== null ? `, ${ruleCount} ${ruleCount === 1 ? "rule" : "rules"}` : ""}</span>
     {/if}
+    <span class="spacer"></span>
     <span class="muted">{repos.filter((r) => r.state === "running").length} running repos</span>
     <span class="muted">{Object.keys(sessions).reduce((n, id) => n + agents(id), 0)} sessions</span>
-    {#if pending > 0}<span class="warn">{pending} pending {pending === 1 ? "request" : "requests"}</span>{/if}
-    <span class={eventsUp ? "ok" : "warn"}>events {eventsUp ? "connected" : "reconnecting"}</span>
-    <span class={termUp ? "ok" : "warn"}>terminals {termUp ? "connected" : "reconnecting"}</span>
+    {#if pending > 0}<span class="warn">{pending} pending</span>{/if}
+    <span class="spacer"></span>
     {#if busy}<span class="muted">{busy}</span>{/if}
     {#if notice}<span class="error" role="alert">{notice}</span>{/if}
-    <span class="spacer"></span>
+    {#if eventsUp && termUp}
+      <span class="muted">connected</span>
+    {:else}
+      {#if !eventsUp}<span class="warn">events reconnecting</span>{/if}
+      {#if !termUp}<span class="warn">terminals reconnecting</span>{/if}
+    {/if}
     <span class="muted">{user}</span>
-    <button onclick={onlogout}>Log out</button>
+    <button class="icon" title="Settings of the repo" aria-label="Settings of the repo" onclick={() => (view = "settings")}><Settings size={14} /></button>
+    <button class="icon" title="Log out" aria-label="Log out" onclick={onlogout}><LogOut size={14} /></button>
   </footer>
 </div>
 
@@ -545,7 +808,14 @@
   </Confirm>
 {/if}
 
-<svelte:window onkeydowncapture={onKey} />
+<svelte:window
+  onkeydowncapture={onKey}
+  onclick={(e) => {
+    if (plusOpen && !(e.target instanceof Element && e.target.closest(".plus"))) {
+      plusOpen = false;
+    }
+  }}
+/>
 
 {#if palette}
   {@const pl = palette}
@@ -570,8 +840,11 @@
 <style>
   .shell {
     display: grid;
-    grid-template: "top top" auto "rail work" 1fr "status status" auto / 220px 1fr;
+    grid-template: "top top" auto "rail work" 1fr "status status" auto / 232px 1fr;
     height: 100dvh;
+  }
+  .shell.railmin {
+    grid-template-columns: 48px 1fr;
   }
   .top {
     grid-area: top;
@@ -579,13 +852,13 @@
     align-items: center;
     gap: var(--space-2);
     height: 40px;
-    padding: 0 calc(var(--space-2) * 2);
+    padding: 0 var(--space-2) 0 calc(var(--space-2) * 2);
     background: var(--chrome);
     border-bottom: 1px solid var(--border);
   }
   .logo {
-    width: 12px;
-    height: 12px;
+    width: 14px;
+    height: 14px;
     background: var(--accent);
     transform: rotate(45deg);
     border-radius: 2px;
@@ -593,82 +866,182 @@
   }
   .brand {
     color: var(--fg-bright);
-    font-size: 15px;
+    font-size: 16px;
+    font-weight: 600;
+    letter-spacing: 0.01em;
+  }
+  .sub {
+    padding-left: var(--space-1);
   }
   .find {
-    min-width: 280px;
-    background: var(--surface);
-    color: var(--fg);
-  }
-  .railhead {
     display: flex;
     align-items: center;
-    justify-content: space-between;
-    height: 36px;
-    padding: 0 var(--space-2);
-    font-size: 12px;
-    font-weight: 600;
-    letter-spacing: 0.05em;
+    gap: var(--space-2);
+    width: min(440px, 40vw);
+    height: 28px;
+    background: var(--bg);
     color: var(--fg-muted);
-    border-bottom: 1px solid var(--border);
   }
-  .plus {
-    border: 0;
+  .find:hover {
+    color: var(--fg);
+  }
+  .hostbtn {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    height: 28px;
     background: none;
-    font-size: 16px;
+    border-color: transparent;
+    color: var(--fg-muted);
   }
-  .dot {
-    font-size: 9px;
-    vertical-align: middle;
+  .hostbtn.pending {
+    color: var(--attention);
+    border-color: var(--attention);
   }
-  .brandname {
-    color: var(--accent);
+  .hostbtn.on {
+    background: var(--hover);
   }
   .rail {
     grid-area: rail;
+    display: flex;
+    flex-direction: column;
     overflow-y: auto;
     background: var(--surface);
     border-right: 1px solid var(--border);
   }
+  .railhead {
+    display: flex;
+    align-items: center;
+    gap: 2px;
+    height: 34px;
+    flex: none;
+    padding: 0 var(--space-1) 0 var(--space-2);
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.08em;
+    color: var(--fg-muted);
+  }
+  .railmin .railhead {
+    justify-content: center;
+    padding: 0;
+  }
   .repo {
     display: flex;
-    flex-direction: column;
-    align-items: flex-start;
+    align-items: center;
+    gap: var(--space-2);
     width: 100%;
+    min-height: 46px;
+    flex: none;
     padding: var(--space-1) var(--space-2);
     border: 0;
     border-left: 2px solid transparent;
+    border-radius: 0;
     background: none;
     color: var(--fg);
-    font: inherit;
     text-align: left;
-    cursor: pointer;
+  }
+  .railmin .repo {
+    justify-content: center;
+    padding: 0;
   }
   .repo:hover {
-    background: var(--active-line);
+    background: var(--hover);
   }
   .repo.selected {
     background: var(--selection);
     border-left-color: var(--accent);
   }
-  .repo {
-    padding-top: var(--space-2);
-    padding-bottom: var(--space-2);
+  .ricon {
+    position: relative;
+    display: inline-flex;
+    color: var(--fg-muted);
+  }
+  .repo.selected .ricon {
+    color: var(--fg-bright);
+  }
+  .ricon .dot {
+    position: absolute;
+    right: -3px;
+    bottom: -2px;
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--fg-muted);
+    border: 1px solid var(--surface);
+  }
+  .ricon .dot.ok {
+    background: var(--success);
+  }
+  .ricon .dot.warn {
+    background: var(--attention);
+  }
+  .rtext {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
   }
   .name {
     color: var(--fg-bright);
+    font-weight: 500;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
   .state {
+    display: flex;
+    gap: 6px;
+    align-items: center;
     font-size: 12px;
+  }
+  .chip {
+    padding: 0 5px;
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    color: var(--fg-muted);
+    font-size: 11px;
+  }
+  .asks {
+    color: var(--attention);
+  }
+  .addmin {
+    align-self: center;
+    margin-top: var(--space-1);
   }
   .check {
     display: flex;
     gap: var(--space-2);
     align-items: flex-start;
   }
-  .asks {
-    font-size: 12px;
-    color: var(--attention);
+  .work {
+    grid-area: work;
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    min-height: 0;
+  }
+  .bar {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    min-height: 36px;
+    padding: 0 var(--space-2);
+    background: var(--chrome);
+    border-bottom: 1px solid var(--border);
+  }
+  .rname {
+    color: var(--fg-bright);
+    font-weight: 500;
+  }
+  .path {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .presets {
+    display: flex;
+    gap: 2px;
+    padding-right: var(--space-2);
+    border-right: 1px solid var(--border);
   }
   .views {
     display: flex;
@@ -688,6 +1061,7 @@
   .views button.on {
     border-bottom-color: var(--accent);
     color: var(--fg-bright);
+    font-weight: 500;
   }
   .network {
     flex: 1;
@@ -695,44 +1069,6 @@
   }
   .hidden {
     display: none;
-  }
-  .work {
-    grid-area: work;
-    display: flex;
-    flex-direction: column;
-    min-width: 0;
-    min-height: 0;
-  }
-  .bar {
-    display: flex;
-    align-items: center;
-    gap: var(--space-2);
-    min-height: 36px;
-    padding: 0 var(--space-2);
-    background: var(--chrome);
-    border-bottom: 1px solid var(--border);
-  }
-  .path {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-  .tabs {
-    background: var(--surface);
-  }
-  .tab {
-    background: none;
-    border-color: transparent;
-  }
-  .tab {
-    border-radius: 0;
-    border-width: 0 0 2px;
-    align-self: stretch;
-  }
-  .tab.selected {
-    background: var(--terminal-bg);
-    border-bottom-color: var(--attention);
-    color: var(--fg-bright);
   }
   .main {
     flex: 1;
@@ -750,9 +1086,7 @@
     flex-direction: column;
     flex: none;
     min-height: 0;
-  }
-  .side:not(.full) {
-    max-width: 50%;
+    background: var(--terminal-bg);
   }
   .side.full {
     flex: 1;
@@ -765,49 +1099,137 @@
     width: 4px;
     cursor: col-resize;
     background: var(--border);
+    transition: background-color var(--ease);
   }
   .split:hover {
     background: var(--accent);
   }
-  .tabs {
-    overflow-x: auto;
+  .atabs {
+    display: flex;
+    align-items: stretch;
     flex: none;
+    min-height: 34px;
+    padding-right: var(--space-1);
+    background: var(--chrome);
+    border-bottom: 1px solid var(--border);
+    overflow-x: auto;
+  }
+  .atabs > .icon,
+  .atabs > .plus {
+    align-self: center;
+  }
+  .atab {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 0 12px;
+    border: 0;
+    border-right: 1px solid var(--border);
+    border-bottom: 2px solid transparent;
+    border-radius: 0;
+    background: none;
+    color: var(--fg-muted);
+    white-space: nowrap;
+  }
+  .atab:hover {
+    background: var(--hover);
+    color: var(--fg);
+  }
+  .atab.selected {
+    background: var(--terminal-bg);
+    border-bottom-color: var(--fg-muted);
+    color: var(--fg-bright);
+    font-weight: 500;
+  }
+  .atab.k-claude :global(svg) {
+    color: var(--claude);
+  }
+  .atab.k-claude.selected {
+    border-bottom-color: var(--claude);
+  }
+  .rename {
+    align-self: center;
+    width: 140px;
+    margin: 0 var(--space-1);
+  }
+  .plus {
+    position: relative;
+  }
+  .menu {
+    position: fixed;
+    z-index: 20;
+    display: flex;
+    flex-direction: column;
+    min-width: 180px;
+    margin-top: 4px;
+    padding: var(--space-1);
+    background: var(--chrome);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    box-shadow: 0 6px 18px rgb(0 0 0 / 40%);
+  }
+  .menu button {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    border: 0;
+    background: none;
+    text-align: left;
+    height: 28px;
+  }
+  .menu button:hover {
+    background: var(--hover);
   }
   .panes {
     flex: 1;
     min-height: 0;
     position: relative;
+    display: flex;
+  }
+  .slot {
+    flex: 1;
+    min-width: 0;
+    min-height: 0;
+  }
+  .panes.two .slot[style*="order: 1"] {
+    border-left: 1px solid var(--border);
+  }
+  .slot.focused {
+    box-shadow: inset 0 2px var(--fg-muted);
   }
   .status {
     grid-area: status;
     display: flex;
     align-items: center;
-    gap: calc(var(--space-2) * 2);
-    height: 28px;
-    padding: 0 var(--space-2);
+    gap: calc(var(--space-2) * 1.5);
+    height: 26px;
+    padding: 0 var(--space-1) 0 var(--space-2);
     background: var(--chrome);
     border-top: 1px solid var(--border);
     font-size: 12px;
+  }
+  .status > span + span:not(.spacer)::before {
+    content: "";
+    display: inline-block;
+    width: 1px;
+    height: 10px;
+    margin-right: calc(var(--space-2) * 1.5);
+    background: var(--border);
+    vertical-align: middle;
+  }
+  .status .icon {
+    min-width: 22px;
+    min-height: 22px;
+  }
+  .brandname {
+    color: var(--accent);
+    font-weight: 500;
   }
   .spacer {
     flex: 1;
   }
   .pad {
     padding: var(--space-2);
-  }
-  button {
-    font: inherit;
-    color: var(--fg);
-    background: var(--surface);
-    border: 1px solid var(--border);
-    border-radius: var(--radius);
-    min-height: 24px;
-    padding: 0 var(--space-2);
-    cursor: pointer;
-  }
-  button:disabled {
-    color: var(--fg-muted);
-    cursor: default;
   }
   .muted {
     color: var(--fg-muted);

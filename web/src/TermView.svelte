@@ -11,8 +11,10 @@
     repo: string;
     session: number;
     active: boolean;
+    /** Takes the keyboard when the terminal shows. A split shows two terminals and focuses one. */
+    focus?: boolean;
   }
-  let { sock, repo, session, active }: Props = $props();
+  let { sock, repo, session, active, focus = true }: Props = $props();
 
   let el: HTMLDivElement;
   let exited = $state<number | null>(null);
@@ -36,7 +38,7 @@
   onMount(() => {
     const t = new Terminal({
       fontFamily: token("--font-code"),
-      fontSize: 13,
+      fontSize: Number.parseInt(token("--font-size-code"), 10) || 14,
       scrollback: 10_000,
       cursorBlink: true,
       theme: {
@@ -122,16 +124,19 @@
 
   $effect(() => {
     if (active) {
+      const f = focus;
       requestAnimationFrame(() => {
         refit();
-        term?.focus();
+        if (f) {
+          term?.focus();
+        }
       });
     }
   });
 </script>
 
 <div class="pane" class:hidden={!active}>
-  <div class="screen" bind:this={el}></div>
+  <div class="pad"><div class="screen" bind:this={el}></div></div>
   {#if exited !== null}
     <p class="banner">The process ended with exit code {exited}. The output stays until the container stops.</p>
   {/if}
@@ -150,10 +155,17 @@
   .hidden {
     display: none;
   }
-  .screen {
+  /* The padding is on a wrapper: the fit addon measures the element that holds the terminal. */
+  .pad {
     flex: 1;
     min-height: 0;
-    padding: var(--space-1) 0 0 var(--space-2);
+    display: flex;
+    padding: 10px 6px 6px 12px;
+  }
+  .screen {
+    flex: 1;
+    min-width: 0;
+    min-height: 0;
   }
   .banner {
     margin: 0;

@@ -2,25 +2,33 @@
    never a hex value of their own. */
 :root[data-theme="noir"] {
   color-scheme: dark;
-  --bg: #141414;
-  --surface: #1c1c1c;
-  --terminal-bg: #181818;
+  --bg: #161616;
+  --surface: #1c1c1c; /* repo sidebar */
+  --explorer: #202020;
+  --terminal-bg: #191919; /* agent panel */
   --chrome: #242424;
-  --border: #343434;
-  --selection: #303030;
-  --active-line: #222222;
+  --hover: #292929;
+  --border: #383838;
+  --selection: #313131;
+  --active-line: #232323;
   --fg: #d0d0d0;
-  --fg-muted: #909090;
+  --fg-muted: #959595;
   --fg-bright: #eeeeee;
-  --line-number: #696969;
+  --line-number: #6e6e6e;
+  --comment: #858585;
   --accent: #e05252;
   --accent-soft: #e36a6a;
   --attention: #dfbc68;
+  --claude: #d97757;
   --sage: #a2aaa0;
-  --success: #899e89;
+  --success: #94b394;
   --error: #ff6565;
   --scrollbar: #505050;
-  --font-ui: system-ui, sans-serif;
+  --font-ui: "Inter Variable", system-ui, sans-serif;
+  --font-size-ui: 13px;
+  --font-size-code: 14px;
+  --line-height-code: 21px;
+  --ease: 120ms ease-out;
   --selection-strong: #3c3c3c;
   /* The ANSI palette of the terminal, normal then bright. */
   --ansi-black: #141414;
@@ -48,13 +56,15 @@
 
 * {
   box-sizing: border-box;
+  scrollbar-width: thin;
+  scrollbar-color: var(--scrollbar) transparent;
 }
 
 body {
   margin: 0;
   background: var(--bg);
   color: var(--fg);
-  font: 13px / 1.4 var(--font-ui);
+  font: var(--font-size-ui) / 1.45 var(--font-ui);
 }
 
 button,
@@ -72,6 +82,40 @@ input {
 button {
   background: var(--chrome);
   cursor: pointer;
+  transition:
+    background-color var(--ease),
+    border-color var(--ease),
+    color var(--ease);
+}
+
+/* An icon button: no frame, the icon at 16 px. */
+.icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 26px;
+  min-height: 26px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--fg-muted);
+}
+
+.icon:hover:not(:disabled) {
+  background: var(--hover);
+  color: var(--fg-bright);
+}
+
+.icon.on {
+  color: var(--fg-bright);
+}
+
+kbd {
+  font: 11px var(--font-ui);
+  padding: 1px 4px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  color: var(--fg-muted);
 }
 
 button:hover:not(:disabled) {

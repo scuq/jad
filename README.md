@@ -284,8 +284,18 @@ It follows a symlink only to a directory below the home directory.
 Remove is possible for a stopped repo and asks for a confirmation.
 An option of that dialog also removes the home volume and the scratch directory.
 
-A connection that waits for an answer shows above each view, with its repo, its target, and the seconds until the refusal.
-Allow takes a lifetime for the new rule. The rail also marks the repo.
+The Workspace view is the default.
+It shows the files and the editor at the left and the agent sessions of the repo at the right.
+The + button of the agent panel starts a Claude, Codex, or shell session.
+A double-click on a session tab renames it.
+The panel can split into two sessions, open a session in a new window, and fill the work area.
+The layout buttons set a balanced layout, an agent focus, or an editor focus.
+Each repo keeps its panel widths and the state of its explorer in the browser.
+
+The host control drawer at the bottom shows the requests of all repos and the grants of the selected repo.
+A new request opens the drawer without a move of the keyboard focus, and the button at the top right opens and closes it.
+A request shows its repo, its target, and the seconds until the refusal.
+Allow takes a lifetime for the new rule, and Revoke ends a grant. The repo list also marks the repo.
 The Network view of a repo shows its rules with their end and their open connections.
 It can allow a target, extend a rule, and revoke a rule, which closes its open connections.
 It also shows the last connections, allowed and refused, with the refusal reason.
@@ -293,11 +303,11 @@ It also shows the last connections, allowed and refused, with the refusal reason
 The Editor view of a running repo shows its files in a tree and opens a text file in a tab.
 The editor loads on its first use and colors the syntax of most languages.
 Ctrl-S saves the file, and F1 lists the commands of the editor.
-In the Editor view, Ctrl-P opens a file by name, and Ctrl-Shift-F searches the text of the files with ripgrep.
+In the Editor and Workspace views, Ctrl-P opens a file by name, and Ctrl-Shift-F searches the text of the files with ripgrep.
 Both leave out the files that `.gitignore` names, and `.git`.
 The search shows the first 1000 matches and opens the file at the line of a match.
-In the Terminals view, these keys go to the shell.
-Ctrl-Shift-P and the Commands button list the commands of the page in each view.
+In a terminal, these keys go to the shell.
+Ctrl-Shift-P and the search field at the top list the commands of the page in each view.
 If a process changes an open file, a tab without changes loads the new text, and Undo brings the old text back.
 A tab with changes shows "changed on disk" instead.
 Its next save asks if you want to load the file from disk or overwrite it.

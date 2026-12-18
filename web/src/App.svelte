@@ -1,7 +1,12 @@
 <script lang="ts">
   import { onMount } from "svelte";
   import { errorText, send, ticketFromHash } from "./lib/auth";
+  import Detached from "./Detached.svelte";
   import Workbench from "./Workbench.svelte";
+
+  // A window that the agent panel opened for one session: #detach=REPO/SESSION.
+  const detachMatch = /^#detach=([0-9a-f]{12})\/(\d{1,9})$/.exec(location.hash);
+  const detached = detachMatch ? { repo: detachMatch[1] ?? "", session: Number(detachMatch[2]) } : null;
 
   let phase = $state<"loading" | "login" | "ready">("loading");
   let user = $state("");
@@ -95,6 +100,8 @@
       <p class="muted">Or run <code>aditor open</code> in a terminal.</p>
     </form>
   </main>
+{:else if detached}
+  <Detached repo={detached.repo} session={detached.session} />
 {:else}
   <Workbench {user} onlogout={logout} onexpired={expired} />
 {/if}

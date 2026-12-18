@@ -1,0 +1,39 @@
+import type { SessionInfo } from "./types";
+
+const titles: Record<string, string> = { claude: "Claude", codex: "Codex", shell: "Shell" };
+
+/**
+ * Returns the tab label of a session: the name that the user gave it, or the
+ * kind and its count among the sessions of that kind, as "Claude 2".
+ */
+export function sessionLabel(
+  list: SessionInfo[],
+  s: SessionInfo,
+  names: Record<string, string>,
+  repo: string,
+): string {
+  const given = names[`${repo}/${s.id}`]?.trim();
+  if (given) {
+    return given;
+  }
+  const same = list.filter((x) => x.kind === s.kind).sort((a, b) => a.id - b.id);
+  const title = titles[s.kind] ?? s.kind;
+  return `${title} ${same.findIndex((x) => x.id === s.id) + 1}`;
+}
+
+/** Reads the session names that the page stored. Only string values stay. */
+export function parseNames(text: string | null): Record<string, string> {
+  try {
+    const v: unknown = JSON.parse(text ?? "{}");
+    if (!v || typeof v !== "object") {
+      return {};
+    }
+    return Object.fromEntries(
+      Object.entries(v as Record<string, unknown>).filter(
+        (e): e is [string, string] => typeof e[1] === "string" && e[1].length <= 64,
+      ),
+    );
+  } catch {
+    return {};
+  }
+}
