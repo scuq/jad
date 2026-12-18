@@ -1,0 +1,99 @@
+// The editor: the Monaco core, the Monarch grammars of all languages, and
+// the editing features. It leaves out the language services of TypeScript,
+// CSS, HTML, and JSON, which need their own workers and do not know the
+// files of the repo. This module loads on the first use of the editor.
+import * as monaco from "monaco-editor/editor/editor.api.js";
+import EditorWorker from "monaco-editor/editor/editor.worker.js?worker";
+import "monaco-editor/basic-languages/monaco.contribution.js";
+import "monaco-editor/base/browser/ui/codicons/codicon/codicon.css";
+import "monaco-editor/base/browser/ui/codicons/codicon/codicon-modifiers.css";
+import "monaco-editor/editor/browser/coreCommands.js";
+import "monaco-editor/editor/browser/widget/diffEditor/diffEditor.contribution.js";
+import "monaco-editor/editor/common/standaloneStrings.js";
+import "monaco-editor/editor/contrib/bracketMatching/browser/bracketMatching.js";
+import "monaco-editor/editor/contrib/caretOperations/browser/caretOperations.js";
+import "monaco-editor/editor/contrib/caretOperations/browser/transpose.js";
+import "monaco-editor/editor/contrib/clipboard/browser/clipboard.js";
+import "monaco-editor/editor/contrib/comment/browser/comment.js";
+import "monaco-editor/editor/contrib/contextmenu/browser/contextmenu.js";
+import "monaco-editor/editor/contrib/cursorUndo/browser/cursorUndo.js";
+import "monaco-editor/editor/contrib/dnd/browser/dnd.js";
+import "monaco-editor/features/find/register.js";
+import "monaco-editor/editor/contrib/find/browser/findController.js";
+import "monaco-editor/editor/contrib/folding/browser/folding.js";
+import "monaco-editor/editor/contrib/fontZoom/browser/fontZoom.js";
+import "monaco-editor/editor/contrib/hover/browser/hoverContribution.js";
+import "monaco-editor/editor/contrib/indentation/browser/indentation.js";
+import "monaco-editor/editor/contrib/inPlaceReplace/browser/inPlaceReplace.js";
+import "monaco-editor/editor/contrib/lineSelection/browser/lineSelection.js";
+import "monaco-editor/editor/contrib/linesOperations/browser/linesOperations.js";
+import "monaco-editor/editor/contrib/links/browser/links.js";
+import "monaco-editor/editor/contrib/longLinesHelper/browser/longLinesHelper.js";
+import "monaco-editor/editor/contrib/multicursor/browser/multicursor.js";
+import "monaco-editor/editor/contrib/readOnlyMessage/browser/contribution.js";
+import "monaco-editor/editor/contrib/smartSelect/browser/smartSelect.js";
+import "monaco-editor/editor/contrib/stickyScroll/browser/stickyScrollContribution.js";
+import "monaco-editor/editor/contrib/suggest/browser/suggestController.js";
+import "monaco-editor/editor/contrib/tokenization/browser/tokenization.js";
+import "monaco-editor/editor/contrib/unicodeHighlighter/browser/unicodeHighlighter.js";
+import "monaco-editor/editor/contrib/unusualLineTerminators/browser/unusualLineTerminators.js";
+import "monaco-editor/editor/contrib/wordHighlighter/browser/wordHighlighter.js";
+import "monaco-editor/editor/contrib/wordOperations/browser/wordOperations.js";
+import "monaco-editor/editor/contrib/wordPartOperations/browser/wordPartOperations.js";
+import "monaco-editor/editor/standalone/browser/quickAccess/standaloneCommandsQuickAccess.js";
+import "monaco-editor/editor/standalone/browser/quickAccess/standaloneGotoLineQuickAccess.js";
+import "monaco-editor/editor/standalone/browser/quickAccess/standaloneHelpQuickAccess.js";
+
+export { monaco };
+
+// One worker for each label: it computes diffs, links, and word suggestions.
+globalThis.MonacoEnvironment = { getWorker: () => new EditorWorker() };
+
+function token(name: string): string {
+  return getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+}
+
+let themed = false;
+
+/** Makes an editor in host, with the Noir colors of the page. */
+export function create(host: HTMLElement): monaco.editor.IStandaloneCodeEditor {
+  if (!themed) {
+    monaco.editor.defineTheme("aditor-noir", {
+      base: "vs-dark",
+      inherit: true,
+      rules: [],
+      colors: {
+        "editor.background": token("--terminal-bg"),
+        "editor.foreground": token("--fg"),
+        "editor.lineHighlightBackground": token("--active-line"),
+        "editor.selectionBackground": "#3a4a5a",
+        "editorCursor.foreground": token("--fg-bright"),
+        "editorLineNumber.foreground": token("--line-number"),
+        "editorLineNumber.activeForeground": token("--fg"),
+        "editorWidget.background": token("--chrome"),
+        "editorWidget.border": token("--border"),
+        "scrollbarSlider.background": `${token("--scrollbar")}80`,
+      },
+    });
+    themed = true;
+  }
+  return monaco.editor.create(host, {
+    theme: "aditor-noir",
+    model: null,
+    automaticLayout: true,
+    fontFamily: token("--font-code"),
+    fontSize: 13,
+    minimap: { enabled: false },
+    renderWhitespace: "selection",
+    scrollBeyondLastLine: false,
+  });
+}
+
+/** Makes the model of a file of a repo. Monaco picks the language from the extension. */
+export function createModel(repo: string, path: string, text: string): monaco.editor.ITextModel {
+  return monaco.editor.createModel(
+    text,
+    undefined,
+    monaco.Uri.from({ scheme: "aditor", authority: repo, path: `/${path}` }),
+  );
+}

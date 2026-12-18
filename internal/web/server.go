@@ -43,9 +43,13 @@ type Options struct {
 // csp permits only files of this server: no inline script, no eval, no
 // frame, and no connection to another host. style-src-elem permits inline
 // style elements, because xterm.js and Monaco make them (farglass ADR-027).
-// Inline style attributes in markup stay blocked.
+// style-src-attr permits inline style attributes, because Monaco writes
+// the position of its lines and its gutter into the markup. Without it,
+// the line numbers and the text of the editor do not line up. A style
+// attribute cannot run script.
 const csp = "default-src 'self'; script-src 'self'; style-src 'self'; " +
-	"style-src-elem 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; " +
+	"style-src-elem 'self' 'unsafe-inline'; style-src-attr 'unsafe-inline'; " +
+	"img-src 'self' data: blob:; font-src 'self'; " +
 	"connect-src 'self'; worker-src 'self'; object-src 'none'; base-uri 'none'; " +
 	"form-action 'self'; frame-ancestors 'none'"
 

@@ -1,10 +1,9 @@
 # Now
 
 Focus:
-- F015
+- F016
 
 Next:
-- F016
 - F017
 
 Blockers:

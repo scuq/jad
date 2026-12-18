@@ -5,8 +5,8 @@
 aditor runs Claude Code, Codex, and a shell in one rootless podman container per repo.
 The daemon, containers, terminals, egress proxy, secret store, and agent logins work from the command line.
 A container reaches the network and the secrets only through the daemon, with rules and grants that end.
-The web interface on `127.0.0.1:7433` shows the repos, terminals, network rules, and secrets.
-The editor comes next.
+The web interface on `127.0.0.1:7433` shows the repos, terminals, an editor, network rules, and secrets.
+Search and git status in the editor come next.
 Build the image with `aditor image build` first.
 
 ## Usage
@@ -215,7 +215,8 @@ The audit log records each login and each refusal, with no password and no ticke
 
 The daemon refuses a request with a `Host` other than `127.0.0.1:PORT` or `localhost:PORT`, so another site cannot use DNS rebinding.
 It also refuses a request that changes state or opens a WebSocket, unless its `Origin` is the origin of the page.
-The page can run only scripts from the daemon: the Content Security Policy (CSP) permits no inline script and no other host.
+The page can run only scripts from the daemon: the Content Security Policy (CSP) permits no inline script, no `eval`, and no other host.
+It permits inline styles, because the terminal and the editor position their text with them.
 
 The page has two WebSockets.
 `/ws` sends the state of each subscribed topic after each change.
@@ -240,6 +241,14 @@ Allow takes a lifetime for the new rule. The rail also marks the repo.
 The Network view of a repo shows its rules with their end and their open connections.
 It can allow a target, extend a rule, and revoke a rule, which closes its open connections.
 It also shows the last connections, allowed and refused, with the refusal reason.
+
+The Editor view of a running repo shows its files in a tree and opens a text file in a tab.
+The editor loads on its first use and colors the syntax of most languages.
+Ctrl-S saves the file, and F1 lists the commands of the editor.
+If a process changes an open file, a tab without changes loads the new text, and Undo brings the old text back.
+A tab with changes shows "changed on disk" instead.
+Its next save asks if you want to load the file from disk or overwrite it.
+The tabs keep their text across a switch of the view or the repo, and close when the container stops.
 
 A secret request shows in the same place, and the rail marks its repo.
 Allow is possible only for a secret that is in the store.

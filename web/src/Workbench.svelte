@@ -8,6 +8,7 @@
   import { type EgressRequest, type Kind, kinds, type Repo, type SecretRequest, type SessionInfo } from "./lib/types";
   import NetworkPanel from "./NetworkPanel.svelte";
   import RequestBar from "./RequestBar.svelte";
+  import Editor from "./Editor.svelte";
   import SecretsPanel from "./SecretsPanel.svelte";
   import TermView from "./TermView.svelte";
 
@@ -36,7 +37,10 @@
   let adding = $state(false);
   let requests = $state<EgressRequest[]>([]);
   let secretRequests = $state<SecretRequest[]>([]);
-  let view = $state<"terminals" | "network" | "secrets">("terminals");
+  let view = $state<"terminals" | "editor" | "network" | "secrets">("terminals");
+  // The repos with an editor. An editor stays while its repo runs, so its
+  // tabs keep their text and their changes across switches.
+  let editors = $state<string[]>([]);
 
   const rt = new Realtime(`wss://${location.host}/ws`, (up) => {
     eventsUp = up;
@@ -104,6 +108,19 @@
       rt.close();
       ts.close();
     };
+  });
+
+  // An editor opens for the selected repo when it runs, and closes when its
+  // container stops.
+  $effect(() => {
+    const ready = new Set(repos.filter((r) => r.state === "running" && r.guest.connected).map((r) => r.id));
+    const keep = untrack(() => editors).filter((id) => ready.has(id));
+    if (view === "editor" && ready.has(selected) && !keep.includes(selected)) {
+      keep.push(selected);
+    }
+    if (keep.length !== untrack(() => editors).length || keep.some((id, i) => untrack(() => editors)[i] !== id)) {
+      editors = keep;
+    }
   });
 
   function select(id: string): void {
@@ -231,6 +248,7 @@
         <span class="spacer"></span>
         <div class="views" role="tablist" aria-label="View">
           <button role="tab" aria-selected={view === "terminals"} class:on={view === "terminals"} onclick={() => (view = "terminals")}>Terminals</button>
+          <button role="tab" aria-selected={view === "editor"} class:on={view === "editor"} onclick={() => (view = "editor")}>Editor</button>
           <button role="tab" aria-selected={view === "network"} class:on={view === "network"} onclick={() => (view = "network")}>Network</button>
           <button role="tab" aria-selected={view === "secrets"} class:on={view === "secrets"} onclick={() => (view = "secrets")}>Secrets</button>
         </div>
@@ -264,6 +282,17 @@
       {/if}
     {/if}
 
+    {#each editors as id (id)}
+      {@const er = repos.find((x) => x.id === id)}
+      {#if er}
+        <div class="network" class:hidden={view !== "editor" || id !== selected}>
+          <Editor {rt} repo={er} active={view === "editor" && id === selected} />
+        </div>
+      {/if}
+    {/each}
+    {#if repo && view === "editor" && !(repo.state === "running" && repo.guest.connected)}
+      <p class="muted pad">The editor reads the files through the container. Start the container to edit.</p>
+    {/if}
     {#if repo && view === "network"}
       <div class="network"><NetworkPanel {rt} {repo} /></div>
     {/if}
@@ -306,7 +335,7 @@
   {@const r = confirmStop}
   <Confirm
     title="Stop the container of {r.name}?"
-    text="Each session in the container ends, with its processes and its output. The home volume and the scratch directory stay."
+    text="Each session in the container ends, with its processes and its output. Editor tabs of the repo close, also with changes that are not saved. The home volume and the scratch directory stay."
     action="Stop container"
     onconfirm={() => stop(r)}
     oncancel={() => (confirmStop = null)}
