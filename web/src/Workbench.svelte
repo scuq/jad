@@ -23,12 +23,15 @@
   import PanelLeft from "@lucide/svelte/icons/panel-left";
   import PanelRight from "@lucide/svelte/icons/panel-right";
   import Pencil from "@lucide/svelte/icons/pencil";
+  import Play from "@lucide/svelte/icons/play";
   import Plus from "@lucide/svelte/icons/plus";
   import Search from "@lucide/svelte/icons/search";
   import Settings from "@lucide/svelte/icons/settings";
+  import Square from "@lucide/svelte/icons/square";
   import ShieldIcon from "@lucide/svelte/icons/shield";
   import ShieldAlert from "@lucide/svelte/icons/shield-alert";
   import SquareTerminal from "@lucide/svelte/icons/square-terminal";
+  import Trash2 from "@lucide/svelte/icons/trash-2";
   import Editor from "./Editor.svelte";
   import Palette, { type Item } from "./Palette.svelte";
   import SearchDialog from "./SearchDialog.svelte";
@@ -470,6 +473,7 @@
       add("repo.stop", `Container: Stop ${cur.name}`, () => (confirmStop = cur));
     } else if (cur) {
       add("repo.start", `Container: Start ${cur.name}`, () => void start(cur));
+      add("repo.remove", `Repo: Remove ${cur.name}`, () => (confirmRemove = cur));
     }
     add("repo.add", "Repo: Add repo", () => (adding = true));
     add("logout", "Log out", onlogout);
@@ -570,6 +574,7 @@
       {@const st = stateOf(r)}
       {@const n = agents(r.id)}
       {@const asks = requests.some((q) => q.repo === r.id) || secretRequests.some((q) => q.repo === r.id)}
+      <div class="rrow" class:selected={r.id === selected}>
       <button class="repo" class:selected={r.id === selected} onclick={() => select(r.id)} title="{r.name}: {st.text}. {r.path}">
         <span class="ricon">
           <FolderGit2 size={16} />
@@ -586,6 +591,17 @@
           </span>
         {/if}
       </button>
+      {#if !railMin}
+        <span class="racts">
+          {#if r.state === "running"}
+            <button class="icon" disabled={busy !== ""} title="Stop the container of {r.name}" aria-label="Stop {r.name}" onclick={() => (confirmStop = r)}><Square size={14} /></button>
+          {:else}
+            <button class="icon" disabled={busy !== ""} title="Start the container of {r.name}" aria-label="Start {r.name}" onclick={() => start(r)}><Play size={14} /></button>
+            <button class="icon danger" disabled={busy !== ""} title="Remove {r.name} from aditor" aria-label="Remove {r.name}" onclick={() => (confirmRemove = r)}><Trash2 size={14} /></button>
+          {/if}
+        </span>
+      {/if}
+      </div>
     {:else}
       {#if !railMin}<p class="muted pad">No repo is registered.</p>{/if}
     {/each}
@@ -613,12 +629,6 @@
             <button role="tab" aria-selected={view === v} class:on={view === v} onclick={() => (view = v)}>{v[0]?.toUpperCase()}{v.slice(1)}</button>
           {/each}
         </div>
-        {#if repo.state === "running"}
-          <button disabled={busy !== ""} onclick={() => (confirmStop = repo ?? null)}>Stop</button>
-        {:else}
-          <button disabled={busy !== ""} onclick={() => (confirmRemove = repo ?? null)}>Remove</button>
-          <button disabled={busy !== ""} onclick={() => repo && start(repo)}>Start</button>
-        {/if}
       </div>
     {/if}
 
@@ -936,6 +946,46 @@
     background: none;
     color: var(--fg);
     text-align: left;
+  }
+  .rrow {
+    position: relative;
+    flex: none;
+  }
+  /* The actions of a row show on the selected row, on hover, and on
+     keyboard focus, so the list stays calm. */
+  .racts {
+    position: absolute;
+    top: 50%;
+    right: var(--space-1);
+    display: flex;
+    gap: 2px;
+    transform: translateY(-50%);
+    opacity: 0;
+    transition: opacity var(--ease);
+  }
+  .rrow.selected .racts,
+  .rrow:hover .racts,
+  .rrow:focus-within .racts {
+    opacity: 1;
+  }
+  .rrow:hover .repo {
+    background: var(--hover);
+  }
+  .rrow.selected .repo {
+    background: var(--selection);
+  }
+  .rrow.selected .repo,
+  .rrow:hover .repo,
+  .rrow:focus-within .repo {
+    padding-right: 64px;
+  }
+  .racts .icon {
+    width: 26px;
+    height: 26px;
+    background: var(--chrome);
+  }
+  .racts .danger:not(:disabled):hover {
+    color: var(--error);
   }
   .railmin .repo {
     justify-content: center;

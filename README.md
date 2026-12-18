@@ -276,6 +276,8 @@ After a restart of the daemon, each guest sends its buffer again.
 The page has a rail with all repos and the state of their containers.
 For the selected repo, it shows a tab for each session and starts a new `shell`, `claude`, or `codex` session.
 A switch to another repo or tab keeps each terminal and its scrollback in the page.
+The buttons Start, Stop, and Remove are on the row of each repo in the repo list.
+They show on the selected row, on a row under the mouse pointer, and on keyboard focus.
 Stop asks for a confirmation, because each session in the container ends.
 
 Add repo opens a folder dialog below the home directory.
