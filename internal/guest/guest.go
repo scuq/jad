@@ -29,16 +29,19 @@ type Config struct {
 	ReqSocket    string // unix socket for secrets and requests
 	ProxyListen  string // TCP address in the container for the proxy; empty for none
 	WorkDir      string // the repo, for the file methods and the watch; empty for none
+	Home         string // the home directory, for the login files; empty for none
 }
 
 // DefaultConfig is the layout in a repo container.
 func DefaultConfig() Config {
+	home, _ := os.UserHomeDir()
 	return Config{
 		CtlSocket:    "/run/aditor/ctl.sock",
 		EgressSocket: "/run/aditor/egress.sock",
 		ReqSocket:    "/run/aditor/req.sock",
 		ProxyListen:  "127.0.0.1:3128",
 		WorkDir:      "/work",
+		Home:         home,
 	}
 }
 
@@ -203,6 +206,18 @@ func (s *Server) call(method string, params json.RawMessage) (any, error) {
 	switch method {
 	case proto.MPing:
 		return nil, nil
+	case proto.MHomeRead:
+		var p proto.HomeRead
+		if err := json.Unmarshal(params, &p); err != nil {
+			return nil, err
+		}
+		return s.readHome(p)
+	case proto.MHomeWrite:
+		var p proto.HomeWrite
+		if err := json.Unmarshal(params, &p); err != nil {
+			return nil, err
+		}
+		return nil, s.writeHome(p)
 	case proto.MSessionStart:
 		var p proto.SessionStart
 		if err := json.Unmarshal(params, &p); err != nil {

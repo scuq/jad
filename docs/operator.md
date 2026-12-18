@@ -49,12 +49,20 @@ Allow a host and a port, not a domain suffix, when you can.
 An agent can also ask with `request secret NAME`, which shows like a connection request.
 Give the shortest lifetime that the task needs, because a process that read a secret can keep it.
 
-### Give an agent its login
+### Give the agents their login
 
-1. Get a token: `claude setup-token` on the host, or an API key.
-2. Store it: `aditor secret set NAME`.
-3. Set the login: `aditor login set REPO claude claude-token NAME`.
-4. Start a new `claude` session. A session that runs keeps its old environment.
+One login for all repos:
+
+1. Get a token: `claude setup-token` on the host.
+2. Set it up: `aditor login setup claude claude-token`, and paste the token.
+3. For Codex, run `codex login` on the host, then `aditor login import-codex`.
+4. Start a new session. A session that runs keeps its old login.
+
+An own login for one repo:
+
+1. Store the token or the key: `aditor secret set NAME`.
+2. Set the login: `aditor login set REPO claude claude-token NAME`.
+3. Start a new `claude` session.
 
 ### Give a host folder
 

@@ -377,3 +377,29 @@ type LspExit struct {
 	ID   uint32 `json:"id"`
 	Code int    `json:"code"`
 }
+
+// Methods for a file below the home directory of the container. The daemon
+// uses them only for the login file of an agent.
+const (
+	MHomeRead  = "home.read"  // HomeRead -> HomeData
+	MHomeWrite = "home.write" // HomeWrite
+)
+
+// HomeRead reads a file below the home directory of the container.
+type HomeRead struct {
+	Path string `json:"path"` // relative to the home directory
+}
+
+// HomeData is the content of a file of HomeRead.
+type HomeData struct {
+	Data    []byte `json:"data,omitempty"`
+	Missing bool   `json:"missing,omitempty"`
+}
+
+// HomeWrite writes a file below the home directory of the container with
+// mode 0600. The guest makes the directories with mode 0700.
+type HomeWrite struct {
+	Path      string `json:"path"` // relative to the home directory
+	Data      []byte `json:"data"`
+	IfMissing bool   `json:"if_missing,omitempty"` // keep a file that exists
+}

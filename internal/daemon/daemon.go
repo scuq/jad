@@ -84,6 +84,13 @@ type Daemon struct {
 	files map[string]*FileChanges // by repo
 
 	fsIndex fsIndexCache
+
+	loginMu  sync.Mutex
+	logins   map[string]registry.Login // the logins for all repos, by agent
+	syncMu   sync.Mutex                // one copy of a login file at a time
+	stop     chan struct{}             // closed by Close
+	stopOnce sync.Once
+	loopOnce sync.Once
 }
 
 // instance is the daemon side of one container: the listener of ctl.sock
@@ -137,6 +144,10 @@ func New(opt Options) (*Daemon, error) {
 		opt: opt, log: log, reg: reg, audit: au, guestPath: guestPath,
 		inst: map[string]*instance{}, ops: map[string]*sync.Mutex{},
 		terms: map[termKey]*termBuf{}, previews: preview.NewTokens(), lsps: map[lspKey]*LSPConn{},
+		stop: make(chan struct{}),
+	}
+	if err := d.loadLogins(); err != nil {
+		return nil, err
 	}
 	// The manager drops the rules that ended while no daemon ran. No proxy
 	// socket is open yet: Reconcile and Start open them.
@@ -228,12 +239,14 @@ func (d *Daemon) Reconcile(ctx context.Context) error {
 		_, _ = d.syncFolders(ctx, id)
 	}
 	d.record("daemon", "daemon.start", "", map[string]any{"version": version.Version, "running": len(running)}, nil)
+	d.loopOnce.Do(func() { go d.loginLoop() })
 	return nil
 }
 
 // Close closes the sockets and the guest connections. The containers keep
 // running, and their guests connect to the next daemon.
 func (d *Daemon) Close() {
+	d.stopOnce.Do(func() { close(d.stop) })
 	d.mu.Lock()
 	list := make([]*instance, 0, len(d.inst))
 	for _, in := range d.inst {
@@ -478,6 +491,14 @@ func (h *handler) Event(ev proto.Event) {
 		b.exit(info.ExitCode)
 	}
 	h.d.record("guest", "session.exit", h.repo, map[string]any{"session": info.ID, "exit_code": info.ExitCode}, nil)
+	if info.Kind == "codex" {
+		// Codex can have refreshed its login during the session.
+		go func() {
+			ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+			defer cancel()
+			h.d.pullLogin(ctx, h.repo)
+		}()
+	}
 	h.d.changed(TopicSessions + "/" + h.repo)
 }
 
@@ -743,7 +764,7 @@ func (d *Daemon) StartSession(ctx context.Context, id, kind string, cols, rows u
 		return proto.SessionInfo{}, err
 	}
 	detail := map[string]any{"kind": kind}
-	env, login, err := d.loginEnv(r, kind)
+	env, login, err := d.prepareLogin(ctx, c, r, kind)
 	if err != nil {
 		d.record("user", "session.start", id, detail, err)
 		return proto.SessionInfo{}, err

@@ -1,10 +1,10 @@
 ---
 id: ADR-004
 title: Secrets stay on the host until a grant
-status: accepted
+status: superseded
 date: 2026-12-18
 tags: [secrets, security]
-superseded_by:
+superseded_by: ADR-006
 files: []
 ---
 

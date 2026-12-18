@@ -66,7 +66,10 @@ A grant names one repo and one secret, and ends after a lifetime.
 `request secret NAME` holds for an answer of the user, like an egress request.
 
 The login of an agent is a secret too.
+A repo uses its own login, else the login for all repos.
 At the start of a `claude` or `codex` session, the daemon puts the value into the environment of that session only.
+The kind `codex-chatgpt` is a file: the daemon writes it to `~/.codex/auth.json` in the container through the guest.
+Codex refreshes that file, so the daemon copies a newer file of the same account back to the store.
 
 ## Files and editor
 
@@ -112,6 +115,7 @@ A container and its terminal sessions continue through a restart of the daemon.
 | File | Content |
 |---|---|
 | `~/.local/state/aditor/repos.json` | The repos, their git mode, and the logins of their agents |
+| `~/.local/state/aditor/logins.json` | The logins of the agents for all repos |
 | `~/.local/state/aditor/egress.json` | The egress rules |
 | `~/.local/state/aditor/secret-grants.json` | The secret grants |
 | `~/.local/state/aditor/folder-grants.json` | The folder grants |
@@ -125,5 +129,6 @@ The records below `.project/decisions/` give the reasons:
 - ADR-001: the container has no network, and the daemon proxy is the only way out.
 - ADR-002: the guest is process 1 and owns the terminals.
 - ADR-003: policy and state live only on the host.
-- ADR-004: secrets stay on the host until a grant.
+- ADR-004: secrets stay on the host until a grant. ADR-006 replaces it.
 - ADR-005: the web login goes through PAM for the user of the daemon, or a one-time ticket.
+- ADR-006: one AI login for all repos, and only the login is shared.

@@ -56,6 +56,11 @@ func (d *Daemon) Handler() http.Handler {
 	mux.HandleFunc("PUT /v1/repos/{id}/logins/{agent}", d.hSetLogin)
 	mux.HandleFunc("DELETE /v1/repos/{id}/logins/{agent}", d.hSetLogin)
 	mux.HandleFunc("GET /v1/login-kinds", d.hLoginKinds)
+	mux.HandleFunc("GET /v1/logins", d.hLogins)
+	mux.HandleFunc("PUT /v1/logins/{agent}", d.hDefaultLogin)
+	mux.HandleFunc("DELETE /v1/logins/{agent}", d.hDefaultLogin)
+	mux.HandleFunc("POST /v1/logins/{agent}/setup", d.hSetupLogin)
+	mux.HandleFunc("POST /v1/logins/codex/import", d.hImportCodex)
 	mux.HandleFunc("PUT /v1/repos/{id}/git-mode", d.hGitMode)
 	mux.HandleFunc("GET /v1/repos/{id}/folders", d.hFolders)
 	mux.HandleFunc("POST /v1/repos/{id}/preview", d.hPreview)
@@ -454,6 +459,62 @@ func (d *Daemon) hSecretAnswer(w http.ResponseWriter, r *http.Request) {
 
 func (d *Daemon) hLoginKinds(w http.ResponseWriter, _ *http.Request) {
 	writeJSON(w, http.StatusOK, LoginKinds)
+}
+
+func (d *Daemon) hLogins(w http.ResponseWriter, _ *http.Request) {
+	writeJSON(w, http.StatusOK, d.DefaultLogins())
+}
+
+// hDefaultLogin sets the login of an agent for all repos with PUT and
+// removes it with DELETE.
+func (d *Daemon) hDefaultLogin(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		Kind   string `json:"kind"`
+		Secret string `json:"secret"`
+	}
+	if r.Method == http.MethodPut {
+		if err := readJSON(r, &in); err != nil {
+			writeErr(w, err)
+			return
+		}
+		if in.Kind == "" || in.Secret == "" {
+			writeErr(w, fmt.Errorf("%w: kind and secret are necessary", ErrBadLogin))
+			return
+		}
+	}
+	if err := d.SetDefaultLogin(r.PathValue("agent"), in.Kind, in.Secret); err != nil {
+		writeErr(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, d.DefaultLogins())
+}
+
+// hSetupLogin stores a login value and makes it the login for all repos.
+// The value is in the body, never in the URL.
+func (d *Daemon) hSetupLogin(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		Kind  string `json:"kind"`
+		Value string `json:"value"`
+	}
+	if err := readJSON(r, &in); err != nil {
+		writeErr(w, err)
+		return
+	}
+	v := []byte(in.Value)
+	defer clear(v)
+	if err := d.SetupLogin(r.PathValue("agent"), in.Kind, v); err != nil {
+		writeErr(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, d.DefaultLogins())
+}
+
+func (d *Daemon) hImportCodex(w http.ResponseWriter, _ *http.Request) {
+	if err := d.ImportCodexLogin(); err != nil {
+		writeErr(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, d.DefaultLogins())
 }
 
 // hSetLogin sets the login of an agent with PUT and removes it with DELETE.

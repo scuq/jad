@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { holders, kindsFor, sizeText } from "./secrets";
+import { givenAs, holders, kindsFor, sizeText } from "./secrets";
 import type { Grant, Repo } from "./types";
 
 const repo = (id: string, name: string, logins?: Repo["logins"]): Repo => ({
@@ -31,6 +31,21 @@ describe("secret helpers", () => {
       "c3 (grant)",
     ]);
     expect(holders("none", grants, repos)).toEqual([]);
+    expect(
+      holders("login-codex", [], repos, {
+        codex: { kind: "codex-chatgpt", secret: "login-codex" },
+      }),
+    ).toEqual(["all repos (codex login)"]);
+  });
+
+  it("name the variable or the file of a login", () => {
+    const kinds = {
+      "claude-token": { agent: "claude", env: "CLAUDE_CODE_OAUTH_TOKEN" },
+      "codex-chatgpt": { agent: "codex", file: ".codex/auth.json" },
+    };
+    expect(givenAs("claude-token", kinds)).toBe("CLAUDE_CODE_OAUTH_TOKEN");
+    expect(givenAs("codex-chatgpt", kinds)).toBe("~/.codex/auth.json");
+    expect(givenAs("unknown", kinds)).toBe("unknown");
   });
 
   it("give the login kinds of an agent", () => {

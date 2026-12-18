@@ -63,6 +63,16 @@ Build the image with `aditor image build` first.
 
 **aditor** **login** **rm** *repo* *agent*
 
+**aditor** **login** **defaults**
+
+**aditor** **login** **setup** *agent* *kind*
+
+**aditor** **login** **import-codex**
+
+**aditor** **login** **default** *agent* *kind* *secret*
+
+**aditor** **login** **default rm** *agent*
+
 **aditor** **folder** **ls** *repo*
 
 **aditor** **folder** **grant** [**--for** *life*] [**--write**] *repo* *dir*
@@ -206,18 +216,44 @@ The daemon checks the flag after each mount and ends the grant if the mount is w
 
 ### Login of the agents
 
-Each repo has its own home volume, so a login in one repo does not reach another repo.
+Each repo has its own home volume with the settings and the history of its agents.
 Without a login setting, Claude Code and Codex ask for a login in the container, and keep it in the home volume of the repo.
 
-`login set` gives an agent of a repo its login from a secret of the store instead.
-At the start of a `claude` or `codex` session, the daemon decrypts the secret and puts it into the environment of that session only.
+A login for all repos lets you log in one time.
+Only the login is shared, not the home volume.
+To set it up, use the section Agent logins (all repos) of the Secrets view, or the command line:
+
+- For Claude Code, run `claude setup-token` on the host, then `aditor login setup claude claude-token`, and paste the token.
+- For Codex with a ChatGPT login, run `codex login` on the host, then `aditor login import-codex`. It reads `$CODEX_HOME/auth.json` or `~/.codex/auth.json`.
+- For an API key, run `aditor login setup claude anthropic-key` or `aditor login setup codex openai-key`.
+
+`login setup` reads the value from a prompt with no echo, or from standard input.
+It stores the value as the secret `login-`*agent* and makes it the login of the agent for all repos.
+`login default` names a secret of the store for all repos instead, and `login defaults` lists the settings.
+
+`login set` gives an agent of one repo its own login from a secret of the store.
+An own login of a repo wins over the login for all repos.
+An agent in each repo can read the shared login.
+So give a repo its own login if an agent in it must not reach the shared login.
+
+At the start of a `claude` or `codex` session, the daemon decrypts the secret.
+A login of an environment kind goes into the environment of that session only.
 A `shell` session gets no login.
-The setting is on the host, so no file in the repo can change it.
+The settings are on the host, so no file in a repo can change them.
 *kind* is one of these:
 
-- `claude-token`: a token from `claude setup-token`, as `CLAUDE_CODE_OAUTH_TOKEN`.
+- `claude-token`: a token from `claude setup-token`, as `CLAUDE_CODE_OAUTH_TOKEN`. The daemon also writes `~/.claude.json` with the first start marked as done, if the file is missing.
 - `anthropic-key`: an Anthropic API key, as `ANTHROPIC_API_KEY`.
 - `openai-key`: an OpenAI API key for Codex, as `OPENAI_API_KEY`.
+- `codex-chatgpt`: the Codex login file of a ChatGPT login, as `~/.codex/auth.json` in the container.
+
+Codex changes its login file when it refreshes the login.
+So for `codex-chatgpt`, the daemon copies a newer login file from a container to the store.
+It does so at the start and at the end of a codex session, and every 5 minutes.
+It takes a file only if it is newer and names the same account, and the audit log records each refused file.
+A codex session that runs while another container refreshes the login can fail at its own next refresh: start a new session.
+The login file stays in the home volume of each container that ran codex.
+A container that an older build of aditor started has no copy function: restart it once.
 
 If the secret of a login is not in the store, the session does not start, and the error names the secret.
 The audit log records the name of the secret for each session start, never the value.
@@ -496,6 +532,9 @@ The tests prove these claims:
 
 `~/.local/state/aditor/repos.json`
 : The registered repos, mode 0600.
+
+`~/.local/state/aditor/logins.json`
+: The logins of the agents for all repos: the names of their secrets, no value. Mode 0600.
 
 `~/.local/state/aditor/audit.jsonl`
 : The audit log, one JSON object for each line.

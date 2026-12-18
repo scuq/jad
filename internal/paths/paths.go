@@ -58,6 +58,10 @@ func (p Paths) Audit() string { return filepath.Join(p.State, "audit.jsonl") }
 // EgressRules is the file with the egress rules of the repos.
 func (p Paths) EgressRules() string { return filepath.Join(p.State, "egress.json") }
 
+// Logins is the file with the logins of the agents for all repos. It holds
+// the names of secrets, no value.
+func (p Paths) Logins() string { return filepath.Join(p.State, "logins.json") }
+
 // EgressDefaults is the file with the egress rules for all repos. The user
 // edits it. The daemon makes it at its first start.
 func (p Paths) EgressDefaults() string { return filepath.Join(p.Config, "egress-default.txt") }

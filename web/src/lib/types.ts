@@ -35,7 +35,7 @@ export interface Login {
 export const agents = ["claude", "codex"] as const;
 
 /** The login kinds, as GET /v1/login-kinds gives them. */
-export type LoginKinds = Record<string, { agent: string; env: string }>;
+export type LoginKinds = Record<string, { agent: string; env?: string; file?: string }>;
 
 /** A secret of the store, without its value, as the topic secrets gives it. */
 export interface Secret {

@@ -9,11 +9,14 @@ import (
 
 	"github.com/scuq/aditor/internal/daemon"
 	"github.com/scuq/aditor/internal/paths"
+	"github.com/scuq/aditor/internal/registry"
 	"github.com/scuq/aditor/internal/secret"
 )
 
 func cmdLogin(args []string) int {
-	const form = "login ls REPO | login set REPO AGENT KIND SECRET | login rm REPO AGENT"
+	const form = "login ls REPO | login set REPO AGENT KIND SECRET | login rm REPO AGENT\n" +
+		"       aditor login defaults | login setup AGENT KIND | login import-codex\n" +
+		"       aditor login default AGENT KIND SECRET | login default rm AGENT"
 	p, err := paths.Resolve()
 	if err != nil {
 		return fail("%v", err)
@@ -38,24 +41,73 @@ func cmdLogin(args []string) int {
 		if err := c.do("GET", "/v1/secrets", nil, &secrets); err != nil {
 			return fail("%v", err)
 		}
+		var defaults map[string]registry.Login
+		if err := c.do("GET", "/v1/logins", nil, &defaults); err != nil {
+			return fail("%v", err)
+		}
 		w := tabwriter.NewWriter(os.Stdout, 0, 4, 2, ' ', 0)
-		fmt.Fprintln(w, "AGENT\tKIND\tVARIABLE\tSECRET\tIN STORE")
+		fmt.Fprintln(w, "AGENT\tFROM\tKIND\tGIVEN AS\tSECRET\tIN STORE")
 		for _, agent := range []string{"claude", "codex"} {
 			l, ok := list[i].Logins[agent]
+			from := "repo"
 			if !ok {
-				fmt.Fprintf(w, "%s\t-\t-\t-\t-\n", agent)
+				l, ok = defaults[agent]
+				from = "all repos"
+			}
+			if !ok {
+				fmt.Fprintf(w, "%s\t-\t-\t-\t-\t-\n", agent)
 				continue
 			}
 			known := "no"
 			if slices.ContainsFunc(secrets, func(s secret.Secret) bool { return s.Name == l.Secret }) {
 				known = "yes"
 			}
-			fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\n", agent, l.Kind, daemon.LoginKinds[l.Kind].Env, l.Secret, known)
+			fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\t%s\n", agent, from, l.Kind, givenAs(l.Kind), l.Secret, known)
 		}
 		_ = w.Flush()
 	case args[0] == "set" && len(args) == 5:
 		in := map[string]string{"kind": args[3], "secret": args[4]}
 		if err := c.do("PUT", "/v1/repos/"+repoID(args[1])+"/logins/"+args[2], in, nil); err != nil {
+			return fail("%v", err)
+		}
+	case args[0] == "defaults" && len(args) == 1:
+		var defaults map[string]registry.Login
+		if err := c.do("GET", "/v1/logins", nil, &defaults); err != nil {
+			return fail("%v", err)
+		}
+		w := tabwriter.NewWriter(os.Stdout, 0, 4, 2, ' ', 0)
+		fmt.Fprintln(w, "AGENT\tKIND\tGIVEN AS\tSECRET")
+		for _, agent := range []string{"claude", "codex"} {
+			if l, ok := defaults[agent]; ok {
+				fmt.Fprintf(w, "%s\t%s\t%s\t%s\n", agent, l.Kind, givenAs(l.Kind), l.Secret)
+			} else {
+				fmt.Fprintf(w, "%s\t-\t-\t-\n", agent)
+			}
+		}
+		_ = w.Flush()
+	case args[0] == "setup" && len(args) == 3:
+		v, err := readValue("the " + args[1] + " login")
+		if err != nil {
+			return fail("%v", err)
+		}
+		in := map[string]string{"kind": args[2], "value": string(v)}
+		clear(v)
+		if err := c.do("POST", "/v1/logins/"+args[1]+"/setup", in, nil); err != nil {
+			return fail("%v", err)
+		}
+		fmt.Printf("all repos without an own login use this %s login\n", args[1])
+	case args[0] == "import-codex" && len(args) == 1:
+		if err := c.do("POST", "/v1/logins/codex/import", nil, nil); err != nil {
+			return fail("%v", err)
+		}
+		fmt.Println("all repos without an own login use the Codex login of this user")
+	case args[0] == "default" && len(args) == 3 && args[1] == "rm":
+		if err := c.do("DELETE", "/v1/logins/"+args[2], nil, nil); err != nil {
+			return fail("%v", err)
+		}
+	case args[0] == "default" && len(args) == 4:
+		in := map[string]string{"kind": args[2], "secret": args[3]}
+		if err := c.do("PUT", "/v1/logins/"+args[1], in, nil); err != nil {
 			return fail("%v", err)
 		}
 	case args[0] == "rm" && len(args) == 3:
@@ -67,6 +119,15 @@ func cmdLogin(args []string) int {
 		return 2
 	}
 	return 0
+}
+
+// givenAs names the variable or the file that gives a login to a session.
+func givenAs(kind string) string {
+	k := daemon.LoginKinds[kind]
+	if k.File != "" {
+		return "~/" + k.File
+	}
+	return k.Env
 }
 
 func cmdGitMode(args []string) int {

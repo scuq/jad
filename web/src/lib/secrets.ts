@@ -1,10 +1,16 @@
-import type { Grant, LoginKinds, Repo } from "./types";
+import type { Grant, Login, LoginKinds, Repo } from "./types";
 
 /**
- * Returns what uses the secret name: each repo with a grant for it, and each
- * repo whose agent login names it. The remove dialog lists them.
+ * Returns what uses the secret name: each repo with a grant for it, each
+ * repo whose agent login names it, and each login for all repos that names
+ * it. The remove dialog lists them.
  */
-export function holders(name: string, grants: Grant[], repos: Repo[]): string[] {
+export function holders(
+  name: string,
+  grants: Grant[],
+  repos: Repo[],
+  defaults: Record<string, Login> = {},
+): string[] {
   const repoName = (id: string) => repos.find((r) => r.id === id)?.name ?? id;
   const out = new Set<string>();
   for (const g of grants) {
@@ -19,7 +25,21 @@ export function holders(name: string, grants: Grant[], repos: Repo[]): string[] 
       }
     }
   }
+  for (const [agent, l] of Object.entries(defaults)) {
+    if (l.secret === name) {
+      out.add(`all repos (${agent} login)`);
+    }
+  }
   return [...out].sort();
+}
+
+/** Names the variable or the file that gives a login of kind to a session. */
+export function givenAs(kind: string, kinds: LoginKinds): string {
+  const k = kinds[kind];
+  if (k?.file) {
+    return `~/${k.file}`;
+  }
+  return k?.env ?? kind;
 }
 
 /**

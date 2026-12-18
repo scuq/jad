@@ -54,8 +54,13 @@ func newEnv(t *testing.T, pid int) *env {
 // runGuest starts a guest in the test process. Its peer process ID is the
 // one of the test.
 func (e *env) runGuest(id string) {
-	g := guest.New(guest.Config{CtlSocket: filepath.Join(e.p.Instance(id), "ctl.sock")})
+	g := guest.New(guest.Config{CtlSocket: filepath.Join(e.p.Instance(id), "ctl.sock"), Home: e.guestHome(id)})
 	go func() { _ = g.Run() }()
+}
+
+// guestHome is the home directory of the guest of the repo.
+func (e *env) guestHome(id string) string {
+	return filepath.Join(filepath.Dir(e.p.Home), "guesthome-"+id)
 }
 
 func waitFor(t *testing.T, what string, ok func() bool) {
