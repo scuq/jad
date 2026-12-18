@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -267,5 +268,73 @@ func TestListenControlRefusesSecondDaemon(t *testing.T) {
 	st, _ := os.Stat(sock)
 	if st.Mode().Perm() != 0o600 {
 		t.Fatalf("socket mode = %v", st.Mode().Perm())
+	}
+}
+
+func TestLoginGoesIntoTheAgentSessionOnly(t *testing.T) {
+	e := newEnv(t, os.Getpid())
+	ctx := context.Background()
+	r, _, err := e.d.AddRepo(e.repo)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.d.SetLogin(r.ID, "claude", "claude-token", "missing"); err == nil {
+		t.Fatal("SetLogin accepted a secret that is not in the store")
+	}
+	if err := e.d.Secrets().Set("tok", []byte("login-value-55")); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.d.SetLogin(r.ID, "claude", "openai-key", "tok"); err == nil {
+		t.Fatal("SetLogin accepted a codex kind for claude")
+	}
+	if _, err := e.d.SetLogin(r.ID, "claude", "claude-token", "tok"); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := e.d.reg.Get(r.ID); got.Logins["claude"].Secret != "tok" {
+		t.Fatalf("Logins = %+v", got.Logins)
+	}
+
+	out := filepath.Join(t.TempDir(), "env")
+	old := sessionArgv
+	t.Cleanup(func() { sessionArgv = old })
+	sessionArgv = map[string][]string{
+		"claude": {"sh", "-c", `printf 'claude=%s\n' "$CLAUDE_CODE_OAUTH_TOKEN" >> ` + out},
+		"shell":  {"sh", "-c", `printf 'shell=%s\n' "$CLAUDE_CODE_OAUTH_TOKEN" >> ` + out},
+	}
+	if err := e.d.Start(ctx, r.ID); err != nil {
+		t.Fatal(err)
+	}
+	e.runGuest(r.ID)
+	waitFor(t, "guest connects", func() bool { return e.connected(t, r.ID) })
+	for _, kind := range []string{"claude", "shell"} {
+		if _, err := e.d.StartSession(ctx, r.ID, kind, 80, 24); err != nil {
+			t.Fatal(err)
+		}
+	}
+	waitFor(t, "both sessions write", func() bool {
+		b, _ := os.ReadFile(out)
+		return bytes.Count(b, []byte("\n")) == 2
+	})
+	b, _ := os.ReadFile(out)
+	if !bytes.Contains(b, []byte("claude=login-value-55\n")) || !bytes.Contains(b, []byte("shell=\n")) {
+		t.Fatalf("environment of the sessions:\n%s", b)
+	}
+	audit, _ := os.ReadFile(e.p.Audit())
+	if bytes.Contains(audit, []byte("login-value-55")) {
+		t.Fatal("the audit log holds the value")
+	}
+
+	// A login whose secret is gone stops the start and names the secret.
+	if err := e.d.Secrets().Remove("tok"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.d.StartSession(ctx, r.ID, "claude", 80, 24); !errors.Is(err, ErrNoLogin) || !strings.Contains(err.Error(), `"tok"`) {
+		t.Fatalf("start with a missing secret: %v", err)
+	}
+	if _, err := e.d.SetLogin(r.ID, "claude", "", ""); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := e.d.reg.Get(r.ID); got.Logins != nil {
+		t.Fatalf("Logins after remove = %+v", got.Logins)
 	}
 }

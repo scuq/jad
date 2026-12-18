@@ -61,6 +61,14 @@ secrets (the daemon must run):
   secret answer [--for LIFE] REQUEST allow|deny
                              answer a request within 30 seconds
 
+logins of the agents (the daemon must run):
+  login ls REPO              the logins of the agents of a repo
+  login set REPO AGENT KIND SECRET
+                             give the agent (claude or codex) its login from
+                             the secret; KIND is claude-token, anthropic-key,
+                             or openai-key
+  login rm REPO AGENT        remove the login of the agent
+
 LIFE is 5m, 15m, 1h, stop (until the container stops), or permanent.
 
   version                    print the version
@@ -90,6 +98,8 @@ func run(args []string) int {
 		return cmdEgress(args[1:])
 	case "secret":
 		return cmdSecret(args[1:])
+	case "login":
+		return cmdLogin(args[1:])
 	case "status", "ls", "add", "rm", "start", "stop", "sessions", "session":
 		return cmdClient(args[0], args[1:])
 	case "version":

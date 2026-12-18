@@ -663,15 +663,29 @@ func (d *Daemon) StartSession(ctx context.Context, id, kind string, cols, rows u
 	if !ok {
 		return proto.SessionInfo{}, ErrBadKind
 	}
+	r, ok := d.reg.Get(id)
+	if !ok {
+		return proto.SessionInfo{}, registry.ErrNotFound
+	}
 	c, err := d.guest(id)
 	if err != nil {
 		return proto.SessionInfo{}, err
 	}
+	detail := map[string]any{"kind": kind}
+	env, login, err := d.loginEnv(r, kind)
+	if err != nil {
+		d.record("user", "session.start", id, detail, err)
+		return proto.SessionInfo{}, err
+	}
+	if login != "" {
+		detail["login"] = login
+	}
 	var info proto.SessionInfo
 	err = c.Call(ctx, proto.MSessionStart, proto.SessionStart{
-		Name: kind, Kind: kind, Argv: argv, Dir: d.opt.SessionDir, Cols: cols, Rows: rows,
+		Name: kind, Kind: kind, Argv: argv, Env: env, Dir: d.opt.SessionDir, Cols: cols, Rows: rows,
 	}, &info)
-	d.record("user", "session.start", id, map[string]any{"kind": kind, "session": info.ID}, err)
+	detail["session"] = info.ID
+	d.record("user", "session.start", id, detail, err)
 	if err == nil {
 		d.term(id, info.ID, true)
 		d.changed(TopicSessions + "/" + id)

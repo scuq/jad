@@ -11,6 +11,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"maps"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -46,6 +47,15 @@ type Repo struct {
 	Image   string    `json:"image,omitempty"`
 	Memory  string    `json:"memory,omitempty"`
 	CPUs    string    `json:"cpus,omitempty"`
+	// Logins name the secrets with the logins of the agents, by agent:
+	// claude or codex.
+	Logins map[string]Login `json:"logins,omitempty"`
+}
+
+// Login names the secret that holds the login of an agent.
+type Login struct {
+	Kind   string `json:"kind"`   // how the agent gets the value
+	Secret string `json:"secret"` // the name in the secret store
 }
 
 // Errors of the registry.
@@ -172,6 +182,37 @@ func (s *Store) List() []Repo {
 		return cmp.Or(cmp.Compare(a.Name, b.Name), cmp.Compare(a.ID, b.ID))
 	})
 	return out
+}
+
+// SetLogin sets the login of an agent of the repo, or removes it if l is
+// nil.
+func (s *Store) SetLogin(id, agent string, l *Login) (Repo, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	r, ok := s.repos[id]
+	if !ok {
+		return Repo{}, ErrNotFound
+	}
+	old := r.Logins
+	r.Logins = maps.Clone(old)
+	if l == nil {
+		delete(r.Logins, agent)
+	} else {
+		if r.Logins == nil {
+			r.Logins = map[string]Login{}
+		}
+		r.Logins[agent] = *l
+	}
+	if len(r.Logins) == 0 {
+		r.Logins = nil
+	}
+	s.repos[id] = r
+	if err := s.save(); err != nil {
+		r.Logins = old
+		s.repos[id] = r
+		return Repo{}, err
+	}
+	return r, nil
 }
 
 // Remove unregisters the repo. It does not touch the directory.

@@ -3,10 +3,10 @@
 ## BLUF
 
 aditor runs Claude Code, Codex, and a shell in one rootless podman container per repo.
-The daemon, containers, terminals, egress proxy, and secret store work from the command line.
+The daemon, containers, terminals, egress proxy, secret store, and agent logins work from the command line.
 A container reaches the network and the secrets only through the daemon, with rules and grants that end.
 The web interface on `127.0.0.1:7433` shows the repos, terminals, and network rules.
-The AI login for each repo and the editor come next.
+The secrets in the web interface and the editor come next.
 Build the image with `aditor image build` first.
 
 ## Usage
@@ -56,6 +56,12 @@ Build the image with `aditor image build` first.
 **aditor** **secret** **revoke** *repo* *grant*
 
 **aditor** **secret** **extend** [**--for** *life*] *repo* *grant*
+
+**aditor** **login** **ls** *repo*
+
+**aditor** **login** **set** *repo* *agent* *kind* *secret*
+
+**aditor** **login** **rm** *repo* *agent*
 
 **aditor** **secret** **requests**
 
@@ -154,6 +160,24 @@ After a refusal, the daemon refuses the same request for one minute without a ne
 
 Both commands talk to `req.sock`, a socket of the daemon for each container, on the read-only mount `/run/aditor`.
 No ciphertext and no key goes into the container.
+
+### Login of the agents
+
+Each repo has its own home volume, so a login in one repo does not reach another repo.
+Without a login setting, Claude Code and Codex ask for a login in the container, and keep it in the home volume of the repo.
+
+`login set` gives an agent of a repo its login from a secret of the store instead.
+At the start of a `claude` or `codex` session, the daemon decrypts the secret and puts it into the environment of that session only.
+A `shell` session gets no login.
+The setting is on the host, so no file in the repo can change it.
+*kind* is one of these:
+
+- `claude-token`: a token from `claude setup-token`, as `CLAUDE_CODE_OAUTH_TOKEN`.
+- `anthropic-key`: an Anthropic API key, as `ANTHROPIC_API_KEY`.
+- `openai-key`: an OpenAI API key for Codex, as `OPENAI_API_KEY`.
+
+If the secret of a login is not in the store, the session does not start, and the error names the secret.
+The audit log records the name of the secret for each session start, never the value.
 
 ### Web interface
 
@@ -321,6 +345,17 @@ Store an API key from a file and let a repo read it for one hour:
 $ aditor secret set example-key < ~/example-key.txt
 $ aditor secret grant --for 1h ~/src/example example-key
 grant 0a1b2c3d4e5f: example-key until 2026-01-01 13:00:00
+```
+
+Give Claude Code in a repo its own token:
+
+```console
+$ claude setup-token
+$ aditor secret set example-claude
+value of example-claude:
+$ aditor login set ~/src/example claude claude-token example-claude
+$ aditor session ~/src/example claude
+session 2 (claude) started
 ```
 
 Trust the local CA in Chromium and Firefox on Debian, then open the web interface:

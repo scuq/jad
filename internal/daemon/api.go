@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"time"
 
@@ -50,6 +51,9 @@ func (d *Daemon) Handler() http.Handler {
 	mux.HandleFunc("POST /v1/secrets/requests/{req}", d.hSecretAnswer)
 	mux.HandleFunc("PUT /v1/secrets/{name}", d.hSetSecret)
 	mux.HandleFunc("DELETE /v1/secrets/{name}", d.hRemoveSecret)
+	mux.HandleFunc("PUT /v1/repos/{id}/logins/{agent}", d.hSetLogin)
+	mux.HandleFunc("DELETE /v1/repos/{id}/logins/{agent}", d.hSetLogin)
+	mux.HandleFunc("GET /v1/login-kinds", d.hLoginKinds)
 	mux.HandleFunc("GET /v1/fs", d.hFS)
 	mux.HandleFunc("GET /v1/egress/requests", d.hRequests)
 	mux.HandleFunc("POST /v1/egress/requests/{req}", d.hAnswer)
@@ -76,13 +80,14 @@ func writeErr(w http.ResponseWriter, err error) {
 	case errors.Is(err, registry.ErrNotFound), errors.Is(err, ErrNoSession):
 		code = http.StatusNotFound
 	case errors.Is(err, registry.ErrBadPath), errors.Is(err, ErrBadKind), errors.Is(err, egress.ErrBadInput),
-		errors.Is(err, secret.ErrBadInput):
+		errors.Is(err, secret.ErrBadInput), errors.Is(err, ErrBadLogin):
 		code = http.StatusBadRequest
 	case errors.Is(err, egress.ErrNoRule), errors.Is(err, egress.ErrNoRequest),
 		errors.Is(err, secret.ErrNoSecret), errors.Is(err, secret.ErrNoGrant),
 		errors.Is(err, secret.ErrNoRequest):
 		code = http.StatusNotFound
-	case errors.Is(err, ErrRunning), errors.Is(err, ErrNoGuest), errors.Is(err, ErrNoImage):
+	case errors.Is(err, ErrRunning), errors.Is(err, ErrNoGuest), errors.Is(err, ErrNoImage),
+		errors.Is(err, ErrNoLogin):
 		code = http.StatusConflict
 	}
 	writeJSON(w, code, map[string]string{"error": err.Error()})
@@ -419,4 +424,36 @@ func (d *Daemon) hSecretAnswer(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, g)
+}
+
+func (d *Daemon) hLoginKinds(w http.ResponseWriter, _ *http.Request) {
+	writeJSON(w, http.StatusOK, LoginKinds)
+}
+
+// hSetLogin sets the login of an agent with PUT and removes it with DELETE.
+func (d *Daemon) hSetLogin(w http.ResponseWriter, r *http.Request) {
+	id, ok := d.repo(w, r)
+	if !ok {
+		return
+	}
+	var in struct {
+		Kind   string `json:"kind"`
+		Secret string `json:"secret"`
+	}
+	if r.Method == http.MethodPut {
+		if err := readJSON(r, &in); err != nil {
+			writeErr(w, err)
+			return
+		}
+		if in.Kind == "" || in.Secret == "" {
+			writeErr(w, fmt.Errorf("%w: kind and secret are necessary", ErrBadLogin))
+			return
+		}
+	}
+	repo, err := d.SetLogin(id, r.PathValue("agent"), in.Kind, in.Secret)
+	if err != nil {
+		writeErr(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, repo)
 }
