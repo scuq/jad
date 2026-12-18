@@ -17,6 +17,7 @@ import {
   endAgents,
   exitText,
   filesBytesMax,
+  headerLine,
   LineReader,
   modeInfo,
   newChat,
@@ -854,5 +855,41 @@ describe("stderr of the chat", () => {
     expect(exitText(1, ["error: unknown option '--permission-prompts'"])).toContain(
       "too old for the chat",
     );
+  });
+});
+
+describe("chat header", () => {
+  it("takes version and plan from jad_state and cwd from init", () => {
+    const st = newChat();
+    applyLine(
+      st,
+      JSON.stringify({
+        type: "jad_state",
+        effort: "medium",
+        version: "2.1.353",
+        plan: "Claude Max",
+      }),
+    );
+    applyLine(
+      st,
+      JSON.stringify({
+        type: "system",
+        subtype: "init",
+        model: "claude-opus-5-5",
+        cwd: "/home/u/repo",
+      }),
+    );
+    expect([st.version, st.plan, st.cwd]).toEqual(["2.1.353", "Claude Max", "/home/u/repo"]);
+    const opus = {
+      value: "default",
+      resolved_model: "claude-opus-5-5",
+      display_name: "Opus 5.5",
+      supports_effort: true,
+    };
+    expect(headerLine(st, opus as ChatModel)).toBe("Opus 5.5 with medium effort · Claude Max");
+    expect(headerLine(st, { ...opus, supports_effort: false } as ChatModel)).toBe(
+      "Opus 5.5 · Claude Max",
+    );
+    expect(headerLine(newChat(), null)).toBe("");
   });
 });

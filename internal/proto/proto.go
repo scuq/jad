@@ -209,6 +209,8 @@ type ChatState struct {
 	UltracodeAvailable bool            `json:"ultracode_available"`
 	Models             []ChatModelInfo `json:"models"`              // never null; empty until claude answered initialize
 	ClaudeID           string          `json:"claude_id,omitempty"` // the session id of claude, from system/init
+	Version            string          `json:"version,omitempty"`   // the version of Claude Code, from initialize
+	Plan               string          `json:"plan,omitempty"`      // the subscription of the account, as Claude Max, from initialize
 	// The spinnerVerbs setting of claude: the words of the working line.
 	SpinnerMode  string   `json:"spinner_mode,omitempty"`  // "append" or "replace"; "" if not set
 	SpinnerVerbs []string `json:"spinner_verbs,omitempty"` // nil if not set

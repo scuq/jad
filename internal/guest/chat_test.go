@@ -314,6 +314,9 @@ func TestChatInitAndSettings(t *testing.T) {
 	if len(st.Models) == 0 || len(st.Models) > 13 || st.Mode != "default" {
 		t.Fatalf("state after initialize: %+v", st)
 	}
+	if st.Version != "2.1.352" || st.Plan != "Claude Max" {
+		t.Fatalf("version and plan after initialize: %q %q", st.Version, st.Plan)
+	}
 	for _, m := range st.Models {
 		if m.Value == "claude-haiku-4-5-20251001" && (m.SupportsEffort || len(m.EffortLevels) != 0 || !m.Overflow) {
 			t.Fatalf("haiku 4.5: %+v", m)
@@ -330,11 +333,11 @@ func TestChatInitAndSettings(t *testing.T) {
 	if len(out) != 1 {
 		t.Fatalf("settings answer gave %q", out)
 	}
-	jsonEqual(t, []byte(out[0]), `{"type":"jad_state","mode":"default","model":"","model_id":"claude-haiku-5-5","effort":"medium","ultracode":false,"ultracode_available":true}`)
+	jsonEqual(t, []byte(out[0]), `{"type":"jad_state","mode":"default","model":"","model_id":"claude-haiku-5-5","effort":"medium","ultracode":false,"ultracode_available":true,"version":"2.1.352","plan":"Claude Max"}`)
 
 	// The answer to set_model: the value and the resolved id.
 	out = outLines(t, c.output(ownLine(t, spike2(t)[3], "jad-3")))
-	jsonEqual(t, []byte(out[0]), `{"type":"jad_state","mode":"default","model":"sonnet","model_id":"claude-sonnet-5-5","effort":"medium","ultracode":false,"ultracode_available":true}`)
+	jsonEqual(t, []byte(out[0]), `{"type":"jad_state","mode":"default","model":"sonnet","model_id":"claude-sonnet-5-5","effort":"medium","ultracode":false,"ultracode_available":true,"version":"2.1.352","plan":"Claude Max"}`)
 
 	// The models of a copy are not the ones of the chat.
 	st = c.stateCopy()
@@ -588,7 +591,7 @@ func TestChatSpinnerVerbs(t *testing.T) {
 	if len(out) != 1 {
 		t.Fatalf("settings answer gave %q", out)
 	}
-	jsonEqual(t, []byte(out[0]), `{"type":"jad_state","mode":"default","model":"","model_id":"claude-haiku-5-5","effort":"medium","ultracode":false,"ultracode_available":false,"spinner_mode":"replace","spinner_verbs":["Zorping","Blipping"]}`)
+	jsonEqual(t, []byte(out[0]), `{"type":"jad_state","mode":"default","model":"","model_id":"claude-haiku-5-5","effort":"medium","ultracode":false,"ultracode_available":false,"spinner_mode":"replace","spinner_verbs":["Zorping","Blipping"],"version":"2.1.352","plan":"Claude Max"}`)
 	st := c.stateCopy()
 	st.SpinnerVerbs[0] = "x"
 	if c.stateCopy().SpinnerVerbs[0] == "x" {

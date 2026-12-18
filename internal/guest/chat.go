@@ -389,7 +389,8 @@ func spinnerVerbs(mode string, verbs []string) (string, []string) {
 	return mode, out
 }
 
-// noteInit keeps the model list and the mode of the answer to initialize.
+// noteInit keeps the model list, the mode, the version and the plan of the
+// answer to initialize. It keeps no email and no organization.
 func (c *chat) noteInit(raw json.RawMessage) {
 	var r struct {
 		Models []struct {
@@ -402,7 +403,11 @@ func (c *chat) noteInit(raw json.RawMessage) {
 			SupportsAutoMode bool     `json:"supportsAutoMode"`
 			Overflow         bool     `json:"overflow"`
 		} `json:"models"`
-		Mode string `json:"current_permission_mode"`
+		Mode    string `json:"current_permission_mode"`
+		Version string `json:"claude_code_version"`
+		Account struct {
+			Plan string `json:"subscriptionType"`
+		} `json:"account"`
 	}
 	_ = json.Unmarshal(raw, &r) // a field of another type stays zero
 	models := []proto.ChatModelInfo{}
@@ -427,6 +432,8 @@ func (c *chat) noteInit(raw json.RawMessage) {
 		})
 	}
 	c.state.Models = models
+	c.state.Version = cutUTF8(r.Version, chatStrMax)
+	c.state.Plan = cutUTF8(r.Account.Plan, chatStrMax)
 	if r.Mode != "" {
 		c.state.Mode = r.Mode
 	}
@@ -444,7 +451,9 @@ func (c *chat) appendState(out []byte) []byte {
 		UltracodeAvailable bool     `json:"ultracode_available"`
 		SpinnerMode        string   `json:"spinner_mode,omitempty"`
 		SpinnerVerbs       []string `json:"spinner_verbs,omitempty"`
-	}{"jad_state", c.state.Mode, c.state.Model, c.state.ModelID, c.state.Effort, c.state.Ultracode, c.state.UltracodeAvailable, c.state.SpinnerMode, c.state.SpinnerVerbs})
+		Version            string   `json:"version,omitempty"`
+		Plan               string   `json:"plan,omitempty"`
+	}{"jad_state", c.state.Mode, c.state.Model, c.state.ModelID, c.state.Effort, c.state.Ultracode, c.state.UltracodeAvailable, c.state.SpinnerMode, c.state.SpinnerVerbs, c.state.Version, c.state.Plan})
 }
 
 // appendJSONLine appends v as compact JSON and a newline.

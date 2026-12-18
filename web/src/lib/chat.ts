@@ -156,6 +156,10 @@ export interface ChatState {
   compacted: boolean;
   /** The last output lines that are not JSON: what Claude wrote on stderr. */
   stderr: string[];
+  /** The version of Claude Code, the plan of the account and the working directory; "" until known. */
+  version: string;
+  plan: string;
+  cwd: string;
 }
 
 /** The number of stderr lines that the chat keeps, and the length of one. */
@@ -178,6 +182,9 @@ export function newChat(): ChatState {
     cache: null,
     compacted: false,
     stderr: [],
+    version: "",
+    plan: "",
+    cwd: "",
   };
 }
 
@@ -191,6 +198,8 @@ export interface ChatSettings {
   ultracode_available?: unknown;
   spinner_mode?: unknown;
   spinner_verbs?: unknown;
+  version?: unknown;
+  plan?: unknown;
 }
 
 /** Copies the settings of the guest into the state. An empty value keeps the old one. */
@@ -201,6 +210,8 @@ export function applySettings(st: ChatState, v: ChatSettings): void {
   st.effort = str(v.effort) || st.effort;
   st.ultracode = v.ultracode === true;
   st.ultracodeAvailable = v.ultracode_available === true;
+  st.version = str(v.version) || st.version;
+  st.plan = str(v.plan) || st.plan;
   const words = Array.isArray(v.spinner_verbs)
     ? v.spinner_verbs.filter((w): w is string => typeof w === "string" && w !== "")
     : [];
@@ -460,6 +471,15 @@ export function exitText(code: number, stderr: string[]): string {
   return head;
 }
 
+/** The second line of the chat header: the model with its effort, and the plan. */
+export function headerLine(st: ChatState, model: ChatModel | null): string {
+  const name = model?.display_name || st.model;
+  const effort =
+    model?.supports_effort === false ? "" : (effortNames[st.effort] ?? "").toLowerCase();
+  const left = name && effort ? `${name} with ${effort} effort` : name;
+  return [left, st.plan].filter((s) => s !== "").join(" · ");
+}
+
 /** Gives each agent that still runs the status: all agents, or the foreground ones only. */
 export function endAgents(st: ChatState, all: boolean, status: string): void {
   for (const a of st.agents) {
@@ -532,6 +552,8 @@ export function applyLine(st: ChatState, line: string): void {
       } else if (m.subtype === "init") {
         st.model = str(m.model) || st.model;
         st.mode = str(m.permissionMode) || st.mode;
+        st.version = str(m.claude_code_version) || st.version;
+        st.cwd = str(m.cwd) || st.cwd;
       } else if (m.subtype === "status") {
         st.mode = str(m.permissionMode) || st.mode;
       } else if (m.subtype === "permission_denied") {

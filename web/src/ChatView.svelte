@@ -19,6 +19,7 @@
     cacheText,
     endAgents,
     exitText,
+    headerLine,
     applyLine,
     applySettings,
     type ChatCmd,
@@ -576,8 +577,13 @@
   ondrop={onDrop}
 >
   <div class="log" bind:this={log} onscroll={onScroll} role="log" aria-live="polite">
+    <header class="welcome">
+      <strong>Claude Code{chat.version ? ` v${chat.version}` : ""}</strong>
+      {#if headerLine(chat, model)}<span class="muted">{headerLine(chat, model)}</span>{/if}
+      {#if chat.cwd}<span class="muted">{chat.cwd}</span>{/if}
+    </header>
     {#if chat.items.length === 0}
-      <p class="muted empty">Claude chat{chat.model ? ` · ${chat.model}` : ""}. Write a message below.</p>
+      <p class="muted empty">Write a message below.</p>
     {/if}
     {#each chat.items as it, i (i)}
       {#if it.kind === "user"}
@@ -1160,6 +1166,16 @@
   }
   .banner.bad {
     color: var(--error);
+  }
+  .welcome {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    margin-bottom: var(--space-2);
+    padding: var(--space-1) var(--space-2);
+    border: 1px solid var(--border);
+    border-radius: var(--radius, 4px);
+    font-family: var(--font-mono, monospace);
   }
   .banner p {
     margin: 0;
