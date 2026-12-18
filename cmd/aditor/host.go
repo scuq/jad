@@ -13,10 +13,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/scuq/aditor/assets"
 	"github.com/scuq/aditor/internal/daemon"
 	"github.com/scuq/aditor/internal/paths"
-	"github.com/scuq/aditor/internal/podman"
 	"github.com/scuq/aditor/internal/web"
 )
 
@@ -56,7 +54,14 @@ func cmdInstall(args []string) int {
 	flags := flag.NewFlagSet("install", flag.ContinueOnError)
 	now := flags.Bool("now", false, "enable and start the unit")
 	desktop := flags.Bool("desktop", true, "also write the menu entry and the icon")
+	linger := flags.Bool("linger", true, "let the user services run without a login")
+	imageFlag := flags.String("image", "auto", "build the image: auto (when missing or of an older recipe), always, never")
 	if flags.Parse(args) != nil {
+		return 2
+	}
+	mode, err := parseImageMode(*imageFlag)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
 		return 2
 	}
 	exe, err := os.Executable()
@@ -87,21 +92,62 @@ func cmdInstall(args []string) int {
 			return fail("%v", err)
 		}
 	}
-	steps := [][]string{{"systemctl", "--user", "daemon-reload"}}
-	if *now {
-		steps = append(steps, []string{"systemctl", "--user", "enable", "--now", "aditor.service"})
+	if err := runCmd("systemctl", "--user", "daemon-reload"); err != nil {
+		return fail("%v", err)
 	}
-	for _, s := range steps {
-		cmd := exec.Command(s[0], s[1:]...)
-		cmd.Stdout, cmd.Stderr = os.Stdout, os.Stderr
-		if err := cmd.Run(); err != nil {
-			return fail("%s: %v", strings.Join(s, " "), err)
+	if *linger && !lingerOn() {
+		// polkit lets a user turn on linger for themselves on most hosts.
+		if err := runCmd("loginctl", "enable-linger"); err != nil {
+			fmt.Fprintf(os.Stderr, "warn: %v: run it yourself, or containers stop at logout\n", err)
 		}
 	}
-	if !*now {
+	if mode != imageNever {
+		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
+		exists, current, err := imageState(ctx, daemon.DefaultImage)
+		if err == nil && mode.needBuild(exists, current) {
+			err = buildImage(ctx, false, daemon.DefaultImage)
+		}
+		stop()
+		if err != nil {
+			return fail("image: %v", err)
+		}
+	}
+	if *now {
+		// restart also starts a stopped unit, and makes a running daemon
+		// use the new binary after an upgrade.
+		for _, s := range [][]string{
+			{"systemctl", "--user", "enable", "aditor.service"},
+			{"systemctl", "--user", "restart", "aditor.service"},
+		} {
+			if err := runCmd(s[0], s[1:]...); err != nil {
+				return fail("%v", err)
+			}
+		}
+	} else {
 		fmt.Println("start it with: systemctl --user enable --now aditor.service")
 	}
-	return 0
+	fmt.Println()
+	code := cmdDoctor()
+	if p, err := paths.Resolve(); err == nil {
+		fmt.Printf("\nnext: trust %s in the browser, then run: aditor open\n", p.TLS()+"/ca.pem")
+	}
+	return code
+}
+
+// runCmd runs a command with the output on the terminal.
+func runCmd(name string, args ...string) error {
+	cmd := exec.Command(name, args...)
+	cmd.Stdout, cmd.Stderr = os.Stdout, os.Stderr
+	if err := cmd.Run(); err != nil {
+		return fmt.Errorf("%s %s: %w", name, strings.Join(args, " "), err)
+	}
+	return nil
+}
+
+// lingerOn says whether the user services of this user run without a login.
+func lingerOn() bool {
+	out, _ := exec.Command("loginctl", "show-user", fmt.Sprint(os.Getuid()), "-p", "Linger", "--value").Output()
+	return strings.TrimSpace(string(out)) == "yes"
 }
 
 // installDesktop writes the menu entry and the logo as the icon "aditor".
@@ -135,35 +181,6 @@ func writeFile(path string, b []byte) error {
 	return nil
 }
 
-func cmdImage(args []string) int {
-	if len(args) == 0 || args[0] != "build" {
-		fmt.Fprintln(os.Stderr, "usage: aditor image build [--no-cache] [--tag REF]")
-		return 2
-	}
-	fs := flag.NewFlagSet("image build", flag.ContinueOnError)
-	noCache := fs.Bool("no-cache", false, "build all layers again")
-	tag := fs.String("tag", daemon.DefaultImage, "the image reference")
-	if fs.Parse(args[1:]) != nil {
-		return 2
-	}
-	dir, err := os.MkdirTemp("", "aditor-image-")
-	if err != nil {
-		return fail("%v", err)
-	}
-	defer os.RemoveAll(dir)
-	if err := assets.WriteContext(dir); err != nil {
-		return fail("%v", err)
-	}
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
-	defer stop()
-	labels := map[string]string{podman.LabelRecipe: assets.RecipeHash()}
-	if err := podman.NewCLI().Build(ctx, dir, *tag, labels, *noCache, os.Stdout); err != nil {
-		return fail("image build: %v", err)
-	}
-	fmt.Printf("built %s (recipe %s)\n", *tag, assets.RecipeHash())
-	return 0
-}
-
 func cmdDoctor() int {
 	failed := false
 	report := func(ok bool, warnOnly bool, name, detail string) {
@@ -187,14 +204,16 @@ func cmdDoctor() int {
 	p, err := paths.Resolve()
 	report(err == nil, false, "runtime dir", "XDG_RUNTIME_DIR is set")
 
-	out, _ := exec.Command("loginctl", "show-user", fmt.Sprint(os.Getuid()), "-p", "Linger", "--value").Output()
-	report(strings.TrimSpace(string(out)) == "yes", true, "linger",
+	report(lingerOn(), true, "linger",
 		"containers keep running after logout (fix: loginctl enable-linger)")
 
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	ok, _ := podman.NewCLI().ImageExists(ctx, daemon.DefaultImage)
-	report(ok, true, "image", daemon.DefaultImage+" exists (fix: aditor image build)")
+	exists, current, _ := imageState(ctx, daemon.DefaultImage)
+	report(exists, true, "image", daemon.DefaultImage+" exists (fix: aditor image build)")
+	if exists {
+		report(current, true, "image recipe", "the image has the recipe of this binary (fix: aditor image build)")
+	}
 
 	if err == nil {
 		c, derr := net.DialTimeout("unix", p.DaemonSocket(), time.Second)

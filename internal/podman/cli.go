@@ -199,3 +199,17 @@ func (c *CLI) Build(ctx context.Context, dir, ref string, labels map[string]stri
 	cmd.Stderr = out
 	return cmd.Run()
 }
+
+// ImageLabel returns the value of one label of the image ref, or "" if the
+// image has no such label.
+func (c *CLI) ImageLabel(ctx context.Context, ref, key string) (string, error) {
+	out, err := c.run(ctx, "image", "inspect", "--format", "{{json .Labels}}", ref)
+	if err != nil {
+		return "", err
+	}
+	var labels map[string]string
+	if err := json.Unmarshal([]byte(strings.TrimSpace(out)), &labels); err != nil {
+		return "", fmt.Errorf("podman image inspect: %w", err)
+	}
+	return labels[key], nil
+}

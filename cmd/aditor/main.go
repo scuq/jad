@@ -17,7 +17,9 @@ daemon and host:
                              interface listens on ADDR (127.0.0.1:7433)
   open [--print]             log in to the web interface in the browser with
                              a one-time link; --print only prints the link
-  install [--now]            write the systemd user unit; --now also starts it
+  install [--now] [--image MODE] [--linger=false]
+                             write the unit, turn on linger, build the image
+                             if needed; --now also (re)starts the daemon
   image build [--no-cache]   build the image localhost/aditor:latest
   doctor                     check the host
 

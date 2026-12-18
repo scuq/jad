@@ -1,0 +1,84 @@
+# Builds the release binaries on a v* tag (ADR-007).
+#
+# Each binary is built with cgo in Debian bullseye, so it needs glibc 2.31
+# or newer and libpam.so.0, and runs on each current systemd distro.
+name: release
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    strategy:
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-24.04
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    container: debian:bullseye
+    steps:
+      - name: Build tools
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends \
+            ca-certificates curl git make gcc libc6-dev libpam0g-dev binutils xz-utils
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Test
+        run: make check
+      - name: Build
+        run: |
+          make build VERSION="$GITHUB_REF_NAME"
+          mv aditor "aditor-linux-${{ matrix.arch }}"
+      - name: Check the links
+        # Only libc and libpam, and no glibc symbol newer than 2.31.
+        run: |
+          bin="aditor-linux-${{ matrix.arch }}"
+          readelf -d "$bin" | sed -n 's/.*(NEEDED).*\[\(.*\)\]/\1/p' | tee needed.txt
+          bad=$(grep -v -x -e libc.so.6 -e libpam.so.0 -e libpthread.so.0 -e libdl.so.2 needed.txt || true)
+          if [ -n "$bad" ]; then echo "unexpected libraries: $bad"; exit 1; fi
+          max=$(objdump -T "$bin" | grep -o 'GLIBC_[0-9.]*' | sort -u -V | tail -n 1)
+          echo "newest glibc symbol: $max"
+          [ "$(printf '%s\nGLIBC_2.31\n' "$max" | sort -V | tail -n 1)" = GLIBC_2.31 ]
+          "./$bin" version
+      - uses: actions/upload-artifact@v4
+        with:
+          name: aditor-linux-${{ matrix.arch }}
+          path: aditor-linux-${{ matrix.arch }}
+          if-no-files-found: error
+
+  release:
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp install.sh dist/
+          cd dist
+          chmod 0755 aditor-linux-*
+          sha256sum aditor-linux-* install.sh > SHA256SUMS
+          cat SHA256SUMS
+          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" \
+            --title "$GITHUB_REF_NAME" --generate-notes \
+            aditor-linux-amd64 aditor-linux-arm64 install.sh SHA256SUMS

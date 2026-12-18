@@ -7,7 +7,8 @@ A container reaches the network, secrets, and host folders only through the daem
 The web interface on `127.0.0.1:7433` shows repos, terminals, an editor, egress, secrets, and folders.
 The command line does the same, and `make integration` tests the isolation.
 `docs/` explains the architecture, threat model, and operation.
-Build the image with `aditor image build` first.
+Install or upgrade the latest release with `curl -fsSL https://github.com/scuq/aditor/releases/latest/download/install.sh | sh`.
+The installer sets up the unit, linger, and the image, and needs rootless podman, systemd, and glibc 2.31 or newer.
 
 ## Usage
 
@@ -15,7 +16,7 @@ Build the image with `aditor image build` first.
 
 **aditor** **open** [**--print**] [**--tab**] [**--browser** *name*]
 
-**aditor** **install** [**--now**] [**--desktop=false**]
+**aditor** **install** [**--now**] [**--desktop=false**] [**--linger=false**] [**--image** *mode*]
 
 **aditor** **image build** [**--no-cache**] [**--tag** *ref*]
 
@@ -504,10 +505,16 @@ The tests prove these claims:
 : With `open`, the Chromium-based browser for the app window, as a command name or a path.
 
 `--now`
-: With `install`, also enable and start the unit.
+: With `install`, also enable the unit and start or restart it, so a running daemon uses the new binary.
 
 `--desktop`
 : With `install`, also write the menu entry and the icon. The default is true. `--desktop=false` writes only the unit.
+
+`--linger`
+: With `install`, turn on linger through `loginctl enable-linger` if it is off. The default is true.
+
+`--image` *mode*
+: With `install`, build the image: `auto` when it is missing or has the recipe of another version, `always`, or `never`. The default is `auto`.
 
 `--no-cache`
 : With `image build`, build all layers again.
@@ -604,12 +611,10 @@ The tests prove these claims:
 
 ## Examples
 
-Build the image, install the unit, and start a shell session in a repo:
+Install the latest release, and start a shell session in a repo:
 
 ```console
-$ make install
-$ aditor image build
-$ aditor install --now
+$ curl -fsSL https://github.com/scuq/aditor/releases/latest/download/install.sh | sh
 $ aditor add ~/src/example
 0123456789ab /home/alice/src/example
 $ aditor start ~/src/example

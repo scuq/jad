@@ -8,15 +8,24 @@ Run `aditor doctor` first, and fix each failed check.
 
 ## Install
 
-Do these steps one time:
+The host needs rootless podman, systemd with user services, and glibc 2.31 or newer (Debian 11, Ubuntu 20.04, Fedora 32, or later), on amd64 or arm64.
+
+1. Install the latest release: `curl -fsSL https://github.com/scuq/aditor/releases/latest/download/install.sh | sh`.
+   The script puts the binary in `~/.local/bin`, checks it against `SHA256SUMS`, and runs `aditor install --now`.
+   That writes the unit and the menu entry, turns on linger, builds the image, starts the daemon, and runs `aditor doctor`.
+   `ADITOR_VERSION=v0.1.0` installs a given release, and `PREFIX` another directory.
+2. Trust `~/.config/aditor/tls/ca.pem` in the browser, as the Examples of the README show.
+3. Open the web interface: `aditor open`.
+
+### From source
+
+Build needs Go 1.27, gcc, the libpam headers (`libpam0g-dev` or `pam-devel`), and Node 22.
 
 1. Build and install the binary: `make install`.
-2. Build the image: `aditor image build`.
-3. Install and start the unit: `aditor install --now`.
-4. Let the user services run without a login: `loginctl enable-linger`.
-5. Check the host: `aditor doctor`.
-6. Trust `~/.config/aditor/tls/ca.pem` in the browser, as the Examples of the README show.
-7. Open the web interface: `aditor open`.
+2. Set up the host: `aditor install --now`.
+
+A release tag `vX.Y.Z` on GitHub starts `.github/workflows/release.yml`.
+It builds both binaries in Debian bullseye, checks that they link only libc and libpam and no glibc symbol newer than 2.31, and publishes them with `install.sh` and `SHA256SUMS` (ADR-007).
 
 `aditor doctor` checks podman, a user that is not root, `XDG_RUNTIME_DIR`, linger, and the image.
 Without linger, a logout stops the containers.
@@ -77,10 +86,9 @@ The mode applies at the next start of the container, so stop and start it.
 
 ## Update
 
-1. Build and install the new binary: `make install`.
-2. Restart the daemon: `systemctl --user restart aditor`. The containers and their sessions continue.
-3. If the Containerfile changed, build the image: `aditor image build`.
-4. Stop and start each container to get the new guest and the new image.
+1. Run the install script again, or `make install && aditor install --now` from source.
+   It builds the image again if the recipe changed, and restarts the daemon. The containers and their sessions continue.
+2. Stop and start each container to get the new guest and the new image.
 
 A container keeps the guest of the version that started it.
 A new feature of the guest fails with "unknown method" until the container starts again.

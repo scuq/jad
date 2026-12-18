@@ -22,6 +22,7 @@ import (
 
 	"github.com/scuq/aditor/internal/auth"
 	"github.com/scuq/aditor/internal/daemon"
+	"github.com/scuq/aditor/internal/folder"
 	"github.com/scuq/aditor/internal/guest"
 	"github.com/scuq/aditor/internal/paths"
 	"github.com/scuq/aditor/internal/podman"
@@ -59,7 +60,7 @@ func newTest(t *testing.T) *tenv {
 	rt.Pid = os.Getpid()
 	var d *daemon.Daemon
 	hub := realtime.New(func(ctx context.Context, topic string) (any, error) { return d.Snapshot(ctx, topic) }, nil)
-	d, err := daemon.New(daemon.Options{Paths: p, Runtime: rt, SessionDir: repo, OnChange: hub.Changed})
+	d, err := daemon.New(daemon.Options{Paths: p, Runtime: rt, SessionDir: repo, OnChange: hub.Changed, Mounter: folder.NewFake()})
 	if err != nil {
 		t.Fatal(err)
 	}
