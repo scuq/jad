@@ -65,6 +65,15 @@ func (p Paths) EgressDefaults() string { return filepath.Join(p.Config, "egress-
 // TLS is the directory of the local CA of the web interface.
 func (p Paths) TLS() string { return filepath.Join(p.Config, "tls") }
 
+// SecretKey is the master key of the secret store.
+func (p Paths) SecretKey() string { return filepath.Join(p.Config, "secret.key") }
+
+// SecretStore holds the encrypted secrets.
+func (p Paths) SecretStore() string { return filepath.Join(p.Config, "secrets.json") }
+
+// SecretGrants holds the grants of secrets to repos.
+func (p Paths) SecretGrants() string { return filepath.Join(p.State, "secret-grants.json") }
+
 // OpenPage is the page that aditor open gives the browser. It holds a
 // one-time ticket, so the ticket is not in the argv of the browser.
 func (p Paths) OpenPage() string { return filepath.Join(p.Runtime, "open.html") }

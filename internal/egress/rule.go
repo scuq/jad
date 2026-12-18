@@ -12,6 +12,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/scuq/aditor/internal/lifetime"
 )
 
 // ErrBadInput reports a target or a lifetime that is not valid.
@@ -53,21 +55,16 @@ func (r Rule) Matches(host string, port int) bool {
 func (r Rule) Active(now time.Time) bool { return r.Until.IsZero() || now.Before(r.Until) }
 
 // Lifetimes are the ends that a user can give a rule.
-var Lifetimes = []string{"5m", "15m", "1h", "stop", "permanent"}
+var Lifetimes = lifetime.Names
 
 // ParseLifetime turns a lifetime into the end of a rule. "stop" ends the
 // rule when the container stops. "permanent" has no end.
 func ParseLifetime(s string, now time.Time) (until time.Time, untilStop bool, err error) {
-	switch s {
-	case "5m", "15m", "1h":
-		d, _ := time.ParseDuration(s)
-		return now.Add(d), false, nil
-	case "stop":
-		return time.Time{}, true, nil
-	case "permanent":
-		return time.Time{}, false, nil
+	until, untilStop, err = lifetime.Parse(s, now)
+	if err != nil {
+		return time.Time{}, false, fmt.Errorf("%w: %w", ErrBadInput, err)
 	}
-	return time.Time{}, false, fmt.Errorf("%w: lifetime %q (use %s)", ErrBadInput, s, strings.Join(Lifetimes, ", "))
+	return until, untilStop, nil
 }
 
 // ParseTarget reads HOST, HOST:PORT, or HOST:*. The port is 443 if the

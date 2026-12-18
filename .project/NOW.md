@@ -1,10 +1,9 @@
 # Now
 
 Focus:
-- F010 Secret store and grants with end times
+- F011
 
 Next:
-- F011
 - F012
 - F013
 

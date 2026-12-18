@@ -46,6 +46,18 @@ egress (the daemon must run):
   egress answer [--for LIFE] REQUEST allow|deny
                              answer a request within 30 seconds
 
+secrets (the daemon must run):
+  secret ls                  the secrets of the store, without values
+  secret set NAME            add a secret or change its value; the value comes
+                             from stdin, or from a prompt on a terminal
+  secret rm NAME             remove a secret and all its grants
+  secret grants [REPO]       the grants of a repo, or of all repos
+  secret grant [--for LIFE] REPO NAME
+                             let the repo read the secret
+  secret revoke REPO GRANT   end a grant now
+  secret extend [--for LIFE] REPO GRANT
+                             give a grant a new lifetime, counted from now
+
 LIFE is 5m, 15m, 1h, stop (until the container stops), or permanent.
 
   version                    print the version
@@ -73,6 +85,8 @@ func run(args []string) int {
 		return cmdDoctor()
 	case "egress":
 		return cmdEgress(args[1:])
+	case "secret":
+		return cmdSecret(args[1:])
 	case "status", "ls", "add", "rm", "start", "stop", "sessions", "session":
 		return cmdClient(args[0], args[1:])
 	case "version":

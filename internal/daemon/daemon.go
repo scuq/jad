@@ -25,6 +25,7 @@ import (
 	"github.com/scuq/aditor/internal/podman"
 	"github.com/scuq/aditor/internal/proto"
 	"github.com/scuq/aditor/internal/registry"
+	"github.com/scuq/aditor/internal/secret"
 	"github.com/scuq/aditor/internal/version"
 )
 
@@ -59,6 +60,7 @@ type Daemon struct {
 	reg       *registry.Store
 	audit     *audit.Log
 	egress    *egress.Manager
+	secrets   *secret.Manager
 	guestPath string
 
 	mu   sync.Mutex
@@ -133,8 +135,25 @@ func New(opt Options) (*Daemon, error) {
 		_ = au.Close()
 		return nil, err
 	}
+	// Like the egress rules, the grants that ended are gone before a
+	// request socket opens.
+	d.secrets, err = secret.New(secret.Options{
+		KeyPath:    opt.Paths.SecretKey(),
+		StorePath:  opt.Paths.SecretStore(),
+		GrantsPath: opt.Paths.SecretGrants(),
+		Audit:      d.record,
+		OnChange:   func() { d.changed("secrets") },
+	})
+	if err != nil {
+		d.egress.Close()
+		_ = au.Close()
+		return nil, err
+	}
 	return d, nil
 }
+
+// Secrets returns the secret manager.
+func (d *Daemon) Secrets() *secret.Manager { return d.secrets }
 
 // Egress returns the egress manager.
 func (d *Daemon) Egress() *egress.Manager { return d.egress }
@@ -169,6 +188,7 @@ func (d *Daemon) Reconcile(ctx context.Context) error {
 		running[id] = true
 	}
 	d.egress.KeepStopRules(running)
+	d.secrets.KeepStopGrants(running)
 	d.record("daemon", "daemon.start", "", map[string]any{"version": version.Version, "running": len(running)}, nil)
 	return nil
 }
@@ -192,6 +212,7 @@ func (d *Daemon) Close() {
 		in.mu.Unlock()
 	}
 	d.egress.Close()
+	d.secrets.Close()
 	_ = d.audit.Close()
 }
 
@@ -489,6 +510,7 @@ func (d *Daemon) RemoveRepo(ctx context.Context, id string, volumes bool) error 
 		return err
 	}
 	d.egress.RemoveRepo(id)
+	d.secrets.RemoveRepo(id)
 	if volumes {
 		err = d.opt.Runtime.VolumeRemove(ctx, HomeVolume(id))
 		if rerr := os.RemoveAll(d.opt.Paths.RepoState(id)); err == nil {
@@ -581,6 +603,7 @@ func (d *Daemon) Stop(ctx context.Context, id string) error {
 	}
 	d.detach(id)
 	d.egress.EndRepo(id)
+	d.secrets.EndRepo(id)
 	d.record("user", "repo.stop", id, map[string]any{"container": name}, err)
 	d.changed(TopicRepos)
 	d.changed(TopicSessions + "/" + id)

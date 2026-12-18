@@ -17,6 +17,8 @@ const (
 	TopicEgressRules    = "egress.rules" // + "/" + repo ID
 	TopicEgressLog      = "egress.log"   // + "/" + repo ID
 	TopicSessions       = "sessions"     // + "/" + repo ID
+	TopicSecrets        = "secrets"
+	TopicSecretGrants   = "secrets.grants" // + "/" + repo ID
 )
 
 // ErrBadTopic reports a topic that the daemon does not know.
@@ -36,6 +38,8 @@ func (d *Daemon) Snapshot(ctx context.Context, topic string) (any, error) {
 		return d.Status(ctx)
 	case TopicEgressRequests:
 		return d.egress.Requests(), nil
+	case TopicSecrets:
+		return d.secrets.List(), nil
 	}
 	kind, id, ok := strings.Cut(topic, "/")
 	if !ok {
@@ -55,6 +59,8 @@ func (d *Daemon) Snapshot(ctx context.Context, topic string) (any, error) {
 		return d.egress.Rules(id), nil
 	case TopicEgressLog:
 		return d.egress.Log(id), nil
+	case TopicSecretGrants:
+		return d.secrets.Grants(id), nil
 	}
 	return nil, ErrBadTopic
 }

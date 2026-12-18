@@ -2,11 +2,11 @@
 
 ## BLUF
 
-aditor runs Claude Code, Codex, and a shell in one rootless podman container per repo, under one daemon per user.
-The daemon, containers, terminals, and egress proxy work from the command line.
+aditor runs Claude Code, Codex, and a shell in one rootless podman container per repo.
+The daemon, containers, terminals, egress proxy, and secret store work from the command line.
 A container reaches the network only through the daemon, with rules that end.
-The web interface on `127.0.0.1:7433` has a PAM password login, the repos, and their terminals.
-The editor and secrets come next.
+The web interface on `127.0.0.1:7433` shows the repos, terminals, and network rules.
+Secrets in the container, the AI login for each repo, and the editor come next.
 Build the image with `aditor image build` first.
 
 ## Usage
@@ -42,6 +42,20 @@ Build the image with `aditor image build` first.
 **aditor** **egress** **requests**
 
 **aditor** **egress** **answer** [**--for** *life*] *request* **allow** | **deny**
+
+**aditor** **secret** **ls**
+
+**aditor** **secret** **set** *name*
+
+**aditor** **secret** **rm** *name*
+
+**aditor** **secret** **grants** [*repo*]
+
+**aditor** **secret** **grant** [**--for** *life*] *repo* *name*
+
+**aditor** **secret** **revoke** *repo* *grant*
+
+**aditor** **secret** **extend** [**--for** *life*] *repo* *grant*
 
 **aditor** **version**
 
@@ -105,6 +119,26 @@ It also refuses private and link-local addresses unless the rule has `--private`
 It connects to the address that it checked, so a second DNS answer cannot change the target.
 `egress log` shows the last 500 connections of a repo, allowed and refused.
 The audit log records each allow, answer, revoke, and expiry.
+
+### Secrets
+
+The secret store keeps named secrets encrypted on the host, in `~/.config/aditor/secrets.json`.
+The cipher is XChaCha20-Poly1305 with a random 32-byte key in `~/.config/aditor/secret.key`.
+The daemon makes the key at its first start.
+The name of each secret is part of the authenticated data, so a ciphertext under another name does not decrypt.
+At start, the daemon decrypts each secret once and stops with an error if the key does not fit.
+
+`secret set` reads the value from stdin and removes one line end at the end.
+On a terminal, it asks for the value and does not show it.
+A value never goes on the command line, in a URL, or in a log.
+`secret ls` shows the names, the sizes, and the time of the last change, never a value.
+A name has 1 to 64 characters of `A-Z`, `a-z`, `0-9`, `.`, `-`, and `_`, and does not start with a dot.
+
+A grant lets one repo read one secret until its end.
+The lifetimes are the same as for egress rules.
+A repo has one grant for each secret at most, and a second grant gives the first one a new end.
+`secret rm` also removes all grants of the secret.
+The audit log records each change, grant, revoke, read, and expiry, without the value.
 
 ### Web interface
 
@@ -179,7 +213,7 @@ The home volume and the scratch directory keep their content for the next `start
 : With `image build`, the image reference. The default is `localhost/aditor:latest`.
 
 `--for` *life*
-: With `egress allow`, `egress answer`, and `egress extend`, the lifetime of the rule. The default is `15m`.
+: With `egress allow`, `egress answer`, and `egress extend`, the lifetime of the rule. With `secret grant` and `secret extend`, the lifetime of the grant. The default is `15m`.
 
 `--private`
 : With `egress allow`, also let the rule reach private and link-local addresses, for a host in the LAN.
@@ -220,6 +254,15 @@ The home volume and the scratch directory keep their content for the next `start
 `~/.config/aditor/egress-default.txt`
 : The default egress rules for all repos. The daemon makes it at its first start and reads it at each start.
 
+`~/.config/aditor/secret.key`
+: The key of the secret store, 32 bytes, mode 0600. Without it, the secrets cannot be decrypted. The daemon refuses a key that other users can read.
+
+`~/.config/aditor/secrets.json`
+: The encrypted secrets, mode 0600.
+
+`~/.local/state/aditor/secret-grants.json`
+: The grants of secrets to repos, mode 0600.
+
 `~/.local/state/aditor/guest/`
 : The guest binaries, one file for each build.
 
@@ -257,6 +300,14 @@ $ aditor session ~/src/example shell
 session 1 (shell) started
 ```
 
+Store an API key from a file and let a repo read it for one hour:
+
+```console
+$ aditor secret set example-key < ~/example-key.txt
+$ aditor secret grant --for 1h ~/src/example example-key
+grant 0a1b2c3d4e5f: example-key until 2026-01-01 13:00:00
+```
+
 Trust the local CA in Chromium and Firefox on Debian, then open the web interface:
 
 ```console
@@ -281,6 +332,7 @@ $ printf 'auth required pam_unix.so\naccount required pam_unix.so\n' | sudo tee 
 - A `.git` file of a worktree or a submodule gets no mount, so git does not work in that container.
 - A program that ignores `HTTPS_PROXY` and `HTTP_PROXY` has no network.
 - A restart of the daemon closes all open proxy connections. The rules stay.
+- A backup of `secrets.json` without `secret.key` cannot be decrypted.
 - The connection log is in memory. A restart of the daemon clears it.
 - Without linger, a logout stops the containers. `aditor doctor` shows the setting.
 

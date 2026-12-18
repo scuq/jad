@@ -10,6 +10,7 @@ import (
 	"github.com/scuq/aditor/internal/egress"
 	"github.com/scuq/aditor/internal/guestbin"
 	"github.com/scuq/aditor/internal/registry"
+	"github.com/scuq/aditor/internal/secret"
 	"github.com/scuq/aditor/internal/version"
 )
 
@@ -39,6 +40,14 @@ func (d *Daemon) Handler() http.Handler {
 	mux.HandleFunc("DELETE /v1/repos/{id}/egress/rules/{rule}", d.hRevoke)
 	mux.HandleFunc("POST /v1/repos/{id}/egress/rules/{rule}/extend", d.hExtend)
 	mux.HandleFunc("GET /v1/repos/{id}/egress/log", d.hEgressLog)
+	mux.HandleFunc("GET /v1/repos/{id}/secrets", d.hGrants)
+	mux.HandleFunc("POST /v1/repos/{id}/secrets", d.hGrant)
+	mux.HandleFunc("DELETE /v1/repos/{id}/secrets/{grant}", d.hRevokeGrant)
+	mux.HandleFunc("POST /v1/repos/{id}/secrets/{grant}/extend", d.hExtendGrant)
+	mux.HandleFunc("GET /v1/secrets", d.hSecrets)
+	mux.HandleFunc("GET /v1/secrets/grants", d.hAllGrants)
+	mux.HandleFunc("PUT /v1/secrets/{name}", d.hSetSecret)
+	mux.HandleFunc("DELETE /v1/secrets/{name}", d.hRemoveSecret)
 	mux.HandleFunc("GET /v1/fs", d.hFS)
 	mux.HandleFunc("GET /v1/egress/requests", d.hRequests)
 	mux.HandleFunc("POST /v1/egress/requests/{req}", d.hAnswer)
@@ -64,9 +73,11 @@ func writeErr(w http.ResponseWriter, err error) {
 	switch {
 	case errors.Is(err, registry.ErrNotFound), errors.Is(err, ErrNoSession):
 		code = http.StatusNotFound
-	case errors.Is(err, registry.ErrBadPath), errors.Is(err, ErrBadKind), errors.Is(err, egress.ErrBadInput):
+	case errors.Is(err, registry.ErrBadPath), errors.Is(err, ErrBadKind), errors.Is(err, egress.ErrBadInput),
+		errors.Is(err, secret.ErrBadInput):
 		code = http.StatusBadRequest
-	case errors.Is(err, egress.ErrNoRule), errors.Is(err, egress.ErrNoRequest):
+	case errors.Is(err, egress.ErrNoRule), errors.Is(err, egress.ErrNoRequest),
+		errors.Is(err, secret.ErrNoSecret), errors.Is(err, secret.ErrNoGrant):
 		code = http.StatusNotFound
 	case errors.Is(err, ErrRunning), errors.Is(err, ErrNoGuest), errors.Is(err, ErrNoImage):
 		code = http.StatusConflict
@@ -287,4 +298,101 @@ func (d *Daemon) hAnswer(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"allowed": in.Allow, "rule": rule})
+}
+
+func (d *Daemon) hSecrets(w http.ResponseWriter, _ *http.Request) {
+	writeJSON(w, http.StatusOK, d.secrets.List())
+}
+
+func (d *Daemon) hAllGrants(w http.ResponseWriter, _ *http.Request) {
+	writeJSON(w, http.StatusOK, d.secrets.Grants(""))
+}
+
+// hSetSecret reads the value from the body only: a value in the path or the
+// query would go into logs and the browser history.
+func (d *Daemon) hSetSecret(w http.ResponseWriter, r *http.Request) {
+	// The JSON escapes of a value can take up to six bytes for each byte.
+	r.Body = http.MaxBytesReader(w, r.Body, 6*secret.MaxValue+1024)
+	var in struct {
+		Value string `json:"value"`
+	}
+	if err := readJSON(r, &in); err != nil {
+		writeErr(w, err)
+		return
+	}
+	v := []byte(in.Value)
+	err := d.secrets.Set(r.PathValue("name"), v)
+	clear(v)
+	if err != nil {
+		writeErr(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (d *Daemon) hRemoveSecret(w http.ResponseWriter, r *http.Request) {
+	if err := d.secrets.Remove(r.PathValue("name")); err != nil {
+		writeErr(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (d *Daemon) hGrants(w http.ResponseWriter, r *http.Request) {
+	if id, ok := d.repo(w, r); ok {
+		writeJSON(w, http.StatusOK, d.secrets.Grants(id))
+	}
+}
+
+func (d *Daemon) hGrant(w http.ResponseWriter, r *http.Request) {
+	id, ok := d.repo(w, r)
+	if !ok {
+		return
+	}
+	var in struct {
+		Name string `json:"name"`
+		For  string `json:"for"`
+	}
+	if err := readJSON(r, &in); err != nil {
+		writeErr(w, err)
+		return
+	}
+	g, err := d.secrets.Grant("user", id, in.Name, in.For, "user")
+	if err != nil {
+		writeErr(w, err)
+		return
+	}
+	writeJSON(w, http.StatusCreated, g)
+}
+
+func (d *Daemon) hRevokeGrant(w http.ResponseWriter, r *http.Request) {
+	id, ok := d.repo(w, r)
+	if !ok {
+		return
+	}
+	if err := d.secrets.Revoke(id, r.PathValue("grant")); err != nil {
+		writeErr(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (d *Daemon) hExtendGrant(w http.ResponseWriter, r *http.Request) {
+	id, ok := d.repo(w, r)
+	if !ok {
+		return
+	}
+	var in struct {
+		For string `json:"for"`
+	}
+	if err := readJSON(r, &in); err != nil {
+		writeErr(w, err)
+		return
+	}
+	g, err := d.secrets.Extend(id, r.PathValue("grant"), in.For)
+	if err != nil {
+		writeErr(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, g)
 }
