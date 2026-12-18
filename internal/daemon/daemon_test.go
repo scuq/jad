@@ -10,6 +10,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -107,11 +108,11 @@ func TestStartConnectsGuestAndStops(t *testing.T) {
 
 	e.runGuest(r.ID)
 	waitFor(t, "guest connects", func() bool { return e.connected(t, r.ID) })
-	info, err := e.d.StartSession(ctx, r.ID, "shell", 80, 24)
+	info, err := e.d.StartSession(ctx, r.ID, "shell", 80, 24, "")
 	if err != nil || !info.Running {
 		t.Fatalf("StartSession = %+v, %v", info, err)
 	}
-	if _, err := e.d.StartSession(ctx, r.ID, "rm -rf", 80, 24); err != ErrBadKind {
+	if _, err := e.d.StartSession(ctx, r.ID, "rm -rf", 80, 24, ""); err != ErrBadKind {
 		t.Fatalf("a bad kind: %v", err)
 	}
 	list, err := e.d.Sessions(ctx, r.ID)
@@ -316,7 +317,7 @@ func TestLoginGoesIntoTheAgentSessionOnly(t *testing.T) {
 	e.runGuest(r.ID)
 	waitFor(t, "guest connects", func() bool { return e.connected(t, r.ID) })
 	for _, kind := range []string{"claude", "shell"} {
-		if _, err := e.d.StartSession(ctx, r.ID, kind, 80, 24); err != nil {
+		if _, err := e.d.StartSession(ctx, r.ID, kind, 80, 24, ""); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -337,7 +338,7 @@ func TestLoginGoesIntoTheAgentSessionOnly(t *testing.T) {
 	if err := e.d.Secrets().Remove("tok"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := e.d.StartSession(ctx, r.ID, "claude", 80, 24); !errors.Is(err, ErrNoLogin) || !strings.Contains(err.Error(), `"tok"`) {
+	if _, err := e.d.StartSession(ctx, r.ID, "claude", 80, 24, ""); !errors.Is(err, ErrNoLogin) || !strings.Contains(err.Error(), `"tok"`) {
 		t.Fatalf("start with a missing secret: %v", err)
 	}
 	if _, err := e.d.SetLogin(r.ID, "claude", "", ""); err != nil {
@@ -629,7 +630,7 @@ func TestChatSessionTakesTheClaudeLoginAndCommands(t *testing.T) {
 	}
 	e.runGuest(r.ID)
 	waitFor(t, "guest connects", func() bool { return e.connected(t, r.ID) })
-	info, err := e.d.StartSession(ctx, r.ID, "chat", 80, 24)
+	info, err := e.d.StartSession(ctx, r.ID, "chat", 80, 24, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -654,7 +655,7 @@ func TestChatSessionTakesTheClaudeLoginAndCommands(t *testing.T) {
 	if err := e.d.Chat(ctx, r.ID, info.ID, proto.ChatCmd{Op: proto.ChatMode, Mode: "bypassPermissions"}); !errors.Is(err, ErrChat) {
 		t.Fatalf("bypass mode: %v", err)
 	}
-	sh, err := e.d.StartSession(ctx, r.ID, "shell", 80, 24)
+	sh, err := e.d.StartSession(ctx, r.ID, "shell", 80, 24, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -664,5 +665,235 @@ func TestChatSessionTakesTheClaudeLoginAndCommands(t *testing.T) {
 	audit, _ := os.ReadFile(e.p.Audit())
 	if !bytes.Contains(audit, []byte(`"chat.perm"`)) || !bytes.Contains(audit, []byte(`"chat.mode"`)) || bytes.Contains(audit, []byte("hello")) || bytes.Contains(audit, []byte("login-value-77")) {
 		t.Fatalf("audit log:\n%s", audit)
+	}
+}
+
+// call sends one request to the handler and returns the code and the body.
+func (e *env) call(t *testing.T, method, path, body string) (int, string) {
+	t.Helper()
+	rec := httptest.NewRecorder()
+	e.d.Handler().ServeHTTP(rec, httptest.NewRequest(method, path, strings.NewReader(body)))
+	return rec.Code, rec.Body.String()
+}
+
+// The compose options and the files of a chat reach the guest; the audit
+// log gets the options and the count, size and types of the files only
+// (ADR-011).
+func TestChatComposeOptions(t *testing.T) {
+	e := newEnv(t, os.Getpid())
+	ctx := context.Background()
+	r, _, err := e.d.AddRepo(e.repo)
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := t.TempDir()
+	out := filepath.Join(dir, "out")
+	fake := filepath.Join(dir, "claude")
+	// The fake answers initialize with one model, then keeps stdin.
+	init := `{"type":"control_response","response":{"subtype":"success","request_id":"aditor-1","response":{"models":[{"value":"sonnet","resolvedModel":"claude-sonnet-5-5","displayName":"Sonnet 5.5","supportsEffort":true,"supportedEffortLevels":["low","high"],"supportsAutoMode":true}],"current_permission_mode":"default"}}}`
+	script := "#!/bin/sh\nprintf 'args=%s\\n' \"$*\" >> " + out + "\necho '" + init + "'\nexec cat >> " + out + "\n"
+	if err := os.WriteFile(fake, []byte(script), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	old := sessionArgv
+	t.Cleanup(func() { sessionArgv = old })
+	sessionArgv = map[string][]string{"chat": {fake}, "shell": {"sh"}}
+	if err := e.d.Start(ctx, r.ID); err != nil {
+		t.Fatal(err)
+	}
+	e.runGuest(r.ID)
+	waitFor(t, "guest connects", func() bool { return e.connected(t, r.ID) })
+
+	if code, body := e.call(t, "GET", "/v1/status", ""); code != 200 || !strings.Contains(body, `"proto":3`) {
+		t.Fatalf("status %d %s", code, body)
+	}
+	// No transcripts yet: an empty list, not null.
+	if code, body := e.call(t, "GET", "/v1/repos/"+r.ID+"/chats", ""); code != 200 || body != "[]\n" {
+		t.Fatalf("chats %d %q", code, body)
+	}
+	if code, _ := e.call(t, "GET", "/v1/repos/nope/chats", ""); code != 404 {
+		t.Fatalf("chats of an unknown repo: %d", code)
+	}
+
+	info, err := e.d.StartSession(ctx, r.ID, "chat", 80, 24, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	base := "/v1/repos/" + r.ID + "/sessions/" + strconv.Itoa(int(info.ID)) + "/chat"
+	waitFor(t, "the model list", func() bool {
+		code, body := e.call(t, "GET", base, "")
+		return code == 200 && strings.Contains(body, `"value":"sonnet"`)
+	})
+	if code, _ := e.call(t, "GET", "/v1/repos/"+r.ID+"/sessions/x/chat", ""); code != 404 {
+		t.Fatalf("state of a bad session number: %d", code)
+	}
+
+	png := append([]byte("\x89PNG\r\n\x1a\n"), []byte("pixeldata-91")...)
+	for _, cmd := range []proto.ChatCmd{
+		{Op: proto.ChatModel, Model: "sonnet"},
+		{Op: proto.ChatEffort, Effort: "high"},
+		{Op: proto.ChatUltracode, On: true},
+		{Op: proto.ChatSend, Text: "plain-text-55"},
+		{Op: proto.ChatSend, Text: "hello-text-77", Files: []proto.ChatFile{
+			{Name: "secret-name.png", MediaType: "image/png", Data: png},
+			{Name: "b.txt", MediaType: "text/plain", Data: []byte("note-body-33")},
+			{Name: "c.txt", MediaType: "text/plain", Data: []byte("x")},
+		}},
+	} {
+		if err := e.d.Chat(ctx, r.ID, info.ID, cmd); err != nil {
+			t.Fatalf("%s: %v", cmd.Op, err)
+		}
+	}
+	waitFor(t, "the chat gets the commands", func() bool {
+		b, _ := os.ReadFile(out)
+		return bytes.Contains(b, []byte("hello-text-77"))
+	})
+	b, _ := os.ReadFile(out)
+	for _, want := range []string{
+		`"subtype":"set_model"`, `"effortLevel":"high"`, `"ultracode":true`, `"type":"image"`, `"title":"b.txt"`,
+		`"data":"note-body-33"`,
+	} {
+		if !bytes.Contains(b, []byte(want)) {
+			t.Errorf("the chat got no %s:\n%s", want, b)
+		}
+	}
+	if err := e.d.Chat(ctx, r.ID, info.ID, proto.ChatCmd{Op: proto.ChatEffort, Effort: "auto"}); !errors.Is(err, ErrChat) {
+		t.Fatalf("effort auto: %v", err)
+	}
+	// A refused file and a long value do not reach the audit log.
+	if err := e.d.Chat(ctx, r.ID, info.ID, proto.ChatCmd{Op: proto.ChatSend, Text: "x", Files: []proto.ChatFile{
+		{Name: "salary-jane-doe.pdf", MediaType: "application/pdf", Data: []byte("no magic")},
+	}}); !errors.Is(err, ErrChat) || strings.Contains(err.Error(), "salary") {
+		t.Fatalf("a refused file: %v", err)
+	}
+	long := strings.Repeat("long-value-", 1000)
+	for _, cmd := range []proto.ChatCmd{
+		{Op: proto.ChatMode, Mode: long}, {Op: proto.ChatEffort, Effort: long}, {Op: proto.ChatModel, Model: long},
+	} {
+		if err := e.d.Chat(ctx, r.ID, info.ID, cmd); !errors.Is(err, ErrChat) || strings.Contains(err.Error(), "long-value") {
+			t.Fatalf("%s with a long value: %v", cmd.Op, err)
+		}
+	}
+
+	audit, _ := os.ReadFile(e.p.Audit())
+	for _, want := range []string{`"chat.model"`, `"chat.effort"`, `"chat.ultracode"`, `"files":3`, `"bytes":33`, `"types":["image/png","text/plain"]`} {
+		if !bytes.Contains(audit, []byte(want)) {
+			t.Errorf("audit log has no %s:\n%s", want, audit)
+		}
+	}
+	if bytes.Contains(audit, []byte(strings.Repeat("long-value-", 10))) {
+		t.Error("audit log holds a long value")
+	}
+	for _, bad := range []string{"secret-name", "hello-text", "plain-text", "pixeldata", "note-body", "b.txt", "salary"} {
+		if bytes.Contains(audit, []byte(bad)) {
+			t.Errorf("audit log holds %q", bad)
+		}
+	}
+	if n := bytes.Count(audit, []byte(`"chat.send"`)); n != 2 {
+		t.Fatalf("%d chat.send records", n)
+	}
+
+	// The chat route takes a body over the default limit; other routes do not.
+	big := `{"op":"send","text":"padded-77"` + strings.Repeat(" ", 1536<<10) + `}`
+	if code, body := e.call(t, "POST", base, big); code != 204 {
+		t.Fatalf("a chat body of 1.5 MiB: %d %s", code, body)
+	}
+	if code, _ := e.call(t, "POST", "/v1/repos", `{"path":"x"`+strings.Repeat(" ", 1536<<10)+`}`); code != 400 && code != 413 {
+		t.Fatalf("a large body to another route: %d", code)
+	}
+	// A command over one frame is refused before the guest.
+	huge, _ := json.Marshal(map[string]any{"op": "send", "text": "huge-88", "files": []proto.ChatFile{
+		{Name: "a.png", MediaType: "image/png", Data: append([]byte("\x89PNG\r\n\x1a\n"), make([]byte, 800<<10)...)},
+	}})
+	if code, body := e.call(t, "POST", base, string(huge)); code != 400 || !strings.Contains(body, "too large") {
+		t.Fatalf("a command over one frame: %d %s", code, body)
+	}
+	if code, _ := e.call(t, "POST", base, `{"op":"send","text":"x","bogus":1}`); code != 400 {
+		t.Fatalf("an unknown field: %d", code)
+	}
+	time.Sleep(100 * time.Millisecond)
+	if b, _ := os.ReadFile(out); bytes.Contains(b, []byte("huge-88")) {
+		t.Fatal("the guest got the command over one frame")
+	}
+}
+
+// A chat resumes a past chat of the session directory (ADR-011).
+func TestChatResume(t *testing.T) {
+	e := newEnv(t, os.Getpid())
+	ctx := context.Background()
+	r, _, err := e.d.AddRepo(e.repo)
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := t.TempDir()
+	out := filepath.Join(dir, "out")
+	fake := filepath.Join(dir, "claude")
+	if err := os.WriteFile(fake, []byte("#!/bin/sh\nprintf 'args=%s\\n' \"$*\" >> "+out+"\nexec cat >/dev/null\n"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	old := sessionArgv
+	t.Cleanup(func() { sessionArgv = old })
+	sessionArgv = map[string][]string{"chat": {fake}, "shell": {"sh"}}
+	if err := e.d.Start(ctx, r.ID); err != nil {
+		t.Fatal(err)
+	}
+	e.runGuest(r.ID)
+	waitFor(t, "guest connects", func() bool { return e.connected(t, r.ID) })
+
+	const id = "d1c56b55-49c0-4952-9506-610438b0027b"
+	path := "/v1/repos/" + r.ID + "/sessions"
+	for _, tc := range []struct {
+		body, want string
+	}{
+		{`{"kind":"shell","cols":80,"rows":24,"resume":"` + id + `"}`, "resume needs kind chat"},
+		{`{"kind":"chat","cols":80,"rows":24,"resume":"../x"}`, "not the id of a past chat"},
+		{`{"kind":"chat","cols":80,"rows":24,"resume":"` + id + `"}`, "no past chat"},
+	} {
+		if code, body := e.call(t, "POST", path, tc.body); code != 400 || !strings.Contains(body, tc.want) {
+			t.Errorf("%s: %d %s", tc.body, code, body)
+		}
+	}
+
+	slug := strings.Map(func(c rune) rune {
+		if c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' {
+			return c
+		}
+		return '-'
+	}, e.repo)
+	tdir := filepath.Join(e.guestHome(r.ID), ".claude", "projects", slug)
+	if err := os.MkdirAll(tdir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	b, err := os.ReadFile("../guest/testdata/chat-transcript.jsonl")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(tdir, id+".jsonl"), b, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	code, body := e.call(t, "GET", "/v1/repos/"+r.ID+"/chats", "")
+	if code != 200 || !strings.Contains(body, `"title":"Kiwi memory test"`) || strings.Contains(body, `"open"`) {
+		t.Fatalf("chats %d %s", code, body)
+	}
+
+	code, body = e.call(t, "POST", path, `{"kind":"chat","cols":80,"rows":24,"resume":"`+id+`"}`)
+	if code != 201 || !strings.Contains(body, `"--resume","`+id+`"`) {
+		t.Fatalf("resume %d %s", code, body)
+	}
+	var info proto.SessionInfo
+	_ = json.Unmarshal([]byte(body), &info)
+	code, body = e.call(t, "GET", "/v1/repos/"+r.ID+"/chats", "")
+	if code != 200 || !strings.Contains(body, `"open":`+strconv.Itoa(int(info.ID))) {
+		t.Fatalf("chats after resume %d %s", code, body)
+	}
+	if code, body := e.call(t, "POST", path, `{"kind":"chat","cols":80,"rows":24,"resume":"`+id+`"}`); code != 400 || !strings.Contains(body, "is open in session") {
+		t.Fatalf("second resume %d %s", code, body)
+	}
+	audit, _ := os.ReadFile(e.p.Audit())
+	if n := bytes.Count(audit, []byte(`"chat.resume"`)); n != 5 || !bytes.Contains(audit, []byte(`"resume":"`+id+`"`)) || bytes.Contains(audit, []byte(`../x`)) {
+		t.Fatalf("%d chat.resume records:\n%s", n, audit)
+	}
+	if bytes.Contains(audit, []byte("kiwi")) {
+		t.Fatal("the audit log holds chat text")
 	}
 }

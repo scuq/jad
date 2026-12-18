@@ -10,10 +10,17 @@ Before 1.0.0, a minor version may break the command line, the state files, or th
 
 - The workbench tab of a Claude session takes the color that /color sets in it.
 - Claude as a chat: messages, streamed text, tool cards, permission prompts with Allow and Deny, Stop, and the permission mode, as an option next to the terminal UI (ADR-010).
+- Compose options in the chat: a mode menu with Manual, Accept edits, Plan, and Auto, Shift+Tab and Alt+P to switch the mode, the effort, Ultracode, and the model (ADR-011).
+- Attachments in the chat: images, PDF, and text files, at most 8 files and 512 KB in total, with large images scaled down.
+- Past chats: a list of the past chats of Claude in a repo, and a resume of one into a new chat session.
+- The agent map in the chat: the agents that Claude starts, their state, background or not, their model, and their usage.
+- The prompt cache indicator in the chat: the minutes until the cache of the chat expires.
+- The audit actions `chat.model`, `chat.effort`, `chat.ultracode`, `chat.send`, and `chat.resume`.
 
 ### Changed
 
-- The guest protocol is version 2: restart each container once after the update.
+- The guest protocol is version 3: restart each container once after the update.
+- The chat route takes bodies of up to 2 MiB. The default limit of 64 KiB no longer caps the chat, file, and secret routes.
 
 ## [0.1.0] - 2026-12-18
 

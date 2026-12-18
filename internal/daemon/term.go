@@ -3,10 +3,14 @@ package daemon
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"regexp"
+	"slices"
 	"sync"
 	"time"
+	"unicode/utf8"
 
 	"github.com/scuq/aditor/internal/guestclient"
 	"github.com/scuq/aditor/internal/proto"
@@ -232,17 +236,122 @@ func (d *Daemon) Chat(ctx context.Context, repo string, id uint32, cmd proto.Cha
 		return err
 	}
 	cmd.ID = id
-	err = c.Call(ctx, proto.MChatCmd, cmd, nil)
-	if err != nil {
-		err = fmt.Errorf("%w: %w", ErrChat, err)
+	if b, err := json.Marshal(cmd); err != nil || len(b) > proto.MaxFrame-4096 {
+		return fmt.Errorf("%w: the message and its files are too large", ErrChat)
 	}
+	// A bad value is refused here and recorded cut to 100 bytes.
+	if err = checkChatCmd(cmd); err == nil {
+		err = c.Call(ctx, proto.MChatCmd, cmd, nil)
+		if err != nil {
+			err = fmt.Errorf("%w: %w", ErrChat, err)
+		}
+	}
+	// The audit log never gets the text, the names or the content of files.
 	switch cmd.Op {
 	case proto.ChatPerm:
-		d.record("user", "chat.perm", repo, map[string]any{"session": id, "request": cmd.Request, "allow": cmd.Allow}, err)
+		d.record("user", "chat.perm", repo, map[string]any{"session": id, "request": cutAudit(cmd.Request), "allow": cmd.Allow}, err)
 	case proto.ChatMode:
-		d.record("user", "chat.mode", repo, map[string]any{"session": id, "mode": cmd.Mode}, err)
+		d.record("user", "chat.mode", repo, map[string]any{"session": id, "mode": cutAudit(cmd.Mode)}, err)
+	case proto.ChatModel:
+		d.record("user", "chat.model", repo, map[string]any{"session": id, "model": cutAudit(cmd.Model)}, err)
+	case proto.ChatEffort:
+		d.record("user", "chat.effort", repo, map[string]any{"session": id, "effort": cutAudit(cmd.Effort)}, err)
+	case proto.ChatUltracode:
+		d.record("user", "chat.ultracode", repo, map[string]any{"session": id, "on": cmd.On}, err)
+	case proto.ChatSend:
+		if len(cmd.Files) > 0 {
+			size, types := 0, []string{}
+			for _, f := range cmd.Files {
+				size += len(f.Data)
+				t := f.MediaType
+				if !chatTypes[t] {
+					t = "other"
+				}
+				if !slices.Contains(types, t) {
+					types = append(types, t)
+				}
+			}
+			slices.Sort(types)
+			d.record("user", "chat.send", repo, map[string]any{"session": id, "files": len(cmd.Files), "bytes": size, "types": types}, err)
+		}
 	}
 	return err
+}
+
+// chatModes, chatEfforts and chatTypes are the values that the guest
+// takes (ADR-011). chatModel is the form of a model value.
+var (
+	chatModes   = []string{"default", "acceptEdits", "plan", "auto"}
+	chatEfforts = []string{"low", "medium", "high", "xhigh", "max"}
+	chatTypes   = map[string]bool{"image/png": true, "image/jpeg": true, "image/gif": true,
+		"image/webp": true, "application/pdf": true, "text/plain": true}
+	chatModel = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._:\[\]-]{0,99}$`)
+)
+
+// checkChatCmd refuses a mode, an effort or a model that the guest does
+// not take, before the value reaches the guest or the audit log.
+func checkChatCmd(cmd proto.ChatCmd) error {
+	switch cmd.Op {
+	case proto.ChatMode:
+		if !slices.Contains(chatModes, cmd.Mode) {
+			return fmt.Errorf("%w: unknown mode", ErrChat)
+		}
+	case proto.ChatEffort:
+		if !slices.Contains(chatEfforts, cmd.Effort) {
+			return fmt.Errorf("%w: unknown effort level", ErrChat)
+		}
+	case proto.ChatModel:
+		if !chatModel.MatchString(cmd.Model) {
+			return fmt.Errorf("%w: unknown model", ErrChat)
+		}
+	}
+	return nil
+}
+
+// cutAudit cuts a value of the browser to 100 bytes for the audit log.
+func cutAudit(s string) string {
+	if len(s) <= 100 {
+		return s
+	}
+	s = s[:100]
+	for len(s) > 0 && !utf8.ValidString(s) {
+		s = s[:len(s)-1]
+	}
+	return s
+}
+
+// ChatState returns the state of a chat session: the mode, the model, the
+// effort, Ultracode and the model list.
+func (d *Daemon) ChatState(ctx context.Context, repo string, id uint32) (proto.ChatState, error) {
+	c, err := d.guest(repo)
+	if err != nil {
+		return proto.ChatState{}, err
+	}
+	var st proto.ChatState
+	if err := c.Call(ctx, proto.MChatState, proto.SessionRef{ID: id}, &st); err != nil {
+		return proto.ChatState{}, fmt.Errorf("%w: %w", ErrChat, err)
+	}
+	if st.Models == nil {
+		st.Models = []proto.ChatModelInfo{}
+	}
+	return st, nil
+}
+
+// ChatHistory lists the past chats of Claude in the session directory of
+// the repo, newest first.
+func (d *Daemon) ChatHistory(ctx context.Context, repo string) ([]proto.ChatPast, error) {
+	c, err := d.guest(repo)
+	if err != nil {
+		return nil, err
+	}
+	var list []proto.ChatPast
+	if err := c.Call(ctx, proto.MChatHistory, proto.ChatHistoryReq{Dir: d.opt.SessionDir}, &list); err != nil {
+		return nil, fmt.Errorf("%w: %w", ErrChat, err)
+	}
+	if list == nil {
+		list = []proto.ChatPast{}
+	}
+	return list, nil
 }
 
 // Resize sets the terminal size of a session.

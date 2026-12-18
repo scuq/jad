@@ -360,9 +360,29 @@ Claude as a chat, in the + menu or the command palette, chooses which one + clau
 A chat session runs `claude -p` with stream-json input and output on pipes (ADR-010).
 The chat view shows your messages, the text of Claude as it streams, a card for each tool call with its input and result, and a prompt with Allow and Deny for each permission request.
 Enter sends, Shift+Enter starts a new line, and Esc or Stop interrupts Claude.
-The mode list sets the permission mode: Ask, Accept edits, or Plan; the chat offers no mode that skips the prompts.
+The mode button under the message box opens the mode menu (ADR-011).
+It sets the permission mode: Manual asks before edits and most commands, Accept edits edits project files without asking, Plan explores and presents a plan before it edits, and Auto runs what Claude judges lower-risk and blocks the rest.
+The chat offers no mode that skips the prompts: the guest refuses `bypassPermissions` and `dontAsk`.
+Shift+Tab in the message box goes to the next mode, and Alt+P switches between Plan and Auto.
+When Claude presents a plan, Approve plan lets it start and Keep planning sends it back.
+The menu also sets the effort (Low, Medium, High, Extra high, or Max) and turns Ultracode on or off.
+Ultracode runs multi-agent workflows on each task and uses many more tokens.
+The model button chooses one of the models that Claude offers.
+These settings are for one chat; a new chat starts with the defaults of Claude.
+The paperclip, a paste, or a drop on the chat attaches files: images (PNG, JPEG, GIF, WebP), PDF, and text.
+A message takes at most 8 files and 512 KB of files in total; the page scales a larger image down to JPEG.
+Resume a past chat, in the + menu, the command palette, or the clock button of the chat, lists the past chats of Claude in the repo, newest first, and a click resumes one.
+A chat that is open in a session cannot be resumed a second time: the click goes to its tab.
+A resumed chat shows at most the last 192 KB of its old messages.
 The page sends only these commands, and the guest writes the input of Claude from them, so a page cannot write raw input to Claude.
-Each permission answer and mode change goes to the audit log, the text of a message does not.
+The audit log records each permission answer (`chat.perm`), each change of the mode, model, effort, and Ultracode (`chat.mode`, `chat.model`, `chat.effort`, `chat.ultracode`), and each resume (`chat.resume`).
+For a message with files, `chat.send` records the count, the size, and the media types.
+The audit log never gets the text of a message or the name or content of a file.
+The agent map lists each agent that Claude starts in the chat: its state, its description and type, background or not, the model that it asked for and the model that answers, its tokens, tool uses and time, and its summary.
+It opens by itself while an agent runs; the agents button opens it at other times.
+The messages of an agent stay out of the chat: the chat shows only its tool card.
+The cache indicator shows how long the prompt cache of the chat stays warm: 5 minutes or 1 hour after the last request, as Claude wrote the cache.
+A message to a cold cache writes the whole conversation to the cache again, and that costs more.
 Slash commands of the terminal UI do not work in a chat.
 The 512 KiB buffer holds the recent part of a chat: after a reload, a long chat shows only its end.
 A switch to another repo or tab keeps each terminal and its scrollback in the page.

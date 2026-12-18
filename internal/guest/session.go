@@ -1,6 +1,7 @@
 package guest
 
 import (
+	"bytes"
 	"errors"
 	"fmt"
 	"io"
@@ -43,9 +44,19 @@ func (s *Server) startSession(p proto.SessionStart) (proto.SessionInfo, error) {
 	if p.Cols == 0 || p.Rows == 0 {
 		p.Cols, p.Rows = 80, 24
 	}
+	var history []byte
+	if p.Resume != "" {
+		// Two resumes of one chat must not both pass the check.
+		s.resumeMu.Lock()
+		defer s.resumeMu.Unlock()
+		var err error
+		if history, err = s.resumeHistory(p); err != nil {
+			return proto.SessionInfo{}, fmt.Errorf("session.start: %w", err)
+		}
+	}
 	argv := p.Argv
 	if p.Kind == KindChat {
-		argv = chatArgv(argv)
+		argv = chatArgv(argv, p.Resume)
 	}
 	cmd := exec.Command(argv[0], argv[1:]...)
 	cmd.Env = append(os.Environ(), p.Env...)
@@ -73,6 +84,11 @@ func (s *Server) startSession(p proto.SessionStart) (proto.SessionInfo, error) {
 	if err != nil {
 		return proto.SessionInfo{}, fmt.Errorf("session.start: %w", err)
 	}
+	if ch != nil {
+		// A resumed chat keeps its id, so it counts as open at once.
+		ch.state.ClaudeID = p.Resume
+		ch.start()
+	}
 
 	s.mu.Lock()
 	s.nextID++
@@ -83,6 +99,9 @@ func (s *Server) startSession(p proto.SessionStart) (proto.SessionInfo, error) {
 	}
 	s.sessions[ss.id] = ss
 	s.mu.Unlock()
+	if len(history) > 0 {
+		ss.emit(history)
+	}
 	go ss.readLoop()
 	return ss.info(), nil
 }
@@ -108,21 +127,17 @@ func (ss *session) readLoop() {
 		n, err := ss.out.Read(buf)
 		if n > 0 {
 			if ss.chat != nil {
-				ss.chat.output(buf[:n])
+				ss.emit(ss.chat.output(buf[:n]))
+			} else {
+				ss.emit(buf[:n])
 			}
-			ss.mu.Lock()
-			ss.ring = append(ss.ring, buf[:n]...)
-			if over := len(ss.ring) - replaySize; over > 0 {
-				ss.ring = append(ss.ring[:0], ss.ring[over:]...)
-			}
-			if ss.synced {
-				_ = ss.srv.send(proto.TTerm, proto.Term(ss.id, buf[:n]))
-			}
-			ss.mu.Unlock()
 		}
 		if err != nil {
 			break
 		}
+	}
+	if ss.chat != nil {
+		ss.emit(ss.chat.flush())
 	}
 	err := ss.cmd.Wait()
 	spawnMu.Lock()
@@ -143,6 +158,38 @@ func (ss *session) readLoop() {
 	info := ss.meta
 	ss.mu.Unlock()
 	ss.srv.sendEvent(proto.TopicSessionExit, info)
+}
+
+// emit puts output in the replay buffer and, when the daemon is in step,
+// sends it to the daemon. The buffer of a chat starts at a line.
+func (ss *session) emit(b []byte) {
+	if len(b) == 0 {
+		return
+	}
+	ss.mu.Lock()
+	defer ss.mu.Unlock()
+	ss.ring = append(ss.ring, b...)
+	if over := len(ss.ring) - replaySize; over > 0 {
+		cut := over
+		if ss.chat != nil {
+			if i := bytes.IndexByte(ss.ring[over:], '\n'); i >= 0 {
+				cut = over + i + 1
+			} else {
+				cut = len(ss.ring)
+			}
+		}
+		ss.ring = append(ss.ring[:0], ss.ring[cut:]...)
+	}
+	if !ss.synced {
+		return
+	}
+	// A chat line can be larger than one frame.
+	const chunk = 64 << 10
+	for off := 0; off < len(b); off += chunk {
+		if ss.srv.send(proto.TTerm, proto.Term(ss.id, b[off:min(off+chunk, len(b))])) != nil {
+			return
+		}
+	}
 }
 
 // replay sends the buffer to the daemon and then lets live output pass. The
@@ -213,6 +260,14 @@ func startChat(cmd *exec.Cmd) (io.Reader, *chat, error) {
 		return nil, nil, err
 	}
 	return r, newChat(in), nil
+}
+
+// chatState returns the state of a chat.
+func (ss *session) chatState() (proto.ChatState, error) {
+	if ss.chat == nil {
+		return proto.ChatState{}, fmt.Errorf("session %d is no chat", ss.id)
+	}
+	return ss.chat.stateCopy(), nil
 }
 
 // chatCmd passes one command of the browser to a chat.

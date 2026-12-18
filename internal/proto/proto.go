@@ -121,6 +121,8 @@ const (
 	MSessionSignal = "session.signal" // SessionSignal
 	MSessionRemove = "session.remove" // SessionRef, for a session that exited
 	MChatCmd       = "chat.cmd"       // ChatCmd, for a session of kind chat
+	MChatState     = "chat.state"     // SessionRef -> ChatState, for a session of kind chat
+	MChatHistory   = "chat.history"   // ChatHistoryReq -> []ChatPast
 )
 
 // TopicSessionExit is the topic of the event with a SessionInfo that the
@@ -140,6 +142,8 @@ type SessionStart struct {
 	Dir  string   `json:"dir,omitempty"`
 	Cols uint16   `json:"cols"`
 	Rows uint16   `json:"rows"`
+	// Resume is, for kind chat, the id of a past chat to continue (ADR-011).
+	Resume string `json:"resume,omitempty"`
 }
 
 // SessionInfo describes a session. It never holds the environment, because
@@ -157,17 +161,28 @@ type SessionInfo struct {
 	Color    string   `json:"color,omitempty"` // the /color of a Claude session
 }
 
-// ChatCmd is one command of the user for a chat session (ADR-010). The guest
-// builds the stream-json input from it; nothing else reaches the stdin of
-// the chat.
+// ChatCmd is one command of the user for a chat session (ADR-010, ADR-011).
+// The guest builds the stream-json input from it; nothing else reaches the
+// stdin of the chat.
 type ChatCmd struct {
-	ID      uint32 `json:"id"`
-	Op      string `json:"op"`                // ChatSend, ChatPerm, ChatInterrupt or ChatMode
-	Text    string `json:"text,omitempty"`    // send: the message
-	Request string `json:"request,omitempty"` // perm: the request_id of the can_use_tool request
-	Allow   bool   `json:"allow,omitempty"`   // perm: allow, else deny
-	Message string `json:"message,omitempty"` // perm: the reason of a deny, for Claude
-	Mode    string `json:"mode,omitempty"`    // mode: default, acceptEdits or plan
+	ID      uint32     `json:"id"`
+	Op      string     `json:"op"`                // ChatSend, ChatPerm, ChatInterrupt, ChatMode, ChatModel, ChatEffort or ChatUltracode
+	Text    string     `json:"text,omitempty"`    // send: the message
+	Files   []ChatFile `json:"files,omitempty"`   // send: the attached files
+	Request string     `json:"request,omitempty"` // perm: the request_id of the can_use_tool request
+	Allow   bool       `json:"allow,omitempty"`   // perm: allow, else deny
+	Message string     `json:"message,omitempty"` // perm: the reason of a deny, for Claude
+	Mode    string     `json:"mode,omitempty"`    // mode: default, acceptEdits, plan or auto
+	Model   string     `json:"model,omitempty"`   // model: a value of ChatState.Models
+	Effort  string     `json:"effort,omitempty"`  // effort: low, medium, high, xhigh or max
+	On      bool       `json:"on,omitempty"`      // ultracode: on or off
+}
+
+// ChatFile is one file attached to a message. JSON sends Data as base64.
+type ChatFile struct {
+	Name      string `json:"name"`
+	MediaType string `json:"media_type"`
+	Data      []byte `json:"data"`
 }
 
 // The ops of a ChatCmd.
@@ -176,7 +191,51 @@ const (
 	ChatPerm      = "perm"
 	ChatInterrupt = "interrupt"
 	ChatMode      = "mode"
+	ChatModel     = "model"
+	ChatEffort    = "effort"
+	ChatUltracode = "ultracode"
 )
+
+// ChatState is what the guest knows of the settings of a chat.
+type ChatState struct {
+	Mode               string          `json:"mode"`     // "" until known
+	Model              string          `json:"model"`    // the value last set with op model; "" if none was set
+	ModelID            string          `json:"model_id"` // the resolved model id, as claude-opus-5-5; "" until known
+	Effort             string          `json:"effort"`   // "" until known
+	Ultracode          bool            `json:"ultracode"`
+	UltracodeAvailable bool            `json:"ultracode_available"`
+	Models             []ChatModelInfo `json:"models"`              // never null; empty until claude answered initialize
+	ClaudeID           string          `json:"claude_id,omitempty"` // the session id of claude, from system/init
+}
+
+// ChatModelInfo is one model that claude offers (from initialize). The name
+// ChatModel is the op.
+type ChatModelInfo struct {
+	Value            string   `json:"value"`
+	ResolvedModel    string   `json:"resolved_model"`
+	DisplayName      string   `json:"display_name"`
+	Description      string   `json:"description"`
+	SupportsEffort   bool     `json:"supports_effort"`
+	EffortLevels     []string `json:"effort_levels,omitempty"`
+	SupportsAutoMode bool     `json:"supports_auto_mode"`
+	Overflow         bool     `json:"overflow,omitempty"`
+}
+
+// ChatHistoryReq asks for the past chats of claude in a directory.
+type ChatHistoryReq struct {
+	Dir string `json:"dir"` // the directory where the sessions start, absolute
+}
+
+// ChatPast is one past chat: a transcript of claude.
+type ChatPast struct {
+	ID      string `json:"id"`               // the claude session id, a lowercase UUID
+	Title   string `json:"title"`            // at most 120 characters; never empty
+	Created int64  `json:"created"`          // Unix seconds of the first timestamp; 0 if unknown
+	Updated int64  `json:"updated"`          // Unix seconds, the mtime of the transcript
+	Size    int64  `json:"size"`             // bytes of the transcript
+	Branch  string `json:"branch,omitempty"` // gitBranch of the first user line
+	Open    uint32 `json:"open,omitempty"`   // the guest session that runs this chat now; 0 for none
+}
 
 // SessionRef names one session.
 type SessionRef struct {

@@ -2,7 +2,7 @@
 
 ## BLUF
 
-This file gives the results of four tests that the design of aditor depends on, and of a later test for the chat of ADR-010.
+This file gives the results of four tests that the design of aditor depends on, and of later tests for the chat of ADR-010.
 All four passed on Debian 13 with podman 5.4.2, rootless, cgroups v2, and the systemd cgroup manager.
 Two results changed the design.
 The daemon must start each container in a systemd scope of its own.
@@ -91,3 +91,98 @@ The output of the runs is in `internal/guest/testdata/chat-spike.jsonl`.
 - A chat needs `--permission-prompt-tool stdio`, a flag that `--help` does not list. Without it, a chat can do nothing that asks for a permission.
 - A permission request carries `permission_suggestions`, for example `acceptEdits` for the session.
 - A chat starts only with the login that the daemon gives a session of kind `claude`.
+
+## F039: compose options and history
+
+The test prepares F039.
+Claude Code 2.1.352 ran on the host with the flags of F038 and `--replay-user-messages`, the model `haiku`, and the login of the host user.
+The driver removed all `CLAUDE*` variables from the environment, so the CLI ran as entrypoint `sdk-cli`, as in a container.
+The output of the runs is in `internal/guest/testdata/chat-spike2.jsonl`.
+In that file, private values are replaced, long base64 data is cut, and repeated long lists are cut to three items.
+
+### Control requests
+
+| Request | Result |
+|---|---|
+| `initialize` with no other fields, before the first message | `success` with `commands`, `agents`, `models`, `account`, `current_permission_mode`, `claude_code_version`, `available_output_styles`, `fast_mode_state` and more. A second `initialize` also succeeds |
+| `set_model` with `sonnet`, `opus`, `default`, `haiku` | `success` with the full id, for example `{"model":"claude-sonnet-5-5"}`. `default` gives `claude-opus-5-5` |
+| `set_model` with the full id `claude-haiku-4-5` | `success`, `{"model":"claude-haiku-4-5"}` |
+| `set_model` with an unknown name | `error`, `Model 'nonsense-model-x' not found`, `error_code` `not_found`, and the model that stays |
+| `apply_flag_settings` with `{"effortLevel":"low"}`, also `medium`, `high`, `xhigh`, `max` | `success`. `get_settings` then shows the level in `applied.effort` |
+| `apply_flag_settings` with `effortLevel` `auto` or an unknown word | `success`, but `applied.effort` does not change |
+| `apply_flag_settings` with `{"effortLevel":null}` | `success`. The effort goes back to the default of the model, `medium` for Haiku |
+| `update_settings` with source `localSettings` and `effortLevel` | `error`: `update_settings keys not allowed: effortLevel` |
+| `set_max_thinking_tokens` with `0` or `null` | `success` with no body. `applied` does not change |
+| `apply_flag_settings` with `{"ultracode":true}` | `success`. `applied.ultracode` and `applied.ultracodeRequested` are `true` |
+| `apply_flag_settings` with `{"ultracode":null}` or `false` | `success`. `applied.ultracode` is `false` |
+| `get_settings` | `effective`, `sources`, `served_settings_state` and `applied`: `model`, `effort`, `ultracode`, `ultracodeAvailable` and more |
+| `get_context_usage` | `categories` with tokens, `totalTokens`, `maxTokens`, `percentage`, `gridRows` |
+| `set_permission_mode` with `auto`, `plan`, `acceptEdits`, `default` | `success` with `{"mode":...}`, and a `system` line of subtype `status` with the new `permissionMode` |
+| `set_permission_mode` with an unknown mode | `error`, `invalid_mode`, with the list `acceptEdits, auto, bypassPermissions, default, dontAsk, plan` |
+| `set_permission_mode` with `bypassPermissions` | `error`, `bypass_not_launched`: the session did not start with `--dangerously-skip-permissions` |
+| `generate_session_title` with `description` and `persist` `false` | `success`, `{"title":"Kiwi word memory"}`. With `persist` `true`, the transcript also gets an `ai-title` line |
+| `rename_session` with `title`, `source` `host` and `session_id` | `success`. The transcript gets a `custom-title` line, and stdout gets a `system` line of subtype `session_title_changed` |
+
+- Each model in `models` has `value`, `resolvedModel`, `displayName`, `description`, `supportsEffort`, `supportedEffortLevels`, `supportsAutoMode` and `supportsFastMode`. Older models have `overflow` `true`.
+- Each `user` message makes a new `system` `init` line. Its `model` shows the result of `set_model`. It does not show the effort or ultracode.
+- With ultracode on, the next turn gets a reminder that tells the model to use the Workflow tool for each substantive task. This can cost many tokens.
+- An `assistant` line in the transcript records `effort` and `perTurnEffort`.
+
+### Permission modes
+
+| Test | Result |
+|---|---|
+| `set_permission_mode` `auto` in a running chat, then a Write | The Write runs with no `can_use_tool` request |
+| `--permission-mode auto` at the start, then a Write | The Write runs with no `can_use_tool` request |
+| `set_permission_mode` `plan`, then a task | Claude writes a plan file under `~/.claude/plans/` and asks with `can_use_tool` for `ExitPlanMode`, with `input.plan` and `input.planFilePath` |
+| `deny` of `ExitPlanMode` | Claude does not do the task, and `result.permission_denials` names `ExitPlanMode` |
+
+- In plan mode the turn ran on `claude-sonnet-5-5`, not on the selected Haiku.
+- The `can_use_tool` request for `ExitPlanMode` carries `auto_mode_offered` and `requires_user_interaction`.
+
+### Attachments
+
+| Content block in the user message | Result |
+|---|---|
+| `{"type":"image","source":{"type":"base64","media_type":"image/png","data":...}}` | Works. The replay sends the block back with all of the data |
+| A large PNG, 2.9 MB of base64 | Works. The replay sends back a smaller JPEG, 0.67 MB of base64 |
+| An image with data that is not an image | The block becomes a text block `[Image could not be processed: ...]`. The turn works |
+| `{"type":"document","source":{"type":"text","media_type":"text/plain","data":...},"title":"notes.txt"}` | Works. The replay sends the block back as is |
+| `{"type":"document","source":{"type":"base64","media_type":"application/pdf","data":...}}` | Works. The replay sends back all of the data |
+| A second text block with the file in it | Works |
+
+- The CLI saves each image of a message to `/tmp/claude-<uid>/<project dir>/<session id>/images/<n>.png`. The transcript then has an extra `user` line with `isMeta` `true` and the text `[Image: source: <path>]`.
+
+### Transcripts and resume
+
+| Test | Result |
+|---|---|
+| Path of a transcript | `~/.claude/projects/<project dir>/<session id>.jsonl`. The project dir is the working directory with each character that is not a letter or a digit replaced by `-` |
+| `--resume <session id>` with `-p` and stream-json input | Works. Claude knows the old messages. The session id stays the same, and the CLI adds the new lines to the same file |
+| Output of `--resume` before the first new message | Nothing. Stdout does not replay old messages, also not with `--replay-user-messages` |
+| `--resume <session id>` without `-p` | Works the same way |
+| `--resume <session id> --fork-session` | A new session id and a new file. The file starts with a `derived-from` line and a copy of the old messages |
+
+- The lines of a transcript have a `type`. The types `user` and `assistant` have `uuid`, `parentUuid`, `sessionId`, `timestamp`, `isSidechain`, `cwd`, `gitBranch`, `version`, `entrypoint` and `message`. A `user` line also has `permissionMode` and `promptId`.
+- A `user` line with `isMeta` `true`, or with only `tool_result` blocks, is not a message that the user typed.
+- `parentUuid` can point to an `attachment` line. A history view takes the `user` and `assistant` lines in file order.
+- Other types: `last-prompt` with `lastPrompt`, `ai-title` with `aiTitle`, `custom-title` with `customTitle`, `mode`, `cost-state`, `queue-operation`, `attachment`, `session-owner`, `derived-from`, `file-history-snapshot`, and records of API requests.
+- With entrypoint `sdk-cli`, the CLI writes no `ai-title` by itself. With entrypoint `claude-vscode` it does. `generate_session_title` with `persist` `true` writes one.
+- The VS Code extension takes the title of a chat in this order: `custom-title`, `ai-title`, `lastPrompt` of the last `last-prompt` line, `summary`, the first prompt.
+
+### Agents and the prompt cache
+
+A third run asked Claude to start a background agent on `haiku` and a foreground agent on `sonnet`.
+The output is in `internal/guest/testdata/chat-spike-agents.jsonl`.
+
+| Line | Result |
+| --- | --- |
+| `assistant` with a `tool_use` of `Agent` | The input has `description`, `subagent_type`, `model`, and `run_in_background` |
+| `system` `background_tasks_changed` | The list of the background tasks, with `task_id`, `task_type` `local_agent`, and `description`. It can come before `task_started` |
+| `system` `task_started` | `task_id`, `tool_use_id` of the `Agent` call, `is_backgrounded`, `subagent_type`, `task_type` |
+| `assistant` and `user` with `parent_tool_use_id` | The messages of the agent. `message.model` is the model that answers |
+| `system` `task_updated` | `patch.status`, as `completed` |
+| `system` `task_notification` | `status`, `summary`, and `usage` with `total_tokens`, `tool_uses`, and `duration_ms` |
+| `user` with a string that starts with `<task-notification>` | The notice of a background agent to Claude |
+| `usage.cache_creation` of an `assistant` message | `ephemeral_1h_input_tokens` above 0 for the 1 hour cache of the chat; the agent wrote `ephemeral_5m_input_tokens` |
+| `timestamp` of `assistant` and `user` lines | The time of the line, also in a replay |

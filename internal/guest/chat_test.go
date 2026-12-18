@@ -2,11 +2,13 @@ package guest
 
 import (
 	"bytes"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"os"
 	"path/filepath"
 	"reflect"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -184,5 +186,395 @@ func TestChatSession(t *testing.T) {
 	defer func() { _ = ts.signal(9) }()
 	if err := ts.chatCmd(proto.ChatCmd{Op: proto.ChatSend, Text: "x"}); err == nil {
 		t.Fatal("a terminal took a chat command")
+	}
+}
+
+// spike2 returns the lines of the fixture of the F039 spike (docs/spikes.md).
+func spike2(t *testing.T) [][]byte {
+	t.Helper()
+	b, err := os.ReadFile("testdata/chat-spike2.jsonl")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return bytes.Split(bytes.TrimSuffix(b, []byte("\n")), []byte("\n"))
+}
+
+// ownLine returns a control_response line of the fixture with the request
+// id of an own request of the guest.
+func ownLine(t *testing.T, line []byte, id string) []byte {
+	t.Helper()
+	var m map[string]any
+	if err := json.Unmarshal(line, &m); err != nil {
+		t.Fatal(err)
+	}
+	m["response"].(map[string]any)["request_id"] = id
+	b, err := json.Marshal(m)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return append(b, '\n')
+}
+
+// outLines splits filter output into lines and checks that it ends with a
+// newline.
+func outLines(t *testing.T, out []byte) []string {
+	t.Helper()
+	if len(out) == 0 {
+		return nil
+	}
+	if out[len(out)-1] != '\n' {
+		t.Fatalf("output without a newline at the end: %q", out)
+	}
+	return strings.Split(string(out[:len(out)-1]), "\n")
+}
+
+// initChat returns a chat that got the initialize and get_settings answers
+// of the fixture.
+func initChat(t *testing.T) (*chat, *nopWriter) {
+	t.Helper()
+	w := &nopWriter{}
+	c := newChat(w)
+	c.start()
+	lines := spike2(t)
+	if out := c.output(ownLine(t, lines[0], "aditor-1")); len(out) != 0 {
+		t.Fatalf("the initialize answer passed: %.200s", out)
+	}
+	return c, w
+}
+
+func TestChatStartLines(t *testing.T) {
+	w := &nopWriter{}
+	c := newChat(w)
+	c.start()
+	got := strings.Split(strings.TrimSuffix(w.String(), "\n"), "\n")
+	if len(got) != 2 {
+		t.Fatalf("start wrote %q", w.String())
+	}
+	jsonEqual(t, []byte(got[0]), `{"type":"control_request","request_id":"aditor-1","request":{"subtype":"initialize"}}`)
+	jsonEqual(t, []byte(got[1]), `{"type":"control_request","request_id":"aditor-2","request":{"subtype":"get_settings"}}`)
+}
+
+func TestChatControlLines(t *testing.T) {
+	c, _ := initChat(t)
+	for _, tc := range []struct {
+		cmd  proto.ChatCmd
+		want string
+	}{
+		{proto.ChatCmd{Op: proto.ChatMode, Mode: "auto"}, `{"type":"control_request","request_id":"aditor-3","request":{"subtype":"set_permission_mode","mode":"auto"}}`},
+		{proto.ChatCmd{Op: proto.ChatModel, Model: "sonnet"}, `{"type":"control_request","request_id":"aditor-4","request":{"subtype":"set_model","model":"sonnet"}}`},
+		{proto.ChatCmd{Op: proto.ChatEffort, Effort: "xhigh"}, `{"type":"control_request","request_id":"aditor-5","request":{"subtype":"apply_flag_settings","settings":{"effortLevel":"xhigh"}}}`},
+		{proto.ChatCmd{Op: proto.ChatUltracode, On: true}, `{"type":"control_request","request_id":"aditor-6","request":{"subtype":"apply_flag_settings","settings":{"ultracode":true}}}`},
+		{proto.ChatCmd{Op: proto.ChatUltracode}, `{"type":"control_request","request_id":"aditor-7","request":{"subtype":"apply_flag_settings","settings":{"ultracode":false}}}`},
+	} {
+		l, err := c.inputLine(tc.cmd)
+		if err != nil {
+			t.Fatalf("%+v: %v", tc.cmd, err)
+		}
+		jsonEqual(t, l, tc.want)
+	}
+}
+
+func TestChatRefusals(t *testing.T) {
+	c := newChat(&nopWriter{})
+	if _, err := c.inputLine(proto.ChatCmd{Op: proto.ChatModel, Model: "sonnet"}); !errors.Is(err, ErrChatCmd) || !strings.Contains(err.Error(), "not known yet") {
+		t.Fatalf("model before initialize: %v", err)
+	}
+	c, _ = initChat(t)
+	for _, bad := range []proto.ChatCmd{
+		{Op: proto.ChatMode, Mode: "bypassPermissions"},
+		{Op: proto.ChatMode, Mode: "dontAsk"},
+		{Op: proto.ChatMode},
+		{Op: proto.ChatEffort, Effort: "auto"},
+		{Op: proto.ChatEffort},
+		{Op: proto.ChatModel, Model: "nonsense-model-x"},
+		{Op: proto.ChatModel},
+		{Op: proto.ChatModel, Model: strings.Repeat("a", 101)},
+	} {
+		if _, err := c.inputLine(bad); !errors.Is(err, ErrChatCmd) {
+			t.Errorf("%+v: %v", bad, err)
+		}
+	}
+	// Each open request of the guest counts, up to the limit.
+	c = newChat(&nopWriter{})
+	for i := range chatOwnMax {
+		if _, err := c.inputLine(proto.ChatCmd{Op: proto.ChatInterrupt}); err != nil {
+			t.Fatalf("request %d: %v", i, err)
+		}
+	}
+	if _, err := c.inputLine(proto.ChatCmd{Op: proto.ChatInterrupt}); err == nil || !strings.Contains(err.Error(), "too many open requests") {
+		t.Fatalf("request over the limit: %v", err)
+	}
+}
+
+func TestChatInitAndSettings(t *testing.T) {
+	c, _ := initChat(t)
+	st := c.stateCopy()
+	if len(st.Models) == 0 || len(st.Models) > 13 || st.Mode != "default" {
+		t.Fatalf("state after initialize: %+v", st)
+	}
+	for _, m := range st.Models {
+		if m.Value == "claude-haiku-4-5-20251001" && (m.SupportsEffort || len(m.EffortLevels) != 0 || !m.Overflow) {
+			t.Fatalf("haiku 4.5: %+v", m)
+		}
+		if m.Value == "default" && (m.ResolvedModel != "claude-opus-5-5" || len(m.EffortLevels) != 5 || !m.SupportsAutoMode) {
+			t.Fatalf("default: %+v", m)
+		}
+	}
+	if _, err := c.inputLine(proto.ChatCmd{Op: proto.ChatModel, Model: "sonnet"}); err != nil {
+		t.Fatal(err)
+	}
+
+	out := outLines(t, c.output(ownLine(t, spike2(t)[1], "aditor-2")))
+	if len(out) != 1 {
+		t.Fatalf("settings answer gave %q", out)
+	}
+	jsonEqual(t, []byte(out[0]), `{"type":"aditor_state","mode":"default","model":"","model_id":"claude-haiku-5-5","effort":"medium","ultracode":false,"ultracode_available":true}`)
+
+	// The answer to set_model: the value and the resolved id.
+	out = outLines(t, c.output(ownLine(t, spike2(t)[3], "aditor-3")))
+	jsonEqual(t, []byte(out[0]), `{"type":"aditor_state","mode":"default","model":"sonnet","model_id":"claude-sonnet-5-5","effort":"medium","ultracode":false,"ultracode_available":true}`)
+
+	// The models of a copy are not the ones of the chat.
+	st = c.stateCopy()
+	st.Models[0].Value = "x"
+	if c.stateCopy().Models[0].Value == "x" {
+		t.Fatal("the state copy shares the models")
+	}
+}
+
+func TestChatOwnErrorAndForeignResponse(t *testing.T) {
+	c, _ := initChat(t)
+	if _, err := c.inputLine(proto.ChatCmd{Op: proto.ChatModel, Model: "haiku"}); err != nil {
+		t.Fatal(err)
+	}
+	lines := spike2(t)
+	out := outLines(t, c.output(ownLine(t, lines[7], "aditor-3")))
+	if len(out) != 1 {
+		t.Fatalf("error answer gave %q", out)
+	}
+	jsonEqual(t, []byte(out[0]), `{"type":"aditor_error","op":"model","error":"Model 'nonsense-model-x' not found"}`)
+	if st := c.stateCopy(); st.ModelID != "claude-haiku-4-5" {
+		t.Fatalf("model id after the error: %q", st.ModelID)
+	}
+	if _, ok := c.own["aditor-3"]; ok {
+		t.Fatal("the answered request is still open")
+	}
+	// The answer of a request the guest did not write passes as it is.
+	in := append(append([]byte{}, lines[3]...), '\n')
+	if got := c.output(in); !bytes.Equal(got, in) {
+		t.Fatalf("foreign answer: %q", got)
+	}
+}
+
+func TestChatSendFiles(t *testing.T) {
+	png := []byte("\x89PNG\r\n\x1a\nrest")
+	pdf := []byte("%PDF-1.4 x")
+	c := newChat(&nopWriter{})
+	l, err := c.inputLine(proto.ChatCmd{Op: proto.ChatSend, Text: "look", Files: []proto.ChatFile{
+		{Name: "a.png", MediaType: "image/png", Data: png},
+		{Name: "s.pdf", MediaType: "application/pdf", Data: pdf},
+		{Name: "n.txt", MediaType: "text/plain", Data: []byte("hi <there>")},
+	}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	b64 := base64.StdEncoding.EncodeToString
+	jsonEqual(t, l, `{"type":"user","message":{"role":"user","content":[
+		{"type":"text","text":"look"},
+		{"type":"image","source":{"type":"base64","media_type":"image/png","data":"`+b64(png)+`"}},
+		{"type":"document","source":{"type":"base64","media_type":"application/pdf","data":"`+b64(pdf)+`"},"title":"s.pdf"},
+		{"type":"document","source":{"type":"text","media_type":"text/plain","data":"hi <there>"},"title":"n.txt"}]}}`)
+
+	l, err = c.inputLine(proto.ChatCmd{Op: proto.ChatSend, Files: []proto.ChatFile{{Name: "a.png", MediaType: "image/png", Data: png}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	jsonEqual(t, l, `{"type":"user","message":{"role":"user","content":[{"type":"image","source":{"type":"base64","media_type":"image/png","data":"`+b64(png)+`"}}]}}`)
+
+	file := func(name, mt string, data []byte) proto.ChatFile {
+		return proto.ChatFile{Name: name, MediaType: mt, Data: data}
+	}
+	many := make([]proto.ChatFile, 9)
+	for i := range many {
+		many[i] = file("a.png", "image/png", png)
+	}
+	big := append([]byte("\x89PNG\r\n\x1a\n"), make([]byte, chatFilesBytes-8)...)
+	for _, bad := range []proto.ChatCmd{
+		{Op: proto.ChatSend},
+		{Op: proto.ChatSend, Files: many},
+		{Op: proto.ChatSend, Files: []proto.ChatFile{file("a.png", "image/png", big), file("b.txt", "text/plain", []byte("x"))}},
+		{Op: proto.ChatSend, Files: []proto.ChatFile{file("a/b", "image/png", png)}},
+		{Op: proto.ChatSend, Files: []proto.ChatFile{file("a\\b", "image/png", png)}},
+		{Op: proto.ChatSend, Files: []proto.ChatFile{file("x\x01", "image/png", png)}},
+		{Op: proto.ChatSend, Files: []proto.ChatFile{file("", "image/png", png)}},
+		{Op: proto.ChatSend, Files: []proto.ChatFile{file("a", "image/png", nil)}},
+		{Op: proto.ChatSend, Files: []proto.ChatFile{file("a.svg", "image/svg+xml", []byte("<svg/>"))}},
+		{Op: proto.ChatSend, Files: []proto.ChatFile{file("a.png", "image/png", []byte{0xff, 0xd8, 0xff, 0})}},
+		{Op: proto.ChatSend, Files: []proto.ChatFile{file("a.txt", "text/plain", []byte{0xff, 0xfe})}},
+		{Op: proto.ChatSend, Files: []proto.ChatFile{file("a.txt", "text/plain", []byte("a\x00b"))}},
+		{Op: proto.ChatSend, Files: []proto.ChatFile{file("a.pdf", "application/pdf", []byte("PDF"))}},
+	} {
+		if _, err := c.inputLine(bad); !errors.Is(err, ErrChatCmd) {
+			t.Errorf("%d files, %v: %v", len(bad.Files), func() []string {
+				var n []string
+				for _, f := range bad.Files {
+					n = append(n, f.Name+" "+f.MediaType)
+				}
+				return n
+			}(), err)
+		}
+	}
+	// 512 KiB in total pass.
+	if _, err := c.inputLine(proto.ChatCmd{Op: proto.ChatSend, Files: []proto.ChatFile{file("a.png", "image/png", big)}}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestChatFilterLines(t *testing.T) {
+	c := newChat(&nopWriter{})
+	if out := c.output([]byte(`{"type":"assistant","message":`)); len(out) != 0 {
+		t.Fatalf("a partial line passed: %q", out)
+	}
+	if out := c.output([]byte(`{"content":[]}}` + "\nstderr text\n")); string(out) != `{"type":"assistant","message":{"content":[]}}`+"\nstderr text\n" {
+		t.Fatalf("output %q", out)
+	}
+	long := bytes.Repeat([]byte("a"), chatLineMax+10)
+	out := outLines(t, c.output(append(long, '\n')))
+	if len(out) != 1 {
+		t.Fatalf("long line gave %q", out)
+	}
+	jsonEqual(t, []byte(out[0]), `{"type":"aditor_skipped","bytes":`+strconv.Itoa(len(long))+`}`)
+
+	// A sent image gets its name back in the replay.
+	png := []byte("\x89PNG\r\n\x1a\nabcd")
+	if err := c.do(proto.ChatCmd{Op: proto.ChatSend, Text: "x", Files: []proto.ChatFile{{Name: "red.png", MediaType: "image/png", Data: png}}}); err != nil {
+		t.Fatal(err)
+	}
+	data := base64.StdEncoding.EncodeToString(png)
+	out = outLines(t, c.output([]byte(`{"type":"user","message":{"role":"user","content":[{"type":"text","text":"x"},{"type":"image","source":{"type":"base64","media_type":"image/png","data":"`+data+`"}}]},"isReplay":true}`+"\n")))
+	jsonEqual(t, []byte(out[0]), `{"type":"user","message":{"role":"user","content":[{"type":"text","text":"x"},{"type":"aditor_attachment","kind":"image","name":"red.png","media_type":"image/png","size":`+strconv.Itoa(len(png))+`}]},"isReplay":true}`)
+	if len(c.names) != 0 {
+		t.Fatalf("names left: %v", c.names)
+	}
+
+	// A document keeps its title; an image in a tool result is stripped.
+	out = outLines(t, c.output([]byte(`{"type":"user","message":{"content":[{"type":"document","source":{"type":"text","media_type":"text/plain","data":"abc"},"title":"n.txt"},{"type":"tool_result","tool_use_id":"t1","content":[{"type":"image","source":{"type":"base64","media_type":"image/gif","data":"R0lGODlh"}}]}]}}`+"\n")))
+	jsonEqual(t, []byte(out[0]), `{"type":"user","message":{"content":[{"type":"aditor_attachment","kind":"document","name":"n.txt","media_type":"text/plain","size":3},{"type":"tool_result","tool_use_id":"t1","content":[{"type":"aditor_attachment","kind":"image","name":"","media_type":"image/gif","size":6}]}]}}`)
+
+	// The rest of the output at its end gets a newline.
+	c.output([]byte("partial"))
+	if got := string(c.flush()); got != "partial\n" {
+		t.Fatalf("flush %q", got)
+	}
+}
+
+// The fixture passes the filter: replayed files lose their data, a result
+// line gets an aditor_state line, and the other lines pass as they are.
+func TestChatFilterFixture(t *testing.T) {
+	lines := spike2(t)
+	c := newChat(&nopWriter{})
+	var in []byte
+	for _, l := range lines {
+		in = append(append(in, l...), '\n')
+	}
+	var out []byte
+	for off := 0; off < len(in); off += 5000 {
+		out = append(out, c.output(in[off:min(off+5000, len(in))])...)
+	}
+	got := outLines(t, out)
+	j := 0
+	stripped, states := 0, 0
+	for _, l := range lines {
+		if j >= len(got) {
+			t.Fatal("output ends early")
+		}
+		var h struct {
+			Type     string `json:"type"`
+			IsReplay bool   `json:"isReplay"`
+		}
+		_ = json.Unmarshal(l, &h)
+		g := got[j]
+		j++
+		if h.Type == "user" && h.IsReplay && (bytes.Contains(l, []byte(`"type":"image"`)) || bytes.Contains(l, []byte(`"type":"document"`))) {
+			if strings.Contains(g, `"data"`) || !strings.Contains(g, `"aditor_attachment"`) {
+				t.Fatalf("replay line kept its data: %.300s", g)
+			}
+			stripped++
+		} else if g != string(l) {
+			t.Fatalf("line changed:\n%.300s\n%.300s", l, g)
+		}
+		if h.Type == "result" {
+			if !strings.HasPrefix(got[j], `{"type":"aditor_state"`) {
+				t.Fatalf("after a result: %.200s", got[j])
+			}
+			j++
+			states++
+		}
+	}
+	if j != len(got) || stripped != 4 || states != 17 {
+		t.Fatalf("%d of %d lines, %d stripped, %d states", j, len(got), stripped, states)
+	}
+	st := c.stateCopy()
+	if st.ClaudeID == "" || st.Mode == "" {
+		t.Fatalf("state after the fixture: %+v", st)
+	}
+
+	c = newChat(&nopWriter{})
+	c.output(append(lines[62], '\n'))
+	if c.stateCopy().Mode != "auto" {
+		t.Fatal("system/status did not set the mode")
+	}
+	c.output(append(lines[9], '\n'))
+	if st := c.stateCopy(); st.ClaudeID != "876c33bf-dec6-43a9-a5eb-cb19659cc2e3" || st.ModelID == "" {
+		t.Fatalf("system/init: %+v", st)
+	}
+}
+
+// The replay buffer of a chat starts at a line.
+func TestChatRingStartsAtLine(t *testing.T) {
+	ss := &session{srv: New(Config{}), chat: newChat(&nopWriter{})}
+	line := []byte(strings.Repeat("x", 999) + "\n")
+	for range replaySize/len(line) + 50 {
+		ss.emit(line)
+	}
+	ss.emit([]byte("abc"))
+	if len(ss.ring) > replaySize || len(ss.ring) < replaySize-2000 || !bytes.HasPrefix(ss.ring, line) {
+		t.Fatalf("ring of %d bytes starts %q", len(ss.ring), ss.ring[:20])
+	}
+}
+
+func TestChatStateMethod(t *testing.T) {
+	dir := t.TempDir()
+	fake := filepath.Join(dir, "claude")
+	if err := os.WriteFile(fake, []byte("#!/bin/sh\nexec cat >/dev/null\n"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	s := New(Config{})
+	info, err := s.startSession(proto.SessionStart{Kind: KindChat, Argv: []string{fake}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = s.session(info.ID).signal(9) }()
+	raw, _ := json.Marshal(proto.SessionRef{ID: info.ID})
+	res, err := s.call(proto.MChatState, raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, _ := json.Marshal(res)
+	if !bytes.Contains(b, []byte(`"models":[]`)) {
+		t.Fatalf("state %s", b)
+	}
+	raw, _ = json.Marshal(proto.SessionRef{ID: 99})
+	if _, err := s.call(proto.MChatState, raw); err == nil || err.Error() != "no session 99" {
+		t.Fatalf("unknown session: %v", err)
+	}
+	sh, err := s.startSession(proto.SessionStart{Kind: "shell", Argv: []string{"/bin/sh"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = s.session(sh.ID).signal(9) }()
+	raw, _ = json.Marshal(proto.SessionRef{ID: sh.ID})
+	if _, err := s.call(proto.MChatState, raw); err == nil || !strings.Contains(err.Error(), "is no chat") {
+		t.Fatalf("shell session: %v", err)
 	}
 }

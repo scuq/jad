@@ -57,6 +57,7 @@ type Server struct {
 	wmu  sync.Mutex // serializes frames on conn
 
 	mu       sync.Mutex // sessions and nextID
+	resumeMu sync.Mutex // one resume of a chat at a time
 	sessions map[uint32]*session
 	nextID   uint32
 
@@ -277,6 +278,22 @@ func (s *Server) call(method string, params json.RawMessage) (any, error) {
 			return nil, fmt.Errorf("no session %d", p.ID)
 		}
 		return nil, ss.chatCmd(p)
+	case proto.MChatState:
+		var p proto.SessionRef
+		if err := json.Unmarshal(params, &p); err != nil {
+			return nil, err
+		}
+		ss := s.session(p.ID)
+		if ss == nil {
+			return nil, fmt.Errorf("no session %d", p.ID)
+		}
+		return ss.chatState()
+	case proto.MChatHistory:
+		var p proto.ChatHistoryReq
+		if err := json.Unmarshal(params, &p); err != nil {
+			return nil, err
+		}
+		return s.chatHistory(p)
 	case proto.MSessionSignal:
 		var p proto.SessionSignal
 		if err := json.Unmarshal(params, &p); err != nil {

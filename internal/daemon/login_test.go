@@ -69,7 +69,7 @@ func TestDefaultLoginServesReposWithoutOwnLogin(t *testing.T) {
 	waitFor(t, "guest connects", func() bool { return e.connected(t, r.ID) })
 	start := func() {
 		t.Helper()
-		if _, err := e.d.StartSession(ctx, r.ID, "claude", 80, 24); err != nil {
+		if _, err := e.d.StartSession(ctx, r.ID, "claude", 80, 24, ""); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -142,7 +142,7 @@ func TestCodexLoginFileGoesInAndNewerComesBack(t *testing.T) {
 	e.runGuest(r.ID)
 	waitFor(t, "guest connects", func() bool { return e.connected(t, r.ID) })
 	inBox := filepath.Join(e.guestHome(r.ID), ".codex", "auth.json")
-	if _, err := e.d.StartSession(ctx, r.ID, "codex", 80, 24); err != nil {
+	if _, err := e.d.StartSession(ctx, r.ID, "codex", 80, 24, ""); err != nil {
 		t.Fatal(err)
 	}
 	if b, err := os.ReadFile(inBox); err != nil || !bytes.Contains(b, []byte(`"r0"`)) {
@@ -179,7 +179,7 @@ func TestCodexLoginFileGoesInAndNewerComesBack(t *testing.T) {
 	}
 	// An older file is not taken, and the next start replaces it.
 	put(codexFile("acct-1", "r0", t0))
-	if _, err := e.d.StartSession(ctx, r.ID, "codex", 80, 24); err != nil {
+	if _, err := e.d.StartSession(ctx, r.ID, "codex", 80, 24, ""); err != nil {
 		t.Fatal(err)
 	}
 	if b, _ := os.ReadFile(inBox); !bytes.Contains(b, []byte(`"r1"`)) || !strings.Contains(stored(), `"r1"`) {
@@ -188,7 +188,7 @@ func TestCodexLoginFileGoesInAndNewerComesBack(t *testing.T) {
 	// A newer file in the container at a start is taken first, so the
 	// start does not put back the old one.
 	put(codexFile("acct-1", "r2", t0.Add(3*time.Hour)))
-	if _, err := e.d.StartSession(ctx, r.ID, "codex", 80, 24); err != nil {
+	if _, err := e.d.StartSession(ctx, r.ID, "codex", 80, 24, ""); err != nil {
 		t.Fatal(err)
 	}
 	if b, _ := os.ReadFile(inBox); !bytes.Contains(b, []byte(`"r2"`)) || !strings.Contains(stored(), `"r2"`) {

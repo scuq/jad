@@ -12,6 +12,7 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"sync"
 	"time"
@@ -784,8 +785,36 @@ func sessionAgent(kind string) string {
 	return kind
 }
 
-// StartSession starts a session of a kind in the container of the repo.
-func (d *Daemon) StartSession(ctx context.Context, id, kind string, cols, rows uint16) (proto.SessionInfo, error) {
+// errResume is a bad resume of a session: a 400 with its own message.
+type errResume struct {
+	msg  string
+	base error
+}
+
+func (e errResume) Error() string { return e.msg }
+func (e errResume) Unwrap() error { return e.base }
+
+// chatID is the form of the id of a past chat of Claude Code.
+var chatID = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`)
+
+// StartSession starts a session of a kind in the container of the repo. A
+// chat with resume continues the past chat of that id (ADR-011).
+func (d *Daemon) StartSession(ctx context.Context, id, kind string, cols, rows uint16, resume string) (info proto.SessionInfo, err error) {
+	if resume != "" {
+		defer func() {
+			detail := map[string]any{"session": info.ID}
+			if chatID.MatchString(resume) {
+				detail["resume"] = resume // the audit log gets no other text of the browser
+			}
+			d.record("user", "chat.resume", id, detail, err)
+		}()
+		if kind != "chat" {
+			return proto.SessionInfo{}, errResume{"resume needs kind chat", ErrBadKind}
+		}
+		if !chatID.MatchString(resume) {
+			return proto.SessionInfo{}, errResume{"resume: not the id of a past chat", registry.ErrBadPath}
+		}
+	}
 	argv, ok := sessionArgv[kind]
 	if !ok {
 		return proto.SessionInfo{}, ErrBadKind
@@ -807,10 +836,13 @@ func (d *Daemon) StartSession(ctx context.Context, id, kind string, cols, rows u
 	if login != "" {
 		detail["login"] = login
 	}
-	var info proto.SessionInfo
 	err = c.Call(ctx, proto.MSessionStart, proto.SessionStart{
-		Name: kind, Kind: kind, Argv: argv, Env: env, Dir: d.opt.SessionDir, Cols: cols, Rows: rows,
+		Name: kind, Kind: kind, Argv: argv, Env: env, Dir: d.opt.SessionDir, Cols: cols, Rows: rows, Resume: resume,
 	}, &info)
+	var re *guestclient.RemoteError
+	if err != nil && resume != "" && errors.As(err, &re) {
+		err = fmt.Errorf("%w: %w", ErrChat, err) // a missing or open past chat
+	}
 	detail["session"] = info.ID
 	d.record("user", "session.start", id, detail, err)
 	if err == nil {

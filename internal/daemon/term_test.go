@@ -38,7 +38,7 @@ func TestTermOutputAndReplayAfterReconnect(t *testing.T) {
 	}
 	e.runGuest(r.ID)
 	waitFor(t, "guest connects", func() bool { return e.connected(t, r.ID) })
-	info, err := e.d.StartSession(ctx, r.ID, "shell", 80, 24)
+	info, err := e.d.StartSession(ctx, r.ID, "shell", 80, 24, "")
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -9,7 +9,10 @@
 export interface PermItem {
   kind: "perm";
   request: string;
+  /** The name to show: the display name of the tool, or its name. */
   tool: string;
+  /** The name of the tool, as ExitPlanMode. */
+  name: string;
   description: string;
   input: unknown;
   toolUse: string;
@@ -26,13 +29,49 @@ export interface ToolItem {
   error: boolean;
 }
 
+/** A file of a message, as a chip: the view never gets its data. */
+export interface FileChip {
+  name: string;
+  mediaType: string;
+  size: number;
+  kind: "image" | "document";
+}
+
 /** An item of the chat, in the order of the output. */
 export type ChatItem =
-  | { kind: "user"; text: string }
+  | { kind: "user"; text: string; files?: FileChip[] }
   | { kind: "text"; text: string; live?: boolean }
   | { kind: "note"; text: string; error?: boolean }
   | ToolItem
   | PermItem;
+
+/** An agent that Claude started with the Agent tool, or a workflow. */
+export interface AgentInfo {
+  /** The id of the Agent tool call; "" for a task that only a task line shows. */
+  toolUse: string;
+  taskId: string;
+  description: string;
+  /** The subagent type, as general-purpose. */
+  agentType: string;
+  /** The model that the call asked for, as haiku; "" when the agent takes the model of the chat. */
+  asked: string;
+  /** The model that answers, as claude-haiku-5-5; "" until a message of the agent shows it. */
+  model: string;
+  background: boolean;
+  workflow: boolean;
+  /** running, completed, failed, stopped or killed, as Claude reports it. */
+  status: string;
+  tokens: number;
+  toolUses: number;
+  ms: number;
+  summary: string;
+}
+
+/** The prompt cache of the main conversation: its lifetime and the time of the last request. */
+export interface CacheInfo {
+  ttlMs: number;
+  at: number;
+}
 
 /** What the chat view shows. */
 export interface ChatState {
@@ -40,14 +79,58 @@ export interface ChatState {
   /** A turn runs: Claude works on a message. */
   busy: boolean;
   mode: string;
+  /** The resolved model id, as claude-opus-5-5. */
   model: string;
+  /** The model value that the user chose, as sonnet; "" for none. */
+  modelValue: string;
+  effort: string;
+  ultracode: boolean;
+  ultracodeAvailable: boolean;
   /** The message that streams now, and the index of its text item. An index,
    * not the item: the view keeps the state in a proxy. */
   live: { msg: string; at: number } | null;
+  /** The agents of the chat, in the order they started. */
+  agents: AgentInfo[];
+  cache: CacheInfo | null;
+  /** The conversation was compacted after the last request. */
+  compacted: boolean;
 }
 
 export function newChat(): ChatState {
-  return { items: [], busy: false, mode: "default", model: "", live: null };
+  return {
+    items: [],
+    busy: false,
+    mode: "default",
+    model: "",
+    modelValue: "",
+    effort: "",
+    ultracode: false,
+    ultracodeAvailable: false,
+    live: null,
+    agents: [],
+    cache: null,
+    compacted: false,
+  };
+}
+
+/** The settings of a chat, as an aditor_state line or GET .../chat gives them. */
+export interface ChatSettings {
+  mode?: unknown;
+  model?: unknown;
+  model_id?: unknown;
+  effort?: unknown;
+  ultracode?: unknown;
+  ultracode_available?: unknown;
+}
+
+/** Copies the settings of the guest into the state. An empty value keeps the old one. */
+export function applySettings(st: ChatState, v: ChatSettings): void {
+  st.mode = str(v.mode) || st.mode;
+  st.modelValue = str(v.model);
+  st.model = str(v.model_id) || st.model;
+  st.effort = str(v.effort) || st.effort;
+  st.ultracode = v.ultracode === true;
+  st.ultracodeAvailable = v.ultracode_available === true;
 }
 
 /** The longest tool result that the view keeps; the rest is cut. */
@@ -72,12 +155,58 @@ function contentText(c: unknown): string {
     return c
       .map((b) => {
         const o = obj(b);
-        return o?.type === "text" ? str(o.text) : o?.type === "image" ? "[image]" : "";
+        if (o?.type === "text") {
+          return str(o.text);
+        }
+        if (o?.type === "aditor_attachment") {
+          return `[${str(o.name) || str(o.kind) || "file"}]`;
+        }
+        return o?.type === "image" || o?.type === "document" ? `[${o.type}]` : "";
       })
       .filter((t) => t !== "")
       .join("\n");
   }
   return "";
+}
+
+function num(v: unknown): number {
+  return typeof v === "number" && Number.isFinite(v) ? v : 0;
+}
+
+/** The labels of the ops in an aditor_error line. */
+const opLabels: Record<string, string> = {
+  mode: "Mode",
+  model: "Model",
+  effort: "Effort",
+  ultracode: "Ultracode",
+  init: "Chat setup",
+  settings: "Chat setup",
+  interrupt: "Stop",
+};
+
+/** Returns the chip of an attachment block. A raw image or document block,
+ * which the guest strips, also gives a chip: its data is never shown. */
+function chip(o: Obj | null): FileChip | null {
+  if (o?.type === "aditor_attachment") {
+    const kind = o.kind === "image" ? "image" : "document";
+    return {
+      kind,
+      name: str(o.name) || kind,
+      mediaType: str(o.media_type),
+      size: num(o.size),
+    };
+  }
+  if (o?.type === "image" || o?.type === "document") {
+    const src = obj(o.source);
+    const data = str(src?.data);
+    return {
+      kind: o.type,
+      name: str(o.title) || o.type,
+      mediaType: str(src?.media_type),
+      size: src?.type === "base64" ? Math.floor((data.length * 3) / 4) : data.length,
+    };
+  }
+  return null;
 }
 
 function cut(s: string): string {
@@ -99,6 +228,191 @@ function endLive(st: ChatState): void {
   st.live = null;
 }
 
+/** The longest agent summary that the view keeps. */
+const summaryMax = 300;
+
+const agentTasks = ["local_agent", "local_workflow"];
+
+/** Returns the agent of a tool call or task, and makes it when make is set. */
+function agentOf(st: ChatState, toolUse: string, taskId: string, make: boolean): AgentInfo | null {
+  const a = st.agents.find(
+    (x) => (toolUse !== "" && x.toolUse === toolUse) || (taskId !== "" && x.taskId === taskId),
+  );
+  if (a || !make) {
+    return a ?? null;
+  }
+  st.agents.push({
+    toolUse,
+    taskId,
+    description: "",
+    agentType: "",
+    asked: "",
+    model: "",
+    background: false,
+    workflow: false,
+    status: "running",
+    tokens: 0,
+    toolUses: 0,
+    ms: 0,
+    summary: "",
+  });
+  // The array holds a proxy in the view: return the element from it.
+  return st.agents[st.agents.length - 1] ?? null;
+}
+
+/** Applies a line of an agent: it updates the agent map, not the chat. */
+function agentLine(st: ChatState, parent: string, m: Obj): void {
+  if (m.type !== "assistant") {
+    return;
+  }
+  const a = agentOf(st, parent, "", true);
+  const msg = obj(m.message);
+  if (!a || !msg) {
+    return;
+  }
+  a.model = str(msg.model) || a.model;
+  if (a.status === "running" && Array.isArray(msg.content)) {
+    a.toolUses += msg.content.filter((b) => obj(b)?.type === "tool_use").length;
+  }
+}
+
+/** Notes the prompt cache from the usage of a message of the main conversation. */
+function noteCache(st: ChatState, m: Obj, msg: Obj | null): void {
+  const u = obj(msg?.usage);
+  if (!u) {
+    return;
+  }
+  const cc = obj(u.cache_creation);
+  let ttl = 0;
+  if (num(cc?.ephemeral_1h_input_tokens) > 0) {
+    ttl = 3600_000;
+  } else if (num(cc?.ephemeral_5m_input_tokens) > 0) {
+    ttl = 300_000;
+  } else if (num(u.cache_read_input_tokens) > 0) {
+    // A cache read keeps the lifetime of the cache. Without a write before
+    // it, as after a cut replay, the lifetime is not known.
+    ttl = st.cache?.ttlMs ?? 0;
+  }
+  if (ttl === 0) {
+    return;
+  }
+  const at = Date.parse(str(m.timestamp));
+  // A clock of the container that is ahead must not make the cache last longer.
+  st.cache = { ttlMs: ttl, at: Number.isFinite(at) ? Math.min(at, Date.now()) : Date.now() };
+  st.compacted = false;
+}
+
+/** Applies a task line of Claude to the agent map. */
+function taskLine(st: ChatState, m: Obj): void {
+  const id = str(m.task_id);
+  switch (m.subtype) {
+    case "task_started": {
+      if (!agentTasks.includes(str(m.task_type))) {
+        return;
+      }
+      // background_tasks_changed can come first and know only the task id:
+      // the tool call and the task become one agent.
+      const tool = str(m.tool_use_id);
+      const early = st.agents.findIndex((x) => x.taskId === id && x.toolUse === "");
+      if (early >= 0 && tool !== "" && st.agents.some((x) => x.toolUse === tool)) {
+        st.agents.splice(early, 1);
+      }
+      const a = agentOf(st, tool, id, true);
+      if (a) {
+        a.taskId = id;
+        a.toolUse ||= tool;
+        a.description ||= cutTo(str(m.description), summaryMax);
+        a.agentType ||= str(m.subagent_type);
+        a.background = m.is_backgrounded === true;
+        a.workflow = m.task_type === "local_workflow";
+        a.status = "running";
+      }
+      return;
+    }
+    case "task_updated": {
+      const a = agentOf(st, "", id, false);
+      const status = str(obj(m.patch)?.status);
+      if (a && status) {
+        a.status = status;
+      }
+      return;
+    }
+    case "task_notification": {
+      const a = agentOf(st, str(m.tool_use_id), id, false);
+      if (!a) {
+        return;
+      }
+      a.status = str(m.status) || a.status;
+      // A hand-back of the agent gives its report; a summary that is no
+      // report, as "Agent ... finished", does not replace it.
+      if (m.summary_is_report === true || a.summary === "") {
+        a.summary = cutTo(str(m.summary), summaryMax);
+      }
+      const u = obj(m.usage);
+      if (u) {
+        a.tokens = num(u.total_tokens);
+        a.toolUses = num(u.tool_uses);
+        a.ms = num(u.duration_ms);
+      }
+      return;
+    }
+    case "background_tasks_changed": {
+      for (const t of Array.isArray(m.tasks) ? m.tasks : []) {
+        const o = obj(t);
+        if (!o || !agentTasks.includes(str(o.task_type))) {
+          continue;
+        }
+        const a = agentOf(st, "", str(o.task_id), true);
+        if (a) {
+          a.description ||= cutTo(str(o.description), summaryMax);
+          a.agentType ||= str(o.subagent_type);
+          a.background = true;
+          a.workflow = o.task_type === "local_workflow";
+        }
+      }
+      return;
+    }
+  }
+}
+
+/** Gives each agent that still runs the status: all agents, or the foreground ones only. */
+export function endAgents(st: ChatState, all: boolean, status: string): void {
+  for (const a of st.agents) {
+    if (a.status === "running" && (all || (!a.background && !a.workflow))) {
+      a.status = status;
+    }
+  }
+}
+
+function cutTo(s: string, n: number): string {
+  return s.length > n ? `${s.slice(0, n)}…` : s;
+}
+
+/** A line of Claude that only tells the model about a task: the agent map shows it. */
+function taskNotice(t: string): boolean {
+  return t.trimStart().startsWith("<task-notification>");
+}
+
+/** Handles a user line that Claude made itself, as a task notice or the
+ * hand-back of an agent (its origin tells). Returns false for a line of the user. */
+function systemTurn(st: ChatState, m: Obj, past: boolean): boolean {
+  const o = obj(m.origin);
+  const kind = str(o?.kind);
+  if (!o || kind === "" || kind === "user" || kind === "human") {
+    return false;
+  }
+  if (o.handback === true) {
+    const a = agentOf(st, "", str(o.senderTaskId) || str(o.from), false);
+    const report = str(o.handbackReportText);
+    if (a && report) {
+      a.summary = cutTo(report, summaryMax);
+    }
+  }
+  // The line starts a turn of Claude, but the chat shows no bubble.
+  st.busy ||= !past;
+  return true;
+}
+
 /** Applies one output line to the state. A line that is not JSON is skipped. */
 export function applyLine(st: ChatState, line: string): void {
   let v: unknown;
@@ -111,10 +425,23 @@ export function applyLine(st: ChatState, line: string): void {
   if (!m) {
     return;
   }
+  // The lines of an agent go to the agent map; the chat shows its tool call.
+  const parent = str(m.parent_tool_use_id);
+  if (parent !== "" && (m.type === "assistant" || m.type === "user" || m.type === "stream_event")) {
+    agentLine(st, parent, m);
+    return;
+  }
   switch (m.type) {
     case "system": {
-      if (m.subtype === "init") {
+      if (str(m.subtype).startsWith("task_") || m.subtype === "background_tasks_changed") {
+        taskLine(st, m);
+      } else if (m.subtype === "compact_boundary") {
+        st.cache = null;
+        st.compacted = true;
+      } else if (m.subtype === "init") {
         st.model = str(m.model) || st.model;
+        st.mode = str(m.permissionMode) || st.mode;
+      } else if (m.subtype === "status") {
         st.mode = str(m.permissionMode) || st.mode;
       } else if (m.subtype === "permission_denied") {
         st.items.push({ kind: "note", text: str(m.message) || "Permission denied.", error: true });
@@ -146,6 +473,7 @@ export function applyLine(st: ChatState, line: string): void {
     case "assistant": {
       const msg = obj(m.message);
       const id = str(msg?.id);
+      noteCache(st, m, msg);
       const blocks = Array.isArray(msg?.content) ? msg.content : [];
       for (const b of blocks) {
         const o = obj(b);
@@ -160,6 +488,20 @@ export function applyLine(st: ChatState, line: string): void {
           }
         } else if (o?.type === "tool_use") {
           endLive(st);
+          if (o.name === "Agent" || o.name === "Task") {
+            const inp = obj(o.input) ?? {};
+            const a = agentOf(st, str(o.id), "", true);
+            if (a) {
+              a.description ||= cutTo(str(inp.description), summaryMax);
+              a.agentType ||= str(inp.subagent_type);
+              a.asked = str(inp.model);
+              a.background = inp.run_in_background === true;
+              if (m.aditor_history === true) {
+                // A past chat has no task lines: its agents ended long ago.
+                a.status = "ended";
+              }
+            }
+          }
           st.items.push({
             kind: "tool",
             id: str(o.id),
@@ -175,11 +517,22 @@ export function applyLine(st: ChatState, line: string): void {
     case "user": {
       const msg = obj(m.message);
       const c = msg?.content;
-      if (typeof c === "string") {
-        st.items.push({ kind: "user", text: c });
-        st.busy = true;
+      const past = m.aditor_history === true;
+      if (systemTurn(st, m, past)) {
         return;
       }
+      if (typeof c === "string") {
+        if (taskNotice(c)) {
+          // The notice starts a turn of Claude, but the chat shows no bubble.
+          st.busy ||= !past;
+          return;
+        }
+        st.items.push({ kind: "user", text: c });
+        st.busy ||= !past;
+        return;
+      }
+      const texts: string[] = [];
+      const files: FileChip[] = [];
       for (const b of Array.isArray(c) ? c : []) {
         const o = obj(b);
         if (o?.type === "tool_result") {
@@ -198,10 +551,25 @@ export function applyLine(st: ChatState, line: string): void {
           const t = str(o.text);
           if (t.startsWith("[Request interrupted")) {
             st.items.push({ kind: "note", text: "Interrupted." });
+          } else if (taskNotice(t)) {
+            st.busy ||= !past;
           } else {
-            st.items.push({ kind: "user", text: t });
+            texts.push(t);
+          }
+        } else {
+          const f = chip(o);
+          if (f) {
+            files.push(f);
           }
         }
+      }
+      if (texts.length > 0 || files.length > 0) {
+        st.items.push({
+          kind: "user",
+          text: texts.join("\n\n"),
+          ...(files.length > 0 ? { files } : {}),
+        });
+        st.busy ||= !past;
       }
       return;
     }
@@ -215,6 +583,7 @@ export function applyLine(st: ChatState, line: string): void {
         kind: "perm",
         request: str(m.request_id),
         tool: str(r.display_name) || str(r.tool_name),
+        name: str(r.tool_name),
         description: str(r.description),
         input: r.input,
         toolUse: str(r.tool_use_id),
@@ -239,9 +608,39 @@ export function applyLine(st: ChatState, line: string): void {
       }
       return;
     }
+    case "aditor_state":
+      applySettings(st, m);
+      return;
+    case "aditor_error": {
+      const op = str(m.op);
+      st.items.push({ kind: "note", text: `${opLabels[op] ?? op}: ${str(m.error)}`, error: true });
+      return;
+    }
+    case "aditor_skipped":
+      st.items.push({
+        kind: "note",
+        text: `A line of ${num(m.bytes)} bytes was too long to show.`,
+      });
+      return;
+    case "aditor_history": {
+      if (m.phase === "begin") {
+        st.items.push({ kind: "note", text: `Resumed chat: ${str(m.title) || "Past chat"}` });
+        const n = num(m.dropped);
+        if (n > 0) {
+          st.items.push({ kind: "note", text: `${n} earlier messages are not shown.` });
+        }
+      } else if (m.phase === "end") {
+        endAgents(st, true, "ended");
+        endLive(st);
+        st.busy = false;
+      }
+      return;
+    }
     case "result": {
       endLive(st);
       st.busy = false;
+      // A foreground agent ends with its turn.
+      endAgents(st, false, "stopped");
       for (const i of st.items) {
         if (i.kind === "perm" && i.answer === "") {
           i.answer = "gone";
@@ -327,12 +726,303 @@ export function parts(text: string): Part[] {
   return out.filter((p) => p.code || p.text.trim() !== "");
 }
 
-/** The permission modes that the view offers; the guest refuses others. */
-export const chatModes = ["default", "acceptEdits", "plan"] as const;
+/** The permission modes that the view offers; the guest refuses others (ADR-011). */
+export const chatModes = ["default", "acceptEdits", "plan", "auto"] as const;
+
+/** The name and the description of each mode, as the menu shows them. */
+export const modeInfo: Record<string, { name: string; desc: string }> = {
+  default: { name: "Manual", desc: "Asks before edits and most commands" },
+  acceptEdits: { name: "Accept edits", desc: "Edits and deletes project files without asking" },
+  plan: { name: "Plan", desc: "Explores and presents a plan before editing" },
+  auto: { name: "Auto", desc: "Runs what it judges lower-risk, blocks the rest, rarely asks" },
+};
+
+/** Returns the mode after m for Shift+Tab. An unknown mode goes to default. */
+export function nextMode(m: string): string {
+  const i = (chatModes as readonly string[]).indexOf(m);
+  return i < 0 ? "default" : (chatModes[(i + 1) % chatModes.length] ?? "default");
+}
+
+/** Returns the mode for Alt+P: auto from plan, else plan. */
+export function planAuto(m: string): string {
+  return m === "plan" ? "auto" : "plan";
+}
+
+/** The effort levels, from the least to the most. */
+export const efforts = ["low", "medium", "high", "xhigh", "max"] as const;
+
+export const effortNames: Record<string, string> = {
+  low: "Low",
+  medium: "Medium",
+  high: "High",
+  xhigh: "Extra high",
+  max: "Max",
+};
+
+/** The limits of the attachments of one message; the guest checks them too. */
+export const filesMax = 8;
+export const filesBytesMax = 512 * 1024;
+export const textMax = 256 * 1024;
+export const imageTypes = ["image/png", "image/jpeg", "image/gif", "image/webp"];
+
+/** A model that claude offers, as GET .../chat gives it. */
+export interface ChatModel {
+  value: string;
+  resolved_model: string;
+  display_name: string;
+  description: string;
+  supports_effort: boolean;
+  effort_levels?: string[];
+  supports_auto_mode: boolean;
+  overflow?: boolean;
+}
+
+/** The settings of a chat and its models, as GET /api/v1/repos/ID/sessions/N/chat gives them. */
+export interface ChatInfo {
+  mode: string;
+  model: string;
+  model_id: string;
+  effort: string;
+  ultracode: boolean;
+  ultracode_available: boolean;
+  models: ChatModel[];
+  claude_id?: string;
+}
+
+/** A past chat, as GET /api/v1/repos/ID/chats gives it. */
+export interface ChatPast {
+  id: string;
+  title: string;
+  created: number;
+  updated: number;
+  size: number;
+  branch?: string;
+  /** The session that runs this chat now. */
+  open?: number;
+}
+
+/** A file of a send command. data is base64. */
+export interface ChatFileUp {
+  name: string;
+  media_type: string;
+  data: string;
+}
 
 /** The body of POST /api/v1/repos/ID/sessions/N/chat. */
 export type ChatCmd =
-  | { op: "send"; text: string }
+  | { op: "send"; text: string; files?: ChatFileUp[] }
   | { op: "perm"; request: string; allow: boolean; message?: string }
   | { op: "interrupt" }
-  | { op: "mode"; mode: string };
+  | { op: "mode"; mode: string }
+  | { op: "model"; model: string }
+  | { op: "effort"; effort: string }
+  | { op: "ultracode"; on: boolean };
+
+/** Returns the model of the chat: the value that the user chose, else the
+ * first model that resolves to the model id. Null when none matches. */
+export function currentModel(st: ChatState, models: ChatModel[]): ChatModel | null {
+  if (st.modelValue) {
+    return models.find((m) => m.value === st.modelValue) ?? null;
+  }
+  return models.find((m) => m.resolved_model === st.model) ?? null;
+}
+
+function startsWith(b: Uint8Array, magic: string): boolean {
+  if (b.length < magic.length) {
+    return false;
+  }
+  for (let i = 0; i < magic.length; i++) {
+    if (b[i] !== magic.charCodeAt(i)) {
+      return false;
+    }
+  }
+  return true;
+}
+
+/** Returns the media type to send a file as, or null when it cannot be attached. */
+export function classify(name: string, type: string, bytes: Uint8Array): string | null {
+  if (imageTypes.includes(type)) {
+    return type;
+  }
+  if (type === "application/pdf" || (/\.pdf$/i.test(name) && startsWith(bytes, "%PDF-"))) {
+    return "application/pdf";
+  }
+  if (bytes.includes(0)) {
+    return null;
+  }
+  try {
+    new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+    return "text/plain";
+  } catch {
+    return null;
+  }
+}
+
+/** Returns why files of these sizes cannot be sent, or "" when they can. */
+export function checkFiles(sizes: number[]): string {
+  if (sizes.length > filesMax) {
+    return `At most ${filesMax} files can be attached.`;
+  }
+  if (sizes.reduce((a, b) => a + b, 0) > filesBytesMax) {
+    return "Attachments are larger than 512 KB in total.";
+  }
+  if (sizes.some((n) => n === 0)) {
+    return "A file is empty.";
+  }
+  return "";
+}
+
+/**
+ * The most bytes that the JSON of one send may take: under one guest frame,
+ * and under one output line when Claude echoes the message.
+ */
+export const sendMax = 900 * 1024;
+
+/**
+ * Returns the bytes that a send of this text and files of these sizes takes
+ * as JSON in the daemon. Go escapes <, > and & as \u003c, and the files go as
+ * base64. Each file adds room for its name and its keys.
+ */
+export function sendSize(text: string, sizes: number[]): number {
+  let n = 0;
+  for (const ch of text) {
+    const c = ch.codePointAt(0) ?? 0;
+    if (ch === "<" || ch === ">" || ch === "&" || c === 0x2028 || c === 0x2029) {
+      n += 6;
+    } else if (ch === '"' || ch === "\\" || ch === "\n" || ch === "\r" || ch === "\t") {
+      n += 2;
+    } else if (c < 0x20) {
+      n += 6;
+    } else {
+      n += c < 0x80 ? 1 : c < 0x800 ? 2 : c < 0x10000 ? 3 : 4;
+    }
+  }
+  for (const s of sizes) {
+    n += Math.ceil(s / 3) * 4 + 400;
+  }
+  return n;
+}
+
+/**
+ * Returns a file name that the guest takes: control characters, / and \
+ * become _, and the name is cut to 255 bytes of UTF-8. The extension stays.
+ */
+export function safeName(name: string): string {
+  let s = [...name]
+    .map((ch) => {
+      const c = ch.codePointAt(0) ?? 0;
+      return c < 0x20 || c === 0x7f || ch === "/" || ch === "\\" ? "_" : ch;
+    })
+    .join("");
+  const enc = new TextEncoder();
+  if (enc.encode(s).length > 255) {
+    const dot = s.lastIndexOf(".");
+    const ext = dot > 0 && s.length - dot <= 16 ? s.slice(dot) : "";
+    const base = [...s.slice(0, s.length - ext.length)];
+    while (base.length > 0 && enc.encode(base.join("") + ext).length > 255) {
+      base.pop();
+    }
+    s = base.join("") + ext;
+  }
+  return s || "file";
+}
+
+/** Returns the base64 of the bytes. */
+export function toBase64(b: Uint8Array): string {
+  let s = "";
+  for (let i = 0; i < b.length; i += 0x8000) {
+    s += String.fromCharCode(...b.subarray(i, i + 0x8000));
+  }
+  return btoa(s);
+}
+
+/** Returns a short relative time, as "5 min ago", for Unix seconds. */
+export function ago(secs: number, nowMs: number): string {
+  const d = Math.max(0, Math.floor(nowMs / 1000 - secs));
+  if (secs <= 0) {
+    return "";
+  }
+  if (d < 60) {
+    return "just now";
+  }
+  if (d < 3600) {
+    return `${Math.floor(d / 60)} min ago`;
+  }
+  if (d < 86400) {
+    return `${Math.floor(d / 3600)} h ago`;
+  }
+  const days = Math.floor(d / 86400);
+  return days === 1 ? "yesterday" : `${days} days ago`;
+}
+
+/** Returns a size in KB, as "12 KB". */
+export function kb(n: number): string {
+  return `${Math.max(1, Math.round(n / 1024))} KB`;
+}
+
+/** What the view says about the prompt cache. */
+export type CacheState =
+  | { kind: "unknown" }
+  | { kind: "warm"; minutesLeft: number }
+  | { kind: "cold"; idleMs: number; compacted: boolean };
+
+/** Returns the state of the prompt cache at the time now. */
+export function cacheState(c: CacheInfo | null, compacted: boolean, now: number): CacheState {
+  if (compacted) {
+    return { kind: "cold", idleMs: 0, compacted: true };
+  }
+  if (!c) {
+    return { kind: "unknown" };
+  }
+  const left = c.at + c.ttlMs - now;
+  if (left > 0) {
+    const max = Math.round(c.ttlMs / 60_000);
+    return { kind: "warm", minutesLeft: Math.min(max, Math.max(1, Math.ceil(left / 60_000))) };
+  }
+  return { kind: "cold", idleMs: now - c.at, compacted: false };
+}
+
+/** A sentence about the prompt cache, for a tooltip. */
+export function cacheText(s: CacheState): string {
+  switch (s.kind) {
+    case "warm":
+      return `Prompt cache warm, about ${s.minutesLeft} min left. A message now reads the conversation from the cache.`;
+    case "cold":
+      return s.compacted
+        ? "The conversation was compacted: the prompt cache does not cover it."
+        : `Prompt cache likely expired (idle ${idle(s.idleMs)}). The next message writes the conversation to the cache again.`;
+    default:
+      return "";
+  }
+}
+
+function idle(ms: number): string {
+  const m = Math.floor(ms / 60_000);
+  return m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${m % 60} min`;
+}
+
+/** The model of an agent as the view shows it. */
+export function agentModel(a: AgentInfo, chatModel: string): string {
+  if (a.model) {
+    return a.asked && !a.model.includes(a.asked) ? `${a.model} (asked ${a.asked})` : a.model;
+  }
+  if (a.asked) {
+    return a.asked;
+  }
+  return a.workflow ? "" : chatModel ? `${chatModel} (as the chat)` : "the model of the chat";
+}
+
+/** A short line with the usage of an agent, as "18.3k tokens · 2 tools · 1.2 s". */
+export function agentUsage(a: AgentInfo): string {
+  const out: string[] = [];
+  if (a.tokens > 0) {
+    out.push(a.tokens >= 1000 ? `${(a.tokens / 1000).toFixed(1)}k tokens` : `${a.tokens} tokens`);
+  }
+  if (a.toolUses > 0) {
+    out.push(`${a.toolUses} ${a.toolUses === 1 ? "tool" : "tools"}`);
+  }
+  if (a.ms > 0) {
+    out.push(a.ms >= 60_000 ? `${Math.round(a.ms / 60_000)} min` : `${(a.ms / 1000).toFixed(1)} s`);
+  }
+  return out.join(" · ");
+}

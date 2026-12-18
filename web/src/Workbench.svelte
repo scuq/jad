@@ -39,6 +39,9 @@
   import RepoSettings from "./RepoSettings.svelte";
   import SecretsPanel from "./SecretsPanel.svelte";
   import ChatView from "./ChatView.svelte";
+  import PastChats from "./PastChats.svelte";
+  import type { ChatPast } from "./lib/chat";
+  import Clock from "@lucide/svelte/icons/clock";
   import TermView from "./TermView.svelte";
 
   interface Props {
@@ -163,6 +166,8 @@
   }
 
   let plusOpen = $state(false);
+  /** The repo whose past chats the dialog lists, or null. */
+  let pastOf = $state<string | null>(null);
   // The second session of a split, for each repo, and the half that a tab click fills.
   let splits = $state<Record<string, number>>({});
   let slot = $state(0);
@@ -393,11 +398,7 @@
       return;
     }
     plusOpen = false;
-    if (!withSessions) {
-      view = "terminals";
-    } else if (view === "workspace" && lay.max === "editor") {
-      setLayout({ max: "" });
-    }
+    showSessions();
     const resp = await act(`New ${k} session`, `/api/v1/repos/${r.id}/sessions`, {
       kind: sessionKind(k, claudeChat),
       cols: 100,
@@ -406,6 +407,48 @@
     if (resp) {
       const info = (await resp.json()) as SessionInfo;
       activeSession[r.id] = info.id;
+    }
+  }
+
+  /** Makes the session tabs show. */
+  function showSessions(): void {
+    if (!withSessions) {
+      view = "terminals";
+    } else if (view === "workspace" && lay.max === "editor") {
+      setLayout({ max: "" });
+    }
+  }
+
+  /** Shows a past chat: its session when it runs, else a new chat session
+   * that resumes it (ADR-011). Returns an error text, or "". */
+  async function resumeChat(repoId: string, p: ChatPast): Promise<string> {
+    if (p.open) {
+      pastOf = null;
+      if (repoId === selected) {
+        showSessions();
+        pick(p.open);
+      } else {
+        activeSession[repoId] = p.open;
+      }
+      return "";
+    }
+    try {
+      const r = await send(`/api/v1/repos/${repoId}/sessions`, "POST", {
+        kind: "chat",
+        cols: 100,
+        rows: 30,
+        resume: p.id,
+      });
+      if (!r.ok) {
+        return await errorText(r);
+      }
+      const info = (await r.json()) as SessionInfo;
+      pastOf = null;
+      showSessions();
+      activeSession[repoId] = info.id;
+      return "";
+    } catch (e) {
+      return e instanceof Error ? e.message : String(e);
     }
   }
 
@@ -485,6 +528,7 @@
       for (const k of kinds) {
         add(`session.${k}`, `Session: New ${k}`, () => void newSession(k));
       }
+      add("session.resume", "Session: Resume a past chat", () => (pastOf = cur.id));
       add("session.claudeView", claudeChat ? "Session: Claude opens as the terminal UI" : "Session: Claude opens as a chat", () => setClaudeChat(!claudeChat));
     }
     if (cur?.state === "running") {
@@ -743,6 +787,10 @@
                       New {k} {k === "claude" && claudeChat ? "chat" : "session"}
                     </button>
                   {/each}
+                  <button role="menuitem" class="sep" onclick={() => { plusOpen = false; pastOf = repo.id; }} title="Continue a past Claude chat of this repo in a new chat session">
+                    <Clock size={14} />
+                    Resume a past chat…
+                  </button>
                   <button role="menuitemcheckbox" aria-checked={claudeChat} onclick={() => setClaudeChat(!claudeChat)} title="Claude as a chat with messages, tool cards and permission prompts, or as its terminal UI">
                     <span class="check">{claudeChat ? "✓" : ""}</span>
                     Claude as a chat
@@ -768,7 +816,7 @@
             <!-- svelte-ignore a11y_no_static_element_interactions -->
             <div class="slot" class:hidden={!shown} class:focused={second !== undefined && slot === half} style:order={half} onfocusin={() => (slot = half)}>
               {#if sessions[o.repo]?.find((x) => x.id === o.session)?.kind === "chat"}
-                <ChatView sock={ts} repo={o.repo} session={o.session} active={shown} focus={half === slot || second === undefined} />
+                <ChatView sock={ts} repo={o.repo} session={o.session} active={shown} focus={half === slot || second === undefined} onHistory={() => (pastOf = o.repo)} />
               {:else}
                 <TermView sock={ts} repo={o.repo} session={o.session} active={shown} focus={half === slot || second === undefined} />
               {/if}
@@ -870,6 +918,11 @@
     }}
     onclose={() => (searching = false)}
   />
+{/if}
+
+{#if pastOf}
+  {@const id = pastOf}
+  <PastChats repo={id} onresume={(p) => resumeChat(id, p)} onclose={() => (pastOf = null)} />
 {/if}
 
 {#if adding}
@@ -1268,7 +1321,8 @@
   .menu button:hover {
     background: var(--hover);
   }
-  .menu [role="menuitemcheckbox"] {
+  .menu [role="menuitemcheckbox"],
+  .menu .sep {
     border-top: 1px solid var(--border);
     border-radius: 0;
   }

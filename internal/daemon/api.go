@@ -40,6 +40,8 @@ func (d *Daemon) Handler() http.Handler {
 	mux.HandleFunc("GET /v1/repos/{id}/sessions", d.hSessions)
 	mux.HandleFunc("POST /v1/repos/{id}/sessions", d.hNewSession)
 	mux.HandleFunc("POST /v1/repos/{id}/sessions/{session}/chat", d.hChat)
+	mux.HandleFunc("GET /v1/repos/{id}/sessions/{session}/chat", d.hChatState)
+	mux.HandleFunc("GET /v1/repos/{id}/chats", d.hChats)
 	mux.HandleFunc("GET /v1/repos/{id}/egress/rules", d.hRules)
 	mux.HandleFunc("POST /v1/repos/{id}/egress/rules", d.hAllow)
 	mux.HandleFunc("DELETE /v1/repos/{id}/egress/rules/{rule}", d.hRevoke)
@@ -84,7 +86,28 @@ func (d *Daemon) Handler() http.Handler {
 	mux.HandleFunc("GET /v1/fs/index", d.hFSIndex)
 	mux.HandleFunc("GET /v1/egress/requests", d.hRequests)
 	mux.HandleFunc("POST /v1/egress/requests/{req}", d.hAnswer)
-	return http.MaxBytesHandler(mux, 64<<10)
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		// A nested MaxBytesReader cannot raise the limit of an outer one,
+		// so the routes with a limit of their own get no default.
+		if _, pattern := mux.Handler(r); !ownLimit[pattern] {
+			r.Body = http.MaxBytesReader(w, r.Body, bodyMax)
+		}
+		mux.ServeHTTP(w, r)
+	})
+}
+
+// bodyMax is the limit of a request body, except on the ownLimit routes.
+const bodyMax = 64 << 10
+
+// chatBodyMax is the limit of a chat command: a message of 256 KiB, escaped,
+// or files of 512 KiB as base64.
+const chatBodyMax = 2 << 20
+
+// ownLimit are the routes whose handler sets a limit of its own.
+var ownLimit = map[string]bool{
+	"POST /v1/repos/{id}/sessions/{session}/chat": true,
+	"PUT /v1/repos/{id}/file":                     true,
+	"PUT /v1/secrets/{name}":                      true,
 }
 
 // opCtx is the context of a change. It does not end when the client goes
@@ -214,15 +237,16 @@ func (d *Daemon) hSessions(w http.ResponseWriter, r *http.Request) {
 
 func (d *Daemon) hNewSession(w http.ResponseWriter, r *http.Request) {
 	var in struct {
-		Kind string `json:"kind"`
-		Cols uint16 `json:"cols"`
-		Rows uint16 `json:"rows"`
+		Kind   string `json:"kind"`
+		Cols   uint16 `json:"cols"`
+		Rows   uint16 `json:"rows"`
+		Resume string `json:"resume"`
 	}
 	if err := readJSON(r, &in); err != nil {
 		writeErr(w, err)
 		return
 	}
-	info, err := d.StartSession(r.Context(), r.PathValue("id"), in.Kind, in.Cols, in.Rows)
+	info, err := d.StartSession(r.Context(), r.PathValue("id"), in.Kind, in.Cols, in.Rows, in.Resume)
 	if err != nil {
 		writeErr(w, err)
 		return
@@ -230,31 +254,69 @@ func (d *Daemon) hNewSession(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusCreated, info)
 }
 
-func (d *Daemon) hChat(w http.ResponseWriter, r *http.Request) {
+// sessionNum returns the session number in the path, or writes 404.
+func sessionNum(w http.ResponseWriter, r *http.Request) (uint32, bool) {
 	n, err := strconv.ParseUint(r.PathValue("session"), 10, 32)
 	if err != nil {
 		writeErr(w, ErrNoSession)
+		return 0, false
+	}
+	return uint32(n), true
+}
+
+func (d *Daemon) hChat(w http.ResponseWriter, r *http.Request) {
+	n, ok := sessionNum(w, r)
+	if !ok {
 		return
 	}
 	var in struct {
-		Op      string `json:"op"`
-		Text    string `json:"text"`
-		Request string `json:"request"`
-		Allow   bool   `json:"allow"`
-		Message string `json:"message"`
-		Mode    string `json:"mode"`
+		Op      string           `json:"op"`
+		Text    string           `json:"text"`
+		Files   []proto.ChatFile `json:"files"`
+		Request string           `json:"request"`
+		Allow   bool             `json:"allow"`
+		Message string           `json:"message"`
+		Mode    string           `json:"mode"`
+		Model   string           `json:"model"`
+		Effort  string           `json:"effort"`
+		On      bool             `json:"on"`
 	}
-	r.Body = http.MaxBytesReader(w, r.Body, 2<<20) // a message of 256 KiB, escaped
+	r.Body = http.MaxBytesReader(w, r.Body, chatBodyMax)
 	if err := readJSON(r, &in); err != nil {
 		writeErr(w, err)
 		return
 	}
-	cmd := proto.ChatCmd{Op: in.Op, Text: in.Text, Request: in.Request, Allow: in.Allow, Message: in.Message, Mode: in.Mode}
-	if err := d.Chat(r.Context(), r.PathValue("id"), uint32(n), cmd); err != nil {
+	cmd := proto.ChatCmd{
+		Op: in.Op, Text: in.Text, Files: in.Files, Request: in.Request, Allow: in.Allow, Message: in.Message,
+		Mode: in.Mode, Model: in.Model, Effort: in.Effort, On: in.On,
+	}
+	if err := d.Chat(r.Context(), r.PathValue("id"), n, cmd); err != nil {
 		writeErr(w, err)
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
+}
+
+func (d *Daemon) hChatState(w http.ResponseWriter, r *http.Request) {
+	n, ok := sessionNum(w, r)
+	if !ok {
+		return
+	}
+	st, err := d.ChatState(r.Context(), r.PathValue("id"), n)
+	if err != nil {
+		writeErr(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, st)
+}
+
+func (d *Daemon) hChats(w http.ResponseWriter, r *http.Request) {
+	list, err := d.ChatHistory(r.Context(), r.PathValue("id"))
+	if err != nil {
+		writeErr(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, list)
 }
 
 // repo returns the ID in the path, or writes 404.

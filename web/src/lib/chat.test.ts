@@ -1,12 +1,49 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { applyLine, LineReader, newChat, parts, resultMax, toolSummary } from "./chat";
+import {
+  type AgentInfo,
+  agentModel,
+  agentUsage,
+  ago,
+  applyLine,
+  type ChatModel,
+  cacheState,
+  cacheText,
+  chatModes,
+  checkFiles,
+  classify,
+  currentModel,
+  endAgents,
+  filesBytesMax,
+  LineReader,
+  modeInfo,
+  newChat,
+  nextMode,
+  parts,
+  planAuto,
+  resultMax,
+  safeName,
+  sendMax,
+  sendSize,
+  textMax,
+  toBase64,
+  toolSummary,
+} from "./chat";
 
 // The output of claude -p in the spike of F038 (docs/spikes.md).
 const fixture = readFileSync(
   new URL("../../../internal/guest/testdata/chat-spike.jsonl", import.meta.url),
   "utf8",
 );
+
+// The output of claude -p in the spike of F039: models, effort, modes,
+// attachments and resume (docs/spikes.md).
+const fixture2 = readFileSync(
+  new URL("../../../internal/guest/testdata/chat-spike2.jsonl", import.meta.url),
+  "utf8",
+);
+
+const line = (v: object) => JSON.stringify(v);
 
 function run(text: string) {
   const st = newChat();
@@ -179,5 +216,528 @@ describe("chat", () => {
       { code: false, text: "open\n" },
       { code: true, text: "still code" },
     ]);
+  });
+
+  it("cycles the modes with Shift+Tab and switches Plan and Auto with Alt+P", () => {
+    expect(chatModes.map(nextMode)).toEqual(["acceptEdits", "plan", "auto", "default"]);
+    expect(nextMode("bypassPermissions")).toBe("default");
+    expect(nextMode("")).toBe("default");
+    expect(planAuto("plan")).toBe("auto");
+    expect(planAuto("auto")).toBe("plan");
+    expect(planAuto("default")).toBe("plan");
+    expect(chatModes.map((m) => modeInfo[m]?.name)).toEqual([
+      "Manual",
+      "Accept edits",
+      "Plan",
+      "Auto",
+    ]);
+  });
+
+  it("takes the settings of aditor_state and system/status", () => {
+    const st = newChat();
+    st.model = "claude-haiku-5-5";
+    applyLine(
+      st,
+      line({
+        type: "aditor_state",
+        mode: "auto",
+        model: "sonnet",
+        model_id: "claude-sonnet-5-5",
+        effort: "high",
+        ultracode: true,
+        ultracode_available: true,
+      }),
+    );
+    expect(st).toMatchObject({
+      mode: "auto",
+      modelValue: "sonnet",
+      model: "claude-sonnet-5-5",
+      effort: "high",
+      ultracode: true,
+      ultracodeAvailable: true,
+    });
+    applyLine(
+      st,
+      line({
+        type: "aditor_state",
+        mode: "",
+        model: "",
+        model_id: "",
+        effort: "",
+        ultracode: false,
+        ultracode_available: false,
+      }),
+    );
+    expect(st).toMatchObject({
+      mode: "auto",
+      modelValue: "",
+      model: "claude-sonnet-5-5",
+      effort: "high",
+      ultracode: false,
+      ultracodeAvailable: false,
+    });
+    applyLine(
+      st,
+      line({ type: "system", subtype: "status", status: null, permissionMode: "plan" }),
+    );
+    expect(st.mode).toBe("plan");
+    applyLine(st, line({ type: "system", subtype: "status", status: null }));
+    expect(st.mode).toBe("plan");
+    expect(st.items).toEqual([]);
+  });
+
+  it("shows aditor_error and aditor_skipped as notes", () => {
+    const st = newChat();
+    applyLine(st, line({ type: "aditor_error", op: "model", error: "Model 'x' not found" }));
+    applyLine(st, line({ type: "aditor_error", op: "settings", error: "<b>no</b>" }));
+    applyLine(st, line({ type: "aditor_skipped", bytes: 1234567 }));
+    expect(st.items).toEqual([
+      { kind: "note", text: "Model: Model 'x' not found", error: true },
+      { kind: "note", text: "Chat setup: <b>no</b>", error: true },
+      { kind: "note", text: "A line of 1234567 bytes was too long to show." },
+    ]);
+  });
+
+  it("shows a resumed chat without a busy state", () => {
+    const st = newChat();
+    applyLine(
+      st,
+      line({ type: "aditor_history", phase: "begin", id: "u", title: "Kiwi", dropped: 3 }),
+    );
+    expect(st.items).toEqual([
+      { kind: "note", text: "Resumed chat: Kiwi" },
+      { kind: "note", text: "3 earlier messages are not shown." },
+    ]);
+    applyLine(
+      st,
+      line({
+        type: "user",
+        message: { role: "user", content: "Remember kiwi" },
+        aditor_history: true,
+      }),
+    );
+    applyLine(
+      st,
+      line({
+        type: "assistant",
+        message: { id: "m", role: "assistant", content: [{ type: "text", text: "ok" }] },
+        aditor_history: true,
+      }),
+    );
+    expect(st.busy).toBe(false);
+    expect(st.items.slice(2)).toEqual([
+      { kind: "user", text: "Remember kiwi" },
+      { kind: "text", text: "ok" },
+    ]);
+    st.busy = true;
+    applyLine(st, line({ type: "aditor_history", phase: "end", id: "u" }));
+    expect(st.busy).toBe(false);
+    applyLine(st, line({ type: "aditor_history", phase: "begin", id: "u", title: "", dropped: 0 }));
+    expect(st.items.at(-1)).toEqual({ kind: "note", text: "Resumed chat: Past chat" });
+  });
+
+  it("puts the text and the attachments of a message in one item", () => {
+    const st = newChat();
+    applyLine(
+      st,
+      line({
+        type: "user",
+        message: {
+          role: "user",
+          content: [
+            { type: "text", text: "Look <img src=x>" },
+            {
+              type: "aditor_attachment",
+              kind: "image",
+              name: "",
+              media_type: "image/png",
+              size: 70,
+            },
+            {
+              type: "aditor_attachment",
+              kind: "document",
+              name: "s.pdf",
+              media_type: "application/pdf",
+              size: 3168,
+            },
+          ],
+        },
+        isReplay: true,
+      }),
+    );
+    expect(st.items).toEqual([
+      {
+        kind: "user",
+        text: "Look <img src=x>",
+        files: [
+          { kind: "image", name: "image", mediaType: "image/png", size: 70 },
+          { kind: "document", name: "s.pdf", mediaType: "application/pdf", size: 3168 },
+        ],
+      },
+    ]);
+    expect(st.busy).toBe(true);
+  });
+
+  it("shows the attachment of a tool result as its name", () => {
+    const st = newChat();
+    applyLine(
+      st,
+      line({
+        type: "assistant",
+        message: { id: "a", content: [{ type: "tool_use", id: "t", name: "Read", input: {} }] },
+      }),
+    );
+    applyLine(
+      st,
+      line({
+        type: "user",
+        message: {
+          content: [
+            {
+              type: "tool_result",
+              tool_use_id: "t",
+              content: [
+                { type: "text", text: "read" },
+                { type: "aditor_attachment", kind: "image", name: "", media_type: "image/png" },
+              ],
+            },
+          ],
+        },
+      }),
+    );
+    expect(st.items[0]).toMatchObject({ kind: "tool", result: "read\n[image]" });
+  });
+
+  it("shows the second spike without any attachment data", () => {
+    const st = run(fixture2);
+    expect(st.busy).toBe(false);
+    expect(st.items.some((i) => i.kind === "text" && i.live)).toBe(false);
+    const users = st.items.filter((i) => i.kind === "user");
+    const withFiles = users.filter((i) => i.files);
+    expect(withFiles.length).toBeGreaterThanOrEqual(3);
+    expect(withFiles.flatMap((i) => i.files ?? []).map((f) => f.name)).toContain("notes.txt");
+    // No item holds base64 or the data of a file.
+    const all = JSON.stringify(st.items);
+    expect(all).not.toContain("iVBORw0KGgo");
+    expect(all).not.toContain("<base64");
+    expect(all).not.toContain("The secret word is: walrus");
+    // Plan mode asks for ExitPlanMode.
+    expect(st.items.some((i) => i.kind === "perm" && i.name === "ExitPlanMode")).toBe(true);
+  });
+
+  it("finds the current model by value, then by id", () => {
+    const m = (value: string, resolved: string): ChatModel => ({
+      value,
+      resolved_model: resolved,
+      display_name: value,
+      description: "",
+      supports_effort: true,
+      supports_auto_mode: true,
+    });
+    const models = [
+      m("default", "claude-opus-5-5"),
+      m("opus", "claude-opus-5-5"),
+      m("sonnet", "claude-sonnet-5-5"),
+    ];
+    const st = newChat();
+    st.model = "claude-opus-5-5";
+    expect(currentModel(st, models)?.value).toBe("default");
+    st.modelValue = "opus";
+    expect(currentModel(st, models)?.value).toBe("opus");
+    st.modelValue = "";
+    st.model = "claude-x";
+    expect(currentModel(st, models)).toBeNull();
+    expect(currentModel(st, [])).toBeNull();
+  });
+
+  it("classifies files to attach", () => {
+    const enc = new TextEncoder();
+    expect(classify("a.png", "image/png", new Uint8Array([0x89, 0x50]))).toBe("image/png");
+    expect(classify("s.pdf", "", enc.encode("%PDF-1.4\n"))).toBe("application/pdf");
+    expect(classify("s.bin", "application/pdf", new Uint8Array([1]))).toBe("application/pdf");
+    expect(classify("notes", "", enc.encode("héllo\n"))).toBe("text/plain");
+    expect(classify("a.go", "text/x-go", enc.encode("package a\n"))).toBe("text/plain");
+    expect(classify("x.bin", "", new Uint8Array([0x61, 0, 0x62]))).toBeNull();
+    expect(classify("x.bin", "", new Uint8Array([0xff, 0xfe, 0xc3]))).toBeNull();
+    expect(classify("x.pdf", "", enc.encode("not a pdf\u0000"))).toBeNull();
+  });
+
+  it("checks the count and the size of the files", () => {
+    expect(checkFiles([1, 2, 3])).toBe("");
+    expect(checkFiles(Array(9).fill(1))).toBe("At most 8 files can be attached.");
+    expect(checkFiles([filesBytesMax, 1])).toBe("Attachments are larger than 512 KB in total.");
+    expect(checkFiles([5, 0])).toBe("A file is empty.");
+  });
+
+  it("encodes base64 like atob decodes it", () => {
+    const b = new Uint8Array(100 * 1024);
+    for (let i = 0; i < b.length; i++) {
+      b[i] = Math.floor(Math.random() * 256);
+    }
+    const back = Uint8Array.from(atob(toBase64(b)), (c) => c.charCodeAt(0));
+    expect(back).toEqual(b);
+    expect(toBase64(new Uint8Array())).toBe("");
+  });
+
+  it("gives a relative time", () => {
+    const now = 1_766_000_000_000;
+    expect(ago(1_766_000_000 - 30, now)).toBe("just now");
+    expect(ago(1_766_000_000 - 600, now)).toBe("10 min ago");
+    expect(ago(1_766_000_000 - 7200, now)).toBe("2 h ago");
+    expect(ago(1_766_000_000 - 86400, now)).toBe("yesterday");
+    expect(ago(1_766_000_000 - 3 * 86400, now)).toBe("3 days ago");
+    expect(ago(0, now)).toBe("");
+  });
+});
+
+describe("sendSize", () => {
+  it("counts the escapes of Go and the base64 of the files", () => {
+    expect(sendSize("ab", [])).toBe(2);
+    expect(sendSize("<&>", [])).toBe(18);
+    expect(sendSize('"\n\u0001é', [])).toBe(2 + 2 + 6 + 2);
+    expect(sendSize("", [3])).toBe(4 + 400);
+  });
+
+  it("refuses text and files that each fit but not together", () => {
+    const html = "<a>".repeat(textMax / 3);
+    expect(sendSize(html, [])).toBeGreaterThan(sendMax);
+    expect(sendSize("x".repeat(250 * 1024), [filesBytesMax])).toBeGreaterThan(sendMax);
+    expect(sendSize("x".repeat(100 * 1024), [filesBytesMax])).toBeLessThan(sendMax);
+  });
+});
+
+describe("safeName", () => {
+  it("replaces control characters and slashes", () => {
+    expect(safeName("a/b\\c\u0001.txt")).toBe("a_b_c_.txt");
+    expect(safeName("")).toBe("file");
+  });
+
+  it("cuts a long name to 255 bytes and keeps the extension", () => {
+    const name = `${"日".repeat(100)}.pdf`;
+    const s = safeName(name);
+    expect(new TextEncoder().encode(s).length).toBeLessThanOrEqual(255);
+    expect(s.endsWith(".pdf")).toBe(true);
+    expect(s.startsWith("日")).toBe(true);
+  });
+});
+
+// The output of a chat that started a background agent on haiku and a
+// foreground agent on sonnet (docs/spikes.md, F039).
+const agentsFixture = readFileSync(
+  new URL("../../../internal/guest/testdata/chat-spike-agents.jsonl", import.meta.url),
+  "utf8",
+);
+
+describe("agent map", () => {
+  it("lists the agents with their models, and keeps their lines out of the chat", () => {
+    const st = run(agentsFixture);
+    expect(st.agents).toHaveLength(2);
+    const [bg, fg] = st.agents as [AgentInfo, AgentInfo];
+    expect(bg).toMatchObject({
+      description: "Haiku 2+2 background answer",
+      agentType: "general-purpose",
+      asked: "haiku",
+      model: "claude-haiku-5-5",
+      background: true,
+      status: "completed",
+      summary: "Four",
+      tokens: 18291,
+    });
+    expect(fg).toMatchObject({
+      asked: "sonnet",
+      background: false,
+      status: "completed",
+      summary: "Paris",
+    });
+    // No bubble for the prompt of an agent, its answer or the task notice.
+    expect(
+      st.items.some((i) => i.kind === "user" && i.text.includes("capital of France? Answer")),
+    ).toBe(false);
+    expect(st.items.some((i) => i.kind === "user" && i.text.includes("task-notification"))).toBe(
+      false,
+    );
+    expect(st.items.some((i) => i.kind === "text" && i.text === "Four")).toBe(false);
+    expect(st.items.filter((i) => i.kind === "tool" && i.name === "Agent")).toHaveLength(2);
+    expect(agentModel(bg, st.model)).toBe("claude-haiku-5-5");
+    expect(agentModel(fg, st.model)).toBe("sonnet");
+    expect(agentUsage(bg)).toBe("18.3k tokens · 1.2 s");
+  });
+
+  it("names the model of the chat for an agent that asks for none", () => {
+    const st = newChat();
+    applyLine(
+      st,
+      JSON.stringify({
+        type: "assistant",
+        message: {
+          id: "m",
+          content: [{ type: "tool_use", id: "t1", name: "Agent", input: { description: "d" } }],
+        },
+      }),
+    );
+    expect(agentModel(st.agents[0] as AgentInfo, "claude-opus-5-5")).toBe(
+      "claude-opus-5-5 (as the chat)",
+    );
+    applyLine(
+      st,
+      JSON.stringify({
+        type: "system",
+        subtype: "task_started",
+        task_id: "x",
+        tool_use_id: "t1",
+        task_type: "local_agent",
+        is_backgrounded: true,
+      }),
+    );
+    applyLine(
+      st,
+      JSON.stringify({
+        type: "system",
+        subtype: "task_updated",
+        task_id: "x",
+        patch: { status: "failed" },
+      }),
+    );
+    expect(st.agents[0]).toMatchObject({ taskId: "x", background: true, status: "failed" });
+  });
+});
+
+describe("agent ends", () => {
+  const call = (id: string, bg: boolean, past = false) =>
+    JSON.stringify({
+      type: "assistant",
+      ...(past ? { aditor_history: true } : {}),
+      message: {
+        id: `m${id}`,
+        content: [{ type: "tool_use", id, name: "Agent", input: { run_in_background: bg } }],
+      },
+    });
+
+  it("ends the agents of a past chat, foreground agents with the turn, and all on exit", () => {
+    const st = newChat();
+    applyLine(st, JSON.stringify({ type: "aditor_history", phase: "begin", title: "t" }));
+    applyLine(st, call("old", true, true));
+    applyLine(st, JSON.stringify({ type: "aditor_history", phase: "end" }));
+    expect(st.agents[0]?.status).toBe("ended");
+    applyLine(st, call("fg", false));
+    applyLine(st, call("bg", true));
+    applyLine(st, JSON.stringify({ type: "result", subtype: "success" }));
+    expect(st.agents.map((a) => a.status)).toEqual(["ended", "stopped", "running"]);
+    endAgents(st, true, "stopped");
+    expect(st.agents[2]?.status).toBe("stopped");
+  });
+
+  it("takes the report of a hand-back and shows no bubble for it", () => {
+    const st = newChat();
+    applyLine(st, call("t1", true));
+    applyLine(
+      st,
+      JSON.stringify({
+        type: "system",
+        subtype: "task_started",
+        task_id: "a1",
+        tool_use_id: "t1",
+        task_type: "local_agent",
+        is_backgrounded: true,
+      }),
+    );
+    applyLine(st, JSON.stringify({ type: "result", subtype: "success" }));
+    applyLine(
+      st,
+      JSON.stringify({
+        type: "user",
+        origin: {
+          kind: "peer",
+          from: "a1",
+          senderTaskId: "a1",
+          handback: true,
+          handbackReportText: "Six",
+        },
+        message: {
+          content:
+            'Another Claude session sent a message:\n<agent-message from="a1">\n  Six\n</agent-message>',
+        },
+      }),
+    );
+    expect(st.busy).toBe(true);
+    applyLine(
+      st,
+      JSON.stringify({
+        type: "system",
+        subtype: "task_notification",
+        task_id: "a1",
+        status: "completed",
+        summary: 'Agent "x" finished',
+      }),
+    );
+    expect(st.agents[0]).toMatchObject({ status: "completed", summary: "Six" });
+    expect(st.items.filter((i) => i.kind === "user")).toEqual([]);
+  });
+
+  it("shows a turn that a task notice starts as busy, with no bubble", () => {
+    const st = newChat();
+    applyLine(
+      st,
+      JSON.stringify({
+        type: "user",
+        message: { content: "<task-notification>\n<task-id>x</task-id>" },
+      }),
+    );
+    expect(st.busy).toBe(true);
+    expect(st.items).toEqual([]);
+  });
+});
+
+describe("prompt cache", () => {
+  it("takes the lifetime from the usage of the main conversation", () => {
+    const st = run(agentsFixture);
+    // The main messages write the 1 h cache; the agent writes the 5 min cache.
+    expect(st.cache?.ttlMs).toBe(3600_000);
+    const at = st.cache?.at ?? 0;
+    expect(cacheState(st.cache, false, at + 10 * 60_000)).toEqual({
+      kind: "warm",
+      minutesLeft: 50,
+    });
+    const cold = cacheState(st.cache, false, at + 61 * 60_000);
+    expect(cold).toEqual({ kind: "cold", idleMs: 61 * 60_000, compacted: false });
+    expect(cacheText(cold)).toContain("idle 1 h 1 min");
+    expect(cacheState(null, false, 0)).toEqual({ kind: "unknown" });
+    // A time ahead of the clock gives at most the lifetime.
+    expect(cacheState({ ttlMs: 3600_000, at: at + 90_000 }, false, at)).toEqual({
+      kind: "warm",
+      minutesLeft: 60,
+    });
+    applyLine(st, JSON.stringify({ type: "system", subtype: "compact_boundary" }));
+    expect(cacheState(st.cache, st.compacted, at)).toMatchObject({ kind: "cold", compacted: true });
+  });
+
+  it("knows no lifetime from a cache read alone", () => {
+    const st = newChat();
+    applyLine(
+      st,
+      JSON.stringify({
+        type: "assistant",
+        message: { id: "m", content: [], usage: { cache_read_input_tokens: 9 } },
+      }),
+    );
+    expect(st.cache).toBeNull();
+  });
+
+  it("keeps the lifetime on a cache read", () => {
+    const st = newChat();
+    const msg = (cc: object, read: number) =>
+      JSON.stringify({
+        type: "assistant",
+        timestamp: "2026-12-18T10:00:00Z",
+        message: {
+          id: "m",
+          content: [],
+          usage: { cache_creation: cc, cache_read_input_tokens: read },
+        },
+      });
+    applyLine(st, msg({ ephemeral_5m_input_tokens: 10, ephemeral_1h_input_tokens: 0 }, 0));
+    expect(st.cache).toEqual({ ttlMs: 300_000, at: Date.parse("2026-12-18T10:00:00Z") });
+    applyLine(st, msg({}, 500));
+    expect(st.cache?.ttlMs).toBe(300_000);
   });
 });

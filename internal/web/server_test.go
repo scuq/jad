@@ -372,7 +372,7 @@ func TestTermSocket(t *testing.T) {
 		}
 		time.Sleep(20 * time.Millisecond)
 	}
-	info, err := e.d.StartSession(ctx, r.ID, "shell", 80, 24)
+	info, err := e.d.StartSession(ctx, r.ID, "shell", 80, 24, "")
 	if err != nil {
 		t.Fatal(err)
 	}
