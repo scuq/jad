@@ -85,6 +85,10 @@ export interface ToolItem {
   input: unknown;
   result: string | null;
   error: boolean;
+  /** The time of the call in ms, when the tool result tells it. */
+  ms?: number;
+  /** The exit code of a command, when the tool result tells it. */
+  exit?: number;
 }
 
 /** A file of a message, as a chip: the view never gets its data. */
@@ -480,6 +484,35 @@ export function headerLine(st: ChatState, model: ChatModel | null): string {
   return [left, st.plan].filter((s) => s !== "").join(" · ");
 }
 
+/** The parts of the second line of the chat header: model, effort and plan; "" when unknown. */
+export function headerParts(
+  st: ChatState,
+  model: ChatModel | null,
+): { model: string; effort: string; plan: string } {
+  return {
+    model: model?.display_name || st.model,
+    effort: model?.supports_effort === false ? "" : (effortNames[st.effort] ?? "").toLowerCase(),
+    plan: st.plan,
+  };
+}
+
+/** Takes the time and the exit code of a tool call from its tool_use_result. */
+function toolFacts(t: ToolItem, r: Obj | null): void {
+  const ms = num(r?.durationMs) || num(r?.duration_ms);
+  if (ms > 0) {
+    t.ms = ms;
+  }
+  const code = r?.exitCode ?? r?.exit_code ?? r?.returnCode;
+  if (typeof code === "number" && Number.isInteger(code)) {
+    t.exit = code;
+  } else if (t.name === "Bash" && t.error) {
+    const m = /^Exit code (\d+)/m.exec(t.result ?? "");
+    if (m) {
+      t.exit = Number(m[1]);
+    }
+  }
+}
+
 /** Gives each agent that still runs the status: all agents, or the foreground ones only. */
 export function endAgents(st: ChatState, all: boolean, status: string): void {
   for (const a of st.agents) {
@@ -654,6 +687,7 @@ export function applyLine(st: ChatState, line: string): void {
           if (tool) {
             tool.result = cut(contentText(o.content));
             tool.error = o.is_error === true;
+            toolFacts(tool, obj(m.tool_use_result));
           }
           for (const i of st.items) {
             if (i.kind === "perm" && i.toolUse === id && i.answer === "") {
@@ -787,6 +821,18 @@ export function applyLine(st: ChatState, line: string): void {
                   out: n("output_tokens"),
                 }
               : undefined,
+            ...(u
+              ? {
+                  detail: {
+                    input: n("input_tokens"),
+                    cacheWrite: n("cache_creation_input_tokens"),
+                    cacheRead: n("cache_read_input_tokens"),
+                    output: n("output_tokens"),
+                    ...(typeof m.duration_api_ms === "number" ? { apiMs: m.duration_api_ms } : {}),
+                    ...(typeof m.num_turns === "number" ? { turns: m.num_turns } : {}),
+                  },
+                }
+              : {}),
           },
         });
       }
@@ -1157,6 +1203,50 @@ export interface TurnUsage {
   cost?: number;
   /** The input tokens count the cache writes and reads too. */
   tokens?: { in: number; out: number };
+  detail?: UsageDetail;
+}
+
+/** The token counts of a turn as the result line gives them, for the tooltip. */
+export interface UsageDetail {
+  input: number;
+  cacheWrite: number;
+  cacheRead: number;
+  output: number;
+  apiMs?: number;
+  turns?: number;
+}
+
+/** The pieces of the line under a turn: time, tokens in, tokens out. "" for a missing value. */
+export function turnStats(u: TurnUsage): { secs: string; up: string; down: string } {
+  return {
+    secs: u.secs.replace(" ", ""),
+    up: u.tokens ? count(u.tokens.in) : "",
+    down: u.tokens ? count(u.tokens.out) : "",
+  };
+}
+
+/** The tooltip of the line under a turn: each value that the result line gave. */
+export function turnTitle(u: TurnUsage): string {
+  const out = [
+    `Time ${u.secs}${u.detail?.apiMs !== undefined ? ` (API ${(u.detail.apiMs / 1000).toFixed(1)} s)` : ""}`,
+  ];
+  const d = u.detail;
+  if (d) {
+    out.push(`Input ${count(d.input + d.cacheWrite + d.cacheRead)} tokens`);
+    out.push(
+      `  new ${count(d.input)} · cache write ${count(d.cacheWrite)} · cache read ${count(d.cacheRead)}`,
+    );
+    out.push(`Output ${count(d.output)} tokens`);
+  } else if (u.tokens) {
+    out.push(`Input ${count(u.tokens.in)} tokens`, `Output ${count(u.tokens.out)} tokens`);
+  }
+  if (u.cost !== undefined) {
+    out.push(`Cost $${u.cost.toFixed(4)}`);
+  }
+  if (d?.turns !== undefined) {
+    out.push(`Requests ${d.turns}`);
+  }
+  return out.join("\n");
 }
 
 /** What the line under a turn shows besides the time. */
@@ -1232,4 +1322,100 @@ export function workVerb(r: number = Math.random(), verbs: ChatState["verbs"] = 
       ? verbs.words
       : [...workVerbs, ...verbs.words];
   return list[Math.min(Math.floor(r * list.length), list.length - 1)] ?? "Working";
+}
+
+/** The name that a tool row shows for a tool. */
+export const toolLabels: Record<string, string> = {
+  Bash: "Run",
+  BashOutput: "Output",
+  KillShell: "Stop shell",
+  Read: "Read",
+  Write: "Write",
+  Edit: "Edit",
+  MultiEdit: "Edit",
+  NotebookEdit: "Edit notebook",
+  Glob: "Find files",
+  Grep: "Search",
+  WebFetch: "Fetch",
+  WebSearch: "Web search",
+  Agent: "Agent",
+  Task: "Agent",
+  TodoWrite: "Update todos",
+  ExitPlanMode: "Plan",
+  AskUserQuestion: "Question",
+  Skill: "Skill",
+};
+
+/** The name of a tool as a row shows it: a known label, or the name. */
+export function toolLabel(name: string): string {
+  if (name.startsWith("mcp__")) {
+    const [, server, tool] = name.split("__");
+    return `${tool || name} (${server ?? "mcp"})`;
+  }
+  return toolLabels[name] ?? name;
+}
+
+/** Tools that a row never groups with the next one. */
+const ungrouped = new Set(["Agent", "Task", "AskUserQuestion", "ExitPlanMode", "TodoWrite"]);
+
+/** A row of the chat: one item, or a run of tool calls of one tool. */
+export type ChatRow =
+  { kind: "item"; at: number } | { kind: "group"; at: number; name: string; ats: number[] };
+
+/**
+ * Builds the rows of the chat. A run of two or more successful calls of the
+ * same tool becomes one group row; a call that runs or failed stays alone so
+ * that it shows. An AskUserQuestion call with a permission request shows only
+ * as the question card.
+ */
+export function chatRows(items: ChatItem[]): ChatRow[] {
+  const asked = new Set<string>();
+  for (const it of items) {
+    if (it.kind === "perm" && it.name === "AskUserQuestion" && it.toolUse) {
+      asked.add(it.toolUse);
+    }
+  }
+  const rows: ChatRow[] = [];
+  const groupable = (it: ChatItem | undefined): it is ToolItem =>
+    it?.kind === "tool" && it.result !== null && !it.error && !ungrouped.has(it.name);
+  for (let i = 0; i < items.length; i++) {
+    const it = items[i];
+    if (it?.kind === "tool" && it.name === "AskUserQuestion" && asked.has(it.id)) {
+      continue;
+    }
+    if (groupable(it)) {
+      const ats = [i];
+      while (groupable(items[i + 1]) && (items[i + 1] as ToolItem).name === it.name) {
+        i++;
+        ats.push(i);
+      }
+      rows.push(
+        ats.length > 1
+          ? { kind: "group", at: ats[0] ?? i, name: it.name, ats }
+          : { kind: "item", at: i },
+      );
+      continue;
+    }
+    rows.push({ kind: "item", at: i });
+  }
+  return rows;
+}
+
+/** Returns the tool call of an AskUserQuestion request, or null. */
+export function toolOf(items: ChatItem[], toolUse: string): ToolItem | null {
+  if (!toolUse) {
+    return null;
+  }
+  return items.find((i): i is ToolItem => i.kind === "tool" && i.id === toolUse) ?? null;
+}
+
+/** Returns a label of a question option without the (Recommended) mark, and whether it had it. */
+export function recommended(label: string): { text: string; rec: boolean } {
+  const m = /^(.*?)\s*\(recommended\)\s*$/i.exec(label);
+  return m ? { text: m[1] || label, rec: true } : { text: label, rec: false };
+}
+
+/** A short time, as 840 ms or 2.4 s. */
+export function msText(ms: number): string {
+  return ms < 1000 ? `${Math.round(ms)} ms` : `${(ms / 1000).toFixed(1)} s`;
 }

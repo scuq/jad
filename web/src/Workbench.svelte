@@ -500,6 +500,14 @@
     await editorRefs[selected]?.openAt(path, line, col);
   }
 
+  /** Opens a file that a chat names, in the editor of the repo of the chat. */
+  function openChatFile(repoId: string, path: string, line?: number, col?: number): void {
+    if (repoId !== selected) {
+      select(repoId);
+    }
+    void openInEditor(path, line, col);
+  }
+
   async function quickOpen(): Promise<void> {
     const r = repo;
     if (!r || !ready) {
@@ -856,7 +864,7 @@
             <!-- svelte-ignore a11y_no_static_element_interactions -->
             <div class="slot" class:hidden={!shown} class:focused={second !== undefined && slot === half} style:order={half} onfocusin={() => (slot = half)}>
               {#if sessions[o.repo]?.find((x) => x.id === o.session)?.kind === "chat"}
-                <ChatView sock={ts} repo={o.repo} session={o.session} active={shown} focus={half === slot || second === undefined} onHistory={() => (pastOf = o.repo)} />
+                <ChatView sock={ts} repo={o.repo} session={o.session} active={shown} focus={half === slot || second === undefined} onHistory={() => (pastOf = o.repo)} onOpenFile={(p, l, c) => openChatFile(o.repo, p, l, c)} />
               {:else}
                 <TermView sock={ts} repo={o.repo} session={o.session} active={shown} focus={half === slot || second === undefined} />
               {/if}

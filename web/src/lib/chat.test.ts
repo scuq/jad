@@ -7,10 +7,12 @@ import {
   ago,
   answerText,
   applyLine,
+  type ChatItem,
   type ChatModel,
   cacheState,
   cacheText,
   chatModes,
+  chatRows,
   checkFiles,
   classify,
   currentModel,
@@ -18,21 +20,28 @@ import {
   exitText,
   filesBytesMax,
   headerLine,
+  headerParts,
   LineReader,
   modeInfo,
+  msText,
   newChat,
   nextMode,
   parts,
   planAuto,
   questionsOf,
+  recommended,
   resultMax,
   safeName,
   sendMax,
   sendSize,
   textMax,
   toBase64,
+  toolLabel,
+  toolOf,
   toolSummary,
+  turnStats,
   turnText,
+  turnTitle,
   workVerb,
   workVerbs,
 } from "./chat";
@@ -891,5 +900,142 @@ describe("chat header", () => {
       "Opus 5.5 · Claude Max",
     );
     expect(headerLine(newChat(), null)).toBe("");
+  });
+});
+
+describe("chat rows", () => {
+  const tool = (id: string, name: string, result: string | null, error = false): ChatItem => ({
+    kind: "tool",
+    id,
+    name,
+    input: {},
+    result,
+    error,
+  });
+  it("groups runs of successful calls of one tool and keeps others alone", () => {
+    const items: ChatItem[] = [
+      tool("1", "Read", "x"),
+      tool("2", "Read", "y"),
+      tool("3", "Read", "z", true),
+      tool("4", "Grep", "a"),
+      tool("5", "Grep", null),
+      tool("6", "Agent", "r"),
+      tool("7", "Agent", "r"),
+    ];
+    expect(chatRows(items)).toEqual([
+      { kind: "group", at: 0, name: "Read", ats: [0, 1] },
+      { kind: "item", at: 2 },
+      { kind: "item", at: 3 },
+      { kind: "item", at: 4 },
+      { kind: "item", at: 5 },
+      { kind: "item", at: 6 },
+    ]);
+  });
+  it("shows an AskUserQuestion call with a request only as its card", () => {
+    const items: ChatItem[] = [
+      tool("q", "AskUserQuestion", null),
+      {
+        kind: "perm",
+        request: "r",
+        tool: "AskUserQuestion",
+        name: "AskUserQuestion",
+        description: "",
+        input: {},
+        toolUse: "q",
+        answer: "",
+      },
+      tool("q2", "AskUserQuestion", "answered"),
+    ];
+    expect(chatRows(items)).toEqual([
+      { kind: "item", at: 1 },
+      { kind: "item", at: 2 },
+    ]);
+    expect(toolOf(items, "q")?.id).toBe("q");
+    expect(toolOf(items, "")).toBeNull();
+  });
+});
+
+describe("tool facts", () => {
+  it("takes the time and the exit code from the result", () => {
+    const st = newChat();
+    applyLine(
+      st,
+      JSON.stringify({
+        type: "assistant",
+        message: {
+          id: "a",
+          content: [{ type: "tool_use", id: "t", name: "Bash", input: { command: "false" } }],
+        },
+      }),
+    );
+    applyLine(
+      st,
+      JSON.stringify({
+        type: "user",
+        message: {
+          content: [
+            { type: "tool_result", tool_use_id: "t", is_error: true, content: "Exit code 2\nboom" },
+          ],
+        },
+        tool_use_result: { durationMs: 840 },
+      }),
+    );
+    expect(st.items[0]).toMatchObject({ kind: "tool", error: true, ms: 840, exit: 2 });
+    expect(msText(840)).toBe("840 ms");
+    expect(msText(2400)).toBe("2.4 s");
+  });
+});
+
+describe("turn stats", () => {
+  it("shows time and tokens and gives the details in the title", () => {
+    const st = newChat();
+    applyLine(
+      st,
+      JSON.stringify({
+        type: "result",
+        subtype: "success",
+        duration_ms: 14000,
+        duration_api_ms: 12300,
+        num_turns: 3,
+        total_cost_usd: 0.1234,
+        usage: {
+          input_tokens: 400,
+          cache_creation_input_tokens: 1000,
+          cache_read_input_tokens: 98000,
+          output_tokens: 778,
+        },
+      }),
+    );
+    const n = st.items[0];
+    if (n?.kind !== "note" || !n.usage) {
+      throw new Error("no usage");
+    }
+    expect(turnStats(n.usage)).toEqual({ secs: "14.0s", up: "99.4k", down: "778" });
+    expect(turnTitle(n.usage)).toBe(
+      "Time 14.0 s (API 12.3 s)\nInput 99.4k tokens\n  new 400 · cache write 1.0k · cache read 98.0k\nOutput 778 tokens\nCost $0.1234\nRequests 3",
+    );
+    expect(turnStats({ secs: "1.0 s" })).toEqual({ secs: "1.0s", up: "", down: "" });
+    expect(turnTitle({ secs: "1.0 s" })).toBe("Time 1.0 s");
+  });
+});
+
+describe("header and labels", () => {
+  it("gives the parts of the header", () => {
+    const st = newChat();
+    st.model = "claude-opus-5-5";
+    st.effort = "high";
+    st.plan = "Claude Max";
+    expect(headerParts(st, null)).toEqual({
+      model: "claude-opus-5-5",
+      effort: "high",
+      plan: "Claude Max",
+    });
+  });
+  it("names tools and finds the recommended option", () => {
+    expect(toolLabel("Bash")).toBe("Run");
+    expect(toolLabel("mcp__chaoz__search")).toBe("search (chaoz)");
+    expect(toolLabel("Other")).toBe("Other");
+    expect(recommended("Svelte (Recommended)")).toEqual({ text: "Svelte", rec: true });
+    expect(recommended("React")).toEqual({ text: "React", rec: false });
   });
 });

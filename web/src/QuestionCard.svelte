@@ -1,16 +1,24 @@
 <script lang="ts">
-  import { answerText, type PermItem, questionsOf } from "./lib/chat";
+  import ChevronRight from "@lucide/svelte/icons/chevron-right";
+  import CircleHelp from "@lucide/svelte/icons/circle-question-mark";
+  import { answerText, type PermItem, questionsOf, recommended } from "./lib/chat";
 
   interface Props {
-    item: PermItem;
+    /** The permission request of the question; null for a past question without one. */
+    item: PermItem | null;
+    /** The input of the AskUserQuestion call. */
+    input: unknown;
+    /** The tool result that Claude got, or null. */
+    result?: string | null;
     /** Sends the answers. Returns false when the send failed. */
-    onanswer: (answers: Record<string, string>) => Promise<boolean>;
+    onanswer?: (answers: Record<string, string>) => Promise<boolean>;
     /** Tells Claude that the user did not answer. */
-    onskip: () => void;
+    onskip?: () => void;
   }
-  let { item, onanswer, onskip }: Props = $props();
+  let { item, input, result = null, onanswer, onskip }: Props = $props();
 
-  let questions = $derived(questionsOf(item.input));
+  let questions = $derived(questionsOf(input));
+  let open = $derived(item !== null && item.answer === "");
   // By question index: the picked labels, the own text and the option whose preview shows.
   let picked = $state<string[][]>([]);
   let other = $state<string[]>([]);
@@ -44,7 +52,7 @@
   let complete = $derived(questions.length > 0 && Object.values(answers).every((a) => a !== ""));
 
   async function submit(): Promise<void> {
-    if (!complete || sending) {
+    if (!complete || sending || !onanswer) {
       return;
     }
     sending = true;
@@ -54,23 +62,42 @@
       sending = false;
     }
   }
+
+  /** The answer that the summary shows for question i. */
+  function given(q: string): string {
+    return item?.answers?.[q] ?? "";
+  }
+
+  let outcome = $derived(
+    item?.answer === "deny"
+      ? "Skipped"
+      : item?.answer === "gone"
+        ? "No longer asked"
+        : item?.answers
+          ? ""
+          : result !== null
+            ? "Answered"
+            : "Not answered",
+  );
+  let first = $derived(questions[0]?.question ?? "Claude asked a question.");
 </script>
 
-<div class="perm" class:open={item.answer === ""}>
-  <div><strong>Question</strong>: Claude asks {questions.length === 1 ? "a question" : `${questions.length} questions`}.</div>
-  {#if item.answer === ""}
+{#if open}
+  <section class="q open" aria-label="Question of Claude">
     {#each questions as q, i (i)}
       {@const multi = q.multiSelect}
       {@const withPreview = q.options.some((o) => o.preview)}
       <fieldset>
         <legend>
-          {#if q.header}<span class="chip">{q.header}</span>{/if}
-          <span class="q">{q.question}</span>
-          {#if multi}<span class="muted">(pick one or more)</span>{/if}
+          <span class="ico"><CircleHelp size={14} /></span>
+          <span class="text">{q.question}</span>
+          {#if q.header}<span class="tag">{q.header}</span>{/if}
         </legend>
+        {#if multi}<div class="hint">Pick one or more</div>{/if}
         <div class:split={withPreview}>
           <div class="options">
             {#each q.options as o, j (j)}
+              {@const r = recommended(o.label)}
               <label class="opt" class:on={pickedOf(i).includes(o.label)} onmouseenter={() => (shown[i] = j)}>
                 <input
                   type={multi ? "checkbox" : "radio"}
@@ -79,8 +106,8 @@
                   onchange={() => toggle(i, o.label, multi)}
                   onfocus={() => (shown[i] = j)}
                 />
-                <span>
-                  <span class="label">{o.label}</span>
+                <span class="otext">
+                  <span class="label">{r.text}{#if r.rec}<span class="rec">Recommended</span>{/if}</span>
                   {#if o.description}<span class="desc">{o.description}</span>{/if}
                 </span>
               </label>
@@ -109,58 +136,91 @@
       </fieldset>
     {/each}
     {#if questions.length === 0}
-      <p class="muted">The request has no questions that can be shown.</p>
+      <p class="hint">The request has no questions that can be shown.</p>
     {/if}
     <div class="row">
       <button class="allow" disabled={!complete || sending} onclick={submit} title={complete ? "" : "Answer each question first"}>Answer</button>
-      <button disabled={sending} onclick={onskip}>Skip</button>
+      <button disabled={sending} onclick={() => onskip?.()}>Skip</button>
     </div>
-  {:else if item.answer === "allow" && item.answers}
-    <dl>
-      {#each Object.entries(item.answers) as [q, a] (q)}
-        <dt>{q}</dt>
-        <dd>{a}</dd>
+  </section>
+{:else}
+  <details class="q done">
+    <summary>
+      <span class="chev"><ChevronRight size={12} /></span>
+      <span class="ico"><CircleHelp size={13} /></span>
+      <span class="sq">{first}{questions.length > 1 ? ` (+${questions.length - 1})` : ""}</span>
+      {#if questions.length === 1 && given(first)}
+        <span class="arrow">→</span><span class="sa">{given(first)}</span>
+      {:else if outcome}
+        <span class="sa muted">{outcome}</span>
+      {/if}
+    </summary>
+    <div class="body">
+      {#each questions as q, i (i)}
+        <div class="past">
+          <div class="text">{q.question}</div>
+          <ul>
+            {#each q.options as o, j (j)}
+              {@const r = recommended(o.label)}
+              {@const chosen = given(q.question).split(", ").includes(o.label)}
+              <li class:chosen>{r.text}{#if r.rec}<span class="rec">Recommended</span>{/if}</li>
+            {/each}
+          </ul>
+          {#if given(q.question)}<div class="ans">Answer: {given(q.question)}</div>{/if}
+        </div>
       {/each}
-    </dl>
-  {:else}
-    <div class="muted">{item.answer === "deny" ? "Skipped" : "Answered"}</div>
-  {/if}
-</div>
+      {#if result}
+        <div class="lbl">Sent to Claude</div>
+        <pre>{result}</pre>
+      {/if}
+    </div>
+  </details>
+{/if}
 
 <style>
-  .perm {
-    border: 1px solid var(--border);
+  .q.open {
+    padding: 10px 12px;
+    background: var(--tool-bg);
     border-radius: var(--radius);
-    padding: 6px 10px;
-    background: var(--chrome);
-  }
-  .perm.open {
-    border-color: var(--attention);
+    box-shadow: inset 2px 0 0 var(--attention);
   }
   fieldset {
-    margin: 8px 0;
+    margin: 0 0 12px;
     padding: 0;
     border: 0;
     min-width: 0;
   }
   legend {
     display: flex;
-    flex-wrap: wrap;
     align-items: baseline;
-    gap: 6px;
+    gap: 8px;
     padding: 0;
-    margin-bottom: 4px;
+    margin-bottom: 8px;
+    width: 100%;
   }
-  .chip {
-    padding: 0 6px;
-    border: 1px solid var(--border);
-    border-radius: 9px;
-    font-size: 11px;
-    color: var(--fg-muted);
+  .ico {
+    display: inline-flex;
+    flex: none;
+    align-self: center;
+    color: var(--attention);
   }
-  .q {
+  .text {
+    flex: 1;
+    min-width: 0;
     color: var(--fg-bright);
+    font-weight: 500;
+    font-size: 14px;
     overflow-wrap: anywhere;
+  }
+  .tag {
+    flex: none;
+    font-size: 11px;
+    color: var(--text-secondary);
+  }
+  .hint {
+    margin: -4px 0 6px;
+    font-size: 11px;
+    color: var(--text-secondary);
   }
   .split {
     display: grid;
@@ -170,39 +230,48 @@
   .options {
     display: flex;
     flex-direction: column;
-    gap: 4px;
+    gap: 2px;
   }
   .opt {
     display: flex;
     gap: 8px;
     align-items: flex-start;
-    padding: 5px 8px;
-    border: 1px solid var(--border);
-    border-radius: var(--radius);
-    background: var(--bg);
+    padding: 6px 8px;
+    border-radius: 4px;
     cursor: pointer;
   }
   .opt:hover,
   .opt:focus-within {
-    border-color: var(--fg-muted);
+    background: var(--interactive-bg);
   }
   .opt.on {
-    border-color: var(--accent);
+    background: var(--interactive-bg);
+    box-shadow: inset 2px 0 0 var(--fg-bright);
   }
   .opt input[type="radio"],
   .opt input[type="checkbox"] {
-    margin-top: 3px;
+    margin-top: 4px;
+    min-height: 0;
+    accent-color: var(--fg-bright);
   }
-  .opt > span {
+  .otext {
     display: flex;
     flex-direction: column;
     min-width: 0;
   }
   .label {
-    color: var(--fg-bright);
+    color: var(--text-primary);
+  }
+  .rec {
+    margin-left: 8px;
+    padding: 0 5px;
+    border-radius: 4px;
+    font-size: 11px;
+    color: var(--success);
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--success) 50%, transparent);
   }
   .desc {
-    color: var(--fg-muted);
+    color: var(--text-secondary);
     font-size: 12px;
     overflow-wrap: anywhere;
   }
@@ -210,19 +279,25 @@
     align-items: center;
     cursor: text;
   }
+  .other .label {
+    color: var(--text-secondary);
+  }
   .other input {
     flex: 1;
     min-width: 0;
+    background: var(--chat-bg);
   }
-  .preview {
+  .preview,
+  pre {
     margin: 0;
     padding: 6px 8px;
     max-height: 320px;
     overflow: auto;
-    background: var(--bg);
-    border: 1px solid var(--border);
-    border-radius: var(--radius);
-    font-size: 12px;
+    background: var(--chat-bg);
+    border-radius: 4px;
+    font: 12px / 1.5 var(--font-code);
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
   }
   .row {
     display: flex;
@@ -232,17 +307,83 @@
     border-color: var(--accent);
     color: var(--fg-bright);
   }
-  dl {
-    margin: 6px 0 0;
-  }
-  dt {
-    color: var(--fg-muted);
+  .done summary {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-height: 26px;
+    padding: 0 6px;
+    border-radius: var(--radius);
     font-size: 12px;
-    overflow-wrap: anywhere;
+    color: var(--text-secondary);
+    cursor: pointer;
+    list-style: none;
   }
-  dd {
-    margin: 0 0 4px 12px;
+  .done summary::-webkit-details-marker {
+    display: none;
+  }
+  .done summary:hover,
+  .done[open] {
+    background: var(--tool-bg);
+    border-radius: var(--radius);
+  }
+  .done .ico {
+    color: var(--text-secondary);
+  }
+  .chev {
+    display: inline-flex;
+    opacity: 0.6;
+    transition: transform var(--ease);
+  }
+  .done[open] .chev {
+    transform: rotate(90deg);
+  }
+  .sq {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    color: var(--text-primary);
+  }
+  .arrow {
+    flex: none;
+  }
+  .sa {
+    flex: none;
+    max-width: 40%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
     color: var(--fg-bright);
-    overflow-wrap: anywhere;
+  }
+  .sa.muted {
+    color: var(--text-secondary);
+  }
+  .body {
+    padding: 4px 8px 8px 26px;
+  }
+  .past {
+    margin-bottom: 8px;
+  }
+  .past .text {
+    font-size: 13px;
+  }
+  .past ul {
+    margin: 4px 0;
+    padding-left: 18px;
+    font-size: 12px;
+    color: var(--text-secondary);
+  }
+  .past li.chosen {
+    color: var(--fg-bright);
+  }
+  .past li.chosen::marker {
+    content: "✓ ";
+    color: var(--success);
+  }
+  .ans,
+  .lbl {
+    font-size: 11px;
+    color: var(--text-secondary);
   }
 </style>

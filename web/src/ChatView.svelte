@@ -1,9 +1,15 @@
 <script lang="ts">
   import { onMount, tick } from "svelte";
+  import ArrowDown from "@lucide/svelte/icons/arrow-down";
+  import ArrowUp from "@lucide/svelte/icons/arrow-up";
+  import Asterisk from "@lucide/svelte/icons/asterisk";
   import Bot from "@lucide/svelte/icons/bot";
   import Check from "@lucide/svelte/icons/check";
   import ChevronDown from "@lucide/svelte/icons/chevron-down";
+  import ChevronRight from "@lucide/svelte/icons/chevron-right";
   import Clock from "@lucide/svelte/icons/clock";
+  import MapIcon from "@lucide/svelte/icons/map";
+  import ShieldQuestion from "@lucide/svelte/icons/shield-question-mark";
   import FileText from "@lucide/svelte/icons/file-text";
   import ImageIcon from "@lucide/svelte/icons/image";
   import Paperclip from "@lucide/svelte/icons/paperclip";
@@ -11,7 +17,10 @@
   import { errorText, send } from "./lib/auth";
   import { docPreviewURL } from "./lib/preview";
   import PlanPreview from "./PlanPreview.svelte";
+  import Markdown from "./Markdown.svelte";
   import QuestionCard from "./QuestionCard.svelte";
+  import ToolRow from "./ToolRow.svelte";
+  import type { FileRef } from "./lib/markdown";
   import {
     agentModel,
     agentUsage,
@@ -19,7 +28,7 @@
     cacheText,
     endAgents,
     exitText,
-    headerLine,
+    headerParts,
     applyLine,
     applySettings,
     type ChatCmd,
@@ -27,6 +36,7 @@
     type ChatModel,
     type ChatState,
     chatModes,
+    chatRows,
     checkFiles,
     classify,
     currentModel,
@@ -38,20 +48,23 @@
     LineReader,
     modeInfo,
     newChat,
+    msText,
     nextMode,
     type PermItem,
-    parts,
     planAuto,
     safeName,
     sendMax,
     sendSize,
     textMax,
     toBase64,
+    type ToolItem,
+    toolLabel,
+    toolOf,
     toolSummary,
-    turnText,
+    turnStats,
+    turnTitle,
     workVerb,
   } from "./lib/chat";
-  import { prefs, toggleUsage } from "./lib/prefs.svelte";
   import type { TermSocket } from "./lib/term";
 
   interface Props {
@@ -63,8 +76,10 @@
     focus?: boolean;
     /** Opens the list of past chats. */
     onHistory?: () => void;
+    /** Opens a file of the repo in the editor, at a line if given. */
+    onOpenFile?: (path: string, line?: number, col?: number) => void;
   }
-  let { sock, repo, session, active, focus = true, onHistory }: Props = $props();
+  let { sock, repo, session, active, focus = true, onHistory, onOpenFile }: Props = $props();
 
   /** A file to send with the next message. */
   interface Attached {
@@ -562,6 +577,52 @@
   }
 
   let warnMode = $derived(chat.mode === "auto" || chat.mode === "acceptEdits");
+
+  // The conversation.
+
+  let rows = $derived(chatRows(chat.items));
+  let head = $derived(headerParts(chat, model));
+  let headTitle = $derived(
+    [
+      `Session ${session}`,
+      chat.cwd ? `Working directory: ${chat.cwd}` : "",
+      chat.model ? `Model id: ${chat.model}` : "",
+      `Mode: ${modeInfo[chat.mode]?.name ?? chat.mode}`,
+    ]
+      .filter((l) => l !== "")
+      .join("\n"),
+  );
+  let onfile = $derived(onOpenFile ? (f: FileRef) => onOpenFile(f.path, f.line, f.col) : undefined);
+
+  /** True when row r is the first row of a turn of Claude: it gets the mark of Claude. */
+  function startsTurn(r: number): boolean {
+    const it = chat.items[rows[r]?.at ?? -1];
+    if (!it || it.kind === "user" || it.kind === "note") {
+      return false;
+    }
+    for (let k = r - 1; k >= 0; k--) {
+      const p = chat.items[rows[k]?.at ?? -1];
+      if (p?.kind === "user" || (p?.kind === "note" && p.usage)) {
+        return true;
+      }
+      if (p?.kind !== "note") {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  function groupItems(ats: number[]): ToolItem[] {
+    return ats.map((a) => chat.items[a]).filter((i): i is ToolItem => i?.kind === "tool");
+  }
+
+  function groupMs(list: ToolItem[]): number | undefined {
+    return list.every((t) => t.ms !== undefined) ? list.reduce((n, t) => n + (t.ms ?? 0), 0) : undefined;
+  }
+
+  function permText(p: PermItem): string {
+    return p.answer === "allow" ? "Allowed" : p.answer === "deny" ? "Denied" : "No longer asked";
+  }
 </script>
 
 <svelte:window onclick={onWindowClick} />
@@ -577,16 +638,46 @@
   ondrop={onDrop}
 >
   <div class="log" bind:this={log} onscroll={onScroll} role="log" aria-live="polite">
-    <header class="welcome">
-      <strong>Claude Code{chat.version ? ` v${chat.version}` : ""}</strong>
-      {#if headerLine(chat, model)}<span class="muted">{headerLine(chat, model)}</span>{/if}
-      {#if chat.cwd}<span class="muted">{chat.cwd}</span>{/if}
+    <header class="head" title={headTitle}>
+      <span class="logo" aria-hidden="true"><Asterisk size={18} /></span>
+      <span class="hlines">
+        <span class="l1"><strong>Claude Code</strong>{#if chat.version}<span class="meta">v{chat.version}</span>{/if}</span>
+        <span class="l2 meta">
+          {#if head.model}<span>{head.model}</span>{/if}
+          {#if head.effort}<span>{head.effort} effort</span>{/if}
+          {#if head.plan}<span>{head.plan}</span>{/if}
+          {#if !head.model && !head.plan}<span>Starting…</span>{/if}
+        </span>
+      </span>
     </header>
     {#if chat.items.length === 0}
-      <p class="muted empty">Write a message below.</p>
+      <p class="meta empty">Write a message below.</p>
     {/if}
-    {#each chat.items as it, i (i)}
-      {#if it.kind === "user"}
+    {#each rows as row, r (`${row.kind}-${row.at}`)}
+      {@const it = chat.items[row.at]}
+      {@const start = startsTurn(r)}
+      {#if row.kind === "group"}
+        {@const list = groupItems(row.ats)}
+        {@const ms = groupMs(list)}
+        <div class="a" class:start>
+          {#if start}<span class="mark" aria-hidden="true"><Asterisk size={14} /></span>{/if}
+          <details class="group">
+            <summary>
+              <span class="chev"><ChevronRight size={12} /></span>
+              <span class="gname">{toolLabel(row.name)}</span>
+              <span class="gcount">{list.length} calls</span>
+              <span class="gsum">{list.map((t) => toolSummary(t.name, t.input).split(`${chat.cwd.replace(/\/+$/, "")}/`).join("")).join(" · ")}</span>
+              {#if ms !== undefined}<span class="meta">{msText(ms)}</span>{/if}
+              <span class="ok"><Check size={12} /></span>
+            </summary>
+            <div class="gbody">
+              {#each list as t (t.id)}<ToolRow item={t} cwd={chat.cwd} {onfile} />{/each}
+            </div>
+          </details>
+        </div>
+      {:else if !it}
+        <!-- gone -->
+      {:else if it.kind === "user"}
         <div class="user">
           {#if it.text}<div class="utext">{it.text}</div>{/if}
           {#if it.files}
@@ -595,84 +686,96 @@
                 <span class="chip" title="{f.name} ({f.mediaType})">
                   {#if f.kind === "image"}<ImageIcon size={12} />{:else}<FileText size={12} />{/if}
                   <span class="cname">{f.name}</span>
-                  {#if f.size > 0}<span class="muted">{kb(f.size)}</span>{/if}
+                  {#if f.size > 0}<span class="meta">{kb(f.size)}</span>{/if}
                 </span>
               {/each}
             </div>
           {/if}
         </div>
-      {:else if it.kind === "text"}
-        <div class="text" class:live={it.live}>
-          {#each parts(it.text) as p, j (j)}
-            {#if p.code}<pre>{p.text}</pre>{:else}<p>{p.text}</p>{/if}
-          {/each}
+      {:else if it.kind === "note" && it.usage}
+        {@const st = turnStats(it.usage)}
+        <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+        <div class="stats" title={turnTitle(it.usage)} tabindex="0" aria-label={turnTitle(it.usage)}>
+          <span><Clock size={11} />{st.secs}</span>
+          {#if st.up}<span><ArrowUp size={11} />{st.up}</span>{/if}
+          {#if st.down}<span><ArrowDown size={11} />{st.down}</span>{/if}
+          {#if !st.up && it.usage.cost !== undefined}<span>${it.usage.cost.toFixed(4)}</span>{/if}
         </div>
-      {:else if it.kind === "tool"}
-        <details class="tool" class:err={it.error}>
-          <summary>
-            <span class="tname">{it.name}</span>
-            <span class="targ">{toolSummary(it.name, it.input)}</span>
-            {#if it.result === null}<span class="muted">running</span>{:else if it.error}<span class="bad">error</span>{/if}
-          </summary>
-          <pre>{json(it.input)}</pre>
-          {#if it.result !== null}<pre class="result">{it.result}</pre>{/if}
-        </details>
-      {:else if it.kind === "perm" && it.name === "ExitPlanMode"}
-        <div class="perm" class:open={it.answer === ""}>
-          <div><strong>Plan</strong>: Claude asks to leave plan mode and start the work.</div>
-          <div class="plan">
-            {#each parts(planOf(it.input)) as p, j (j)}
-              {#if p.code}<pre>{p.text}</pre>{:else}<p>{p.text}</p>{/if}
-            {/each}
-          </div>
-          {#if it.answer === ""}
-            <div class="row">
-              <button class="allow" onclick={() => answer(it, true)}>Approve plan</button>
-              <button onclick={() => answer(it, false, "The user wants to keep planning.")}>Keep planning</button>
-              <span class="spacer"></span>
-              <button onclick={() => previewPlan(it)} title="Show the plan rendered as Markdown">Open preview</button>
-            </div>
-          {:else}
-            <div class="row">
-              <span class="muted">{it.answer === "allow" ? "Approved" : it.answer === "deny" ? "Kept planning" : "Answered"}</span>
-              <span class="spacer"></span>
-              <button onclick={() => previewPlan(it)} title="Show the plan rendered as Markdown">Open preview</button>
-            </div>
-          {/if}
-        </div>
-      {:else if it.kind === "perm" && it.name === "AskUserQuestion"}
-        <QuestionCard
-          item={it}
-          onanswer={(a) => answerQuestions(it, a)}
-          onskip={() =>
-            answer(
-              it,
-              false,
-              "The user skipped the questions. Ask in the chat or go on with your best judgment, and say which choice you made.",
-            )}
-        />
-      {:else if it.kind === "perm"}
-        <div class="perm" class:open={it.answer === ""}>
-          <div><strong>{it.tool}</strong> asks for permission{it.description ? `: ${it.description}` : ""}</div>
-          <pre>{json(it.input)}</pre>
-          {#if it.answer === ""}
-            <div class="row">
-              <button class="allow" onclick={() => answer(it, true)}>Allow</button>
-              <button onclick={() => answer(it, false)}>Deny</button>
-            </div>
-          {:else}
-            <div class="muted">{it.answer === "allow" ? "Allowed" : it.answer === "deny" ? "Denied" : "Answered"}</div>
-          {/if}
-        </div>
+      {:else if it.kind === "note"}
+        <div class="note" class:bad={it.error} role={it.error ? "alert" : undefined}>{it.text}</div>
       {:else}
-        {#if it.usage}
-          <button class="note usage" title={prefs.usage === "tokens" ? "Show the cost" : "Show the tokens"} onclick={toggleUsage}>{turnText(it.usage, prefs.usage)}</button>
-        {:else}
-          <div class="note" class:bad={it.error}>{it.text}</div>
-        {/if}
+        <div class="a" class:start>
+          {#if start}<span class="mark" aria-hidden="true"><Asterisk size={14} /></span>{/if}
+          {#if it.kind === "text"}
+            <div class="text" class:live={it.live}><Markdown text={it.text} cwd={chat.cwd} {onfile} /></div>
+          {:else if it.kind === "tool" && it.name === "AskUserQuestion"}
+            <QuestionCard item={null} input={it.input} result={it.result} />
+          {:else if it.kind === "tool"}
+            <ToolRow item={it} cwd={chat.cwd} {onfile} />
+          {:else if it.kind === "perm" && it.name === "ExitPlanMode"}
+            <section class="perm plan" class:open={it.answer === ""}>
+              <div class="ph">
+                <span class="pico"><MapIcon size={14} /></span>
+                <strong>Plan</strong>
+                <span class="meta">Claude asks to leave plan mode and start the work.</span>
+              </div>
+              <div class="plantext"><Markdown text={planOf(it.input)} cwd={chat.cwd} {onfile} /></div>
+              <div class="row">
+                {#if it.answer === ""}
+                  <button class="allow" onclick={() => answer(it, true)}>Approve plan</button>
+                  <button onclick={() => answer(it, false, "The user wants to keep planning.")}>Keep planning</button>
+                {:else}
+                  <span class="meta">{it.answer === "allow" ? "Approved" : it.answer === "deny" ? "Kept planning" : "Answered"}</span>
+                {/if}
+                <span class="spacer"></span>
+                <button onclick={() => previewPlan(it)} title="Show the plan rendered as Markdown">Open preview</button>
+              </div>
+            </section>
+          {:else if it.kind === "perm" && it.name === "AskUserQuestion"}
+            <QuestionCard
+              item={it}
+              input={it.input}
+              result={toolOf(chat.items, it.toolUse)?.result ?? null}
+              onanswer={(a) => answerQuestions(it, a)}
+              onskip={() =>
+                answer(
+                  it,
+                  false,
+                  "The user skipped the questions. Ask in the chat or go on with your best judgment, and say which choice you made.",
+                )}
+            />
+          {:else if it.kind === "perm" && it.answer === ""}
+            <section class="perm open" aria-label="Permission request">
+              <div class="ph">
+                <span class="pico"><ShieldQuestion size={14} /></span>
+                <strong>{it.tool}</strong>
+                <span class="meta">asks for permission</span>
+              </div>
+              {#if it.description}<div class="pdesc">{it.description}</div>{/if}
+              <pre class="pcmd">{json(it.input)}</pre>
+              <div class="row">
+                <button class="allow" onclick={() => answer(it, true)}>Allow</button>
+                <button onclick={() => answer(it, false)}>Deny</button>
+              </div>
+            </section>
+          {:else if it.kind === "perm"}
+            <details class="perm done">
+              <summary>
+                <span class="chev"><ChevronRight size={12} /></span>
+                <span class="pico"><ShieldQuestion size={13} /></span>
+                <span class="gname">{permText(it)}</span>
+                <span class="gsum">{it.tool}: {toolSummary(it.name, it.input)}</span>
+              </summary>
+              <div class="gbody">
+                {#if it.description}<div class="pdesc">{it.description}</div>{/if}
+                <pre class="pcmd">{json(it.input)}</pre>
+              </div>
+            </details>
+          {/if}
+        </div>
       {/if}
     {/each}
-    {#if chat.busy && !chat.live}<div class="muted working" title="Claude is working">{verb}…</div>{/if}
+    {#if chat.busy && !chat.live}<div class="working" title="Claude is working"><span class="pulse"></span>{verb}…</div>{/if}
   </div>
   {#if exited !== null}
     <div class="banner" class:bad={exited !== 0} role={exited !== 0 ? "alert" : undefined}>
@@ -973,11 +1076,13 @@
     color: var(--fg-muted);
   }
   .pane {
+    /* The chat uses the semantic tokens of the Noir chat (app.css). */
+    --border: var(--chat-border);
     display: flex;
     flex-direction: column;
     height: 100%;
-    background: var(--terminal-bg);
-    color: var(--fg);
+    background: var(--chat-bg);
+    color: var(--text-primary);
   }
   .hidden {
     display: none;
@@ -986,10 +1091,249 @@
     flex: 1;
     min-height: 0;
     overflow-y: auto;
-    padding: var(--space-2) var(--space-2) var(--space-1);
+    padding: 12px 16px 8px;
     display: flex;
     flex-direction: column;
-    gap: var(--space-1);
+    gap: 4px;
+    font-size: 14px;
+    line-height: 1.6;
+    overflow-anchor: none;
+  }
+  .meta {
+    font-size: 11px;
+    color: var(--text-secondary);
+  }
+  .head {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 8px;
+    line-height: 1.35;
+    cursor: default;
+  }
+  .logo {
+    display: inline-flex;
+    color: var(--claude);
+  }
+  .hlines {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+  }
+  .l1 {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+    font-size: 13px;
+  }
+  .l1 strong {
+    color: var(--fg-bright);
+    font-weight: 600;
+  }
+  .l2 {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 6px;
+  }
+  .l2 span + span::before {
+    content: "·";
+    margin-right: 6px;
+  }
+  .user {
+    margin-top: 20px;
+    padding: 8px 12px;
+    border-radius: 4px;
+    background: var(--user-message-bg);
+    box-shadow: inset 2px 0 0 var(--accent);
+  }
+  .utext {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    color: var(--fg-bright);
+  }
+  /* A row of Claude: text, a tool, a card. The first row of a turn gets the mark. */
+  .a {
+    position: relative;
+    padding-left: 24px;
+    min-width: 0;
+  }
+  .a.start {
+    margin-top: 16px;
+  }
+  .mark {
+    position: absolute;
+    left: 0;
+    top: 4px;
+    display: inline-flex;
+    color: var(--claude);
+  }
+  .text {
+    padding: 0 2px;
+  }
+  .a:has(> .text) + .a,
+  .a + .a:has(> .text) {
+    margin-top: 8px;
+  }
+  .live :global(.md > :last-child)::after {
+    content: "";
+    display: inline-block;
+    width: 6px;
+    height: 1em;
+    margin-left: 2px;
+    vertical-align: text-bottom;
+    background: var(--claude);
+    opacity: 0.7;
+  }
+  .group summary,
+  .perm.done summary {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-height: 26px;
+    padding: 0 6px;
+    border-radius: var(--radius);
+    font-size: 12px;
+    color: var(--text-secondary);
+    cursor: pointer;
+    list-style: none;
+    user-select: none;
+  }
+  .group summary::-webkit-details-marker,
+  .perm.done summary::-webkit-details-marker {
+    display: none;
+  }
+  .group summary:hover,
+  .perm.done summary:hover,
+  .group[open],
+  .perm.done[open] {
+    background: var(--tool-bg);
+    border-radius: var(--radius);
+  }
+  .chev {
+    display: inline-flex;
+    flex: none;
+    opacity: 0.6;
+    transition: transform var(--ease);
+  }
+  details[open] > summary .chev {
+    transform: rotate(90deg);
+  }
+  .gname {
+    flex: none;
+    color: var(--text-primary);
+  }
+  .gcount {
+    flex: none;
+  }
+  .gsum {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font: 12px var(--font-code);
+  }
+  .ok {
+    display: inline-flex;
+    flex: none;
+    color: var(--success);
+  }
+  .gbody {
+    padding: 0 0 4px 12px;
+  }
+  .perm.done .gbody {
+    padding: 2px 8px 8px 26px;
+  }
+  .perm.open,
+  .perm.plan {
+    padding: 8px 12px;
+    border-radius: var(--radius);
+    background: var(--tool-bg);
+  }
+  .perm.open {
+    box-shadow: inset 2px 0 0 var(--attention);
+  }
+  .ph {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 6px;
+  }
+  .ph strong {
+    color: var(--fg-bright);
+    font-weight: 600;
+  }
+  .pico {
+    display: inline-flex;
+    flex: none;
+  }
+  .perm.open .pico {
+    color: var(--attention);
+  }
+  .pdesc {
+    margin-bottom: 6px;
+    font-size: 13px;
+  }
+  .pcmd {
+    margin: 0 0 8px;
+    padding: 6px 8px;
+    max-height: 320px;
+    overflow: auto;
+    background: var(--chat-bg);
+    border-radius: 4px;
+    font: 12px / 1.5 var(--font-code);
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+  .plantext {
+    margin-bottom: 8px;
+    padding: 8px 10px;
+    max-height: 420px;
+    overflow: auto;
+    background: var(--chat-bg);
+    border-radius: 4px;
+  }
+  .stats {
+    display: flex;
+    gap: 12px;
+    align-self: flex-start;
+    margin: 6px 0 0 24px;
+    font-size: 11px;
+    line-height: 1.4;
+    color: var(--text-secondary);
+    font-variant-numeric: tabular-nums;
+    cursor: default;
+  }
+  .stats span {
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+  }
+  .note {
+    padding-left: 24px;
+    font-size: 12px;
+    color: var(--text-secondary);
+  }
+  .working {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-top: 8px;
+    padding-left: 24px;
+    font-size: 12px;
+    color: var(--attention);
+  }
+  .pulse {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--attention);
+    animation: pulse 1.4s ease-in-out infinite;
+  }
+  @keyframes pulse {
+    50% {
+      opacity: 0.3;
+    }
   }
   .empty {
     margin: auto;
@@ -997,18 +1341,6 @@
   .pane.dragging {
     outline: 2px dashed var(--claude);
     outline-offset: -4px;
-  }
-  .user {
-    align-self: flex-end;
-    max-width: 85%;
-    padding: 6px 10px;
-    border-radius: var(--radius);
-    background: var(--surface);
-    border: 1px solid var(--border);
-  }
-  .utext {
-    white-space: pre-wrap;
-    overflow-wrap: anywhere;
   }
   .chips {
     display: flex;
@@ -1051,82 +1383,6 @@
   .x:hover {
     color: var(--fg-bright);
   }
-  .plan {
-    margin: 6px 0;
-    padding: 6px 8px;
-    max-height: 360px;
-    overflow: auto;
-    background: var(--bg);
-    border: 1px solid var(--border);
-    border-radius: var(--radius);
-  }
-  .plan p {
-    margin: 0 0 6px;
-    white-space: pre-wrap;
-    overflow-wrap: anywhere;
-  }
-  .text p {
-    margin: 0 0 6px;
-    white-space: pre-wrap;
-    overflow-wrap: anywhere;
-  }
-  .live {
-    border-left: 2px solid var(--claude);
-    padding-left: 8px;
-  }
-  pre {
-    margin: 4px 0;
-    padding: 6px 8px;
-    max-height: 320px;
-    overflow: auto;
-    background: var(--bg);
-    border: 1px solid var(--border);
-    border-radius: var(--radius);
-    font: var(--font-size-code) / var(--line-height-code) var(--font-code);
-    white-space: pre-wrap;
-    overflow-wrap: anywhere;
-  }
-  .tool {
-    border: 1px solid var(--border);
-    border-radius: var(--radius);
-    padding: 4px 8px;
-    background: var(--chrome);
-  }
-  .tool summary {
-    display: flex;
-    gap: 8px;
-    align-items: baseline;
-    cursor: pointer;
-    min-width: 0;
-  }
-  .tname {
-    color: var(--claude);
-    font-weight: 500;
-  }
-  .targ {
-    flex: 1;
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-    font-family: var(--font-code);
-    color: var(--fg-muted);
-  }
-  .tool.err {
-    border-color: var(--error);
-  }
-  .result {
-    color: var(--fg-muted);
-  }
-  .perm {
-    border: 1px solid var(--border);
-    border-radius: var(--radius);
-    padding: 6px 10px;
-    background: var(--chrome);
-  }
-  .perm.open {
-    border-color: var(--attention);
-  }
   .row {
     display: flex;
     gap: var(--space-1);
@@ -1135,24 +1391,6 @@
   .send {
     border-color: var(--accent);
     color: var(--fg-bright);
-  }
-  .note {
-    color: var(--fg-muted);
-    font-size: 12px;
-  }
-  /* The usage line of a turn switches between tokens and cost on a click. */
-  .usage {
-    align-self: flex-start;
-    padding: 0;
-    border: 0;
-    background: none;
-    text-align: left;
-  }
-  .usage:hover {
-    color: var(--fg);
-  }
-  .working {
-    font-size: 12px;
   }
   .bad {
     color: var(--error);
@@ -1166,16 +1404,6 @@
   }
   .banner.bad {
     color: var(--error);
-  }
-  .welcome {
-    display: flex;
-    flex-direction: column;
-    gap: 2px;
-    margin-bottom: var(--space-2);
-    padding: var(--space-1) var(--space-2);
-    border: 1px solid var(--border);
-    border-radius: var(--radius, 4px);
-    font-family: var(--font-mono, monospace);
   }
   .banner p {
     margin: 0;

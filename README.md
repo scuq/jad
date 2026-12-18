@@ -360,7 +360,14 @@ For the selected repo, it shows a tab for each session and starts a new `shell`,
 Claude runs as its terminal UI or as a chat.
 Claude as a chat, in the + menu or the command palette, chooses which one + claude starts; the page keeps the choice.
 A chat session runs `claude -p` with stream-json input and output on pipes (ADR-010).
-The chat view shows your messages, the text of Claude as it streams, a card for each tool call with its input and result, and a prompt with Allow and Deny for each permission request.
+The chat view shows your messages, the text of Claude as it streams, a row for each tool call, and a prompt with Allow and Deny for each permission request.
+The text of Claude renders as Markdown: headings, lists, tables, links, inline code, and code blocks with colors and a copy button.
+Raw HTML in the text stays text, a link opens only an `https` URL, and an image shows only its alt text.
+A file name of the repo in the text, as `src/app.ts:12`, opens the file in the editor at that line.
+A tool row shows the tool, the short command, and the state; select it to see the arguments, the output, the time, and the exit code when Claude gives them.
+A successful call is collapsed, a failed call stays open, and two or more successful calls of one tool in a row show as one row.
+Under each turn, the chat shows the time and the tokens in and out; the tooltip gives the cache reads and writes, the cost, and the number of requests.
+The header of the chat shows the version of Claude Code, the model, the effort, and the plan; its tooltip gives the working directory.
 Enter sends, Shift+Enter starts a new line, and Esc or Stop interrupts Claude.
 The mode button under the message box opens the mode menu (ADR-011).
 It sets the permission mode: Manual asks before edits and most commands, Accept edits edits project files without asking, Plan explores and presents a plan before it edits, and Auto runs what Claude judges lower-risk and blocks the rest.
@@ -373,6 +380,8 @@ When Claude asks questions (AskUserQuestion), the chat shows a card with the opt
 Pick one option, or more for a question with multiple choice, or type your own answer in Other, then select Answer.
 An option with a preview shows it beside the options.
 Skip tells Claude that you did not answer.
+An option that Claude recommends has the mark Recommended.
+After the answer, the card collapses to the question and the answer; select it to see all options again.
 The menu also sets the effort (Low, Medium, High, Extra high, or Max) and turns Ultracode on or off.
 Ultracode runs multi-agent workflows on each task and uses many more tokens.
 The model button chooses one of the models that Claude offers.

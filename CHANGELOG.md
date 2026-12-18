@@ -16,6 +16,10 @@ Before 1.0.0, a minor version may break the command line, the state files, or th
 - The chat shows the last lines that Claude wrote on stderr when its process ends, and says to update Claude Code when it does not know a flag of the chat, as on a host repo with an old Claude Code.
 - Open preview on a plan in the chat: the plan rendered as Markdown in a dialog, from the preview origin.
 
+### Changed
+
+- The chat has a compact Noir look: a two-line header, Markdown with tables and colored code blocks with a copy button, file names that open the editor, compact tool rows that group runs of one tool, one card per question that collapses to the answer, and the time and tokens under each turn.
+
 ### Fixed
 
 - An Allow on AskUserQuestion sent no answers, so Claude went on as if the user did not answer.

@@ -78,6 +78,7 @@ It can read the key file, the state, and the audit log, and it can use `daemon.s
 | DNS rebinding | The daemon refuses each `Host` except `127.0.0.1:PORT` and `localhost:PORT` | Same tests |
 | Repo content runs script with the session | No repo content renders as HTML in the origin of the web interface. Previews come from another port, with a CSP `sandbox` and no script | `TestPreview` in `internal/preview` |
 | A plan of Claude runs script with the session | The plan preview renders on the preview origin with the same CSP, not in the web interface | `TestPreviewDoc` in `internal/preview` |
+| The text of Claude runs script with the session | The chat renders Markdown as Svelte elements, never as HTML: raw HTML stays text, a link opens only an `https` URL, an image loads nothing, and a file link opens only a path in the repo without `..` | Unit tests of `web/src/lib/markdown.ts` |
 | Answers to questions change another tool call | The guest adds answers only to an open AskUserQuestion request, and only the key `answers` | `TestChatAnswers` in `internal/guest` |
 | A preview loads another site into the frame | The CSP `frame-src` of the page permits only the preview origin | Unit tests of `internal/web` |
 | A language server changes files or runs commands | The page refuses `workspace/applyEdit` and renders hover text with no HTML and no command links | Unit tests of `web/src/lib/lsp.ts` |

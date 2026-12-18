@@ -49,6 +49,15 @@
   --ansi-bright-white: #eeeeee;
   --font-code: "JetBrains Mono Variable", "JetBrains Mono", ui-monospace, monospace;
   --radius: 5px;
+  /* The Noir chat: semantic tokens of the agent chat. --accent, --attention,
+     --claude, --success and --error above serve it too. */
+  --chat-bg: #181818;
+  --user-message-bg: #252525;
+  --tool-bg: #202020;
+  --interactive-bg: #262626;
+  --chat-border: #353535;
+  --text-primary: #dedede;
+  --text-secondary: #a0a0a0;
   --space-1: 4px;
   --space-2: 8px;
   --row: 28px;
