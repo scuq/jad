@@ -135,7 +135,7 @@ func writeErr(w http.ResponseWriter, err error) {
 	case errors.Is(err, registry.ErrBadPath), errors.Is(err, ErrBadKind), errors.Is(err, egress.ErrBadInput),
 		errors.Is(err, secret.ErrBadInput), errors.Is(err, ErrBadLogin), errors.Is(err, registry.ErrBadGitMode), errors.Is(err, ErrBadSkills),
 		errors.Is(err, ErrFile), errors.Is(err, folder.ErrRefused), errors.Is(err, folder.ErrBadInput), errors.Is(err, ErrChat),
-		errors.Is(err, preview.ErrBadDoc):
+		errors.Is(err, preview.ErrBadDoc), errors.Is(err, ErrHostRepo):
 		code = http.StatusBadRequest
 	case errors.Is(err, egress.ErrNoRule), errors.Is(err, egress.ErrNoRequest),
 		errors.Is(err, secret.ErrNoSecret), errors.Is(err, secret.ErrNoGrant),
@@ -184,12 +184,13 @@ func (d *Daemon) hRepos(w http.ResponseWriter, r *http.Request) {
 func (d *Daemon) hAdd(w http.ResponseWriter, r *http.Request) {
 	var in struct {
 		Path string `json:"path"`
+		Host bool   `json:"host"`
 	}
 	if err := readJSON(r, &in); err != nil {
 		writeErr(w, err)
 		return
 	}
-	repo, created, err := d.AddRepo(in.Path)
+	repo, created, err := d.AddRepoAs(in.Path, in.Host)
 	if err != nil {
 		writeErr(w, err)
 		return

@@ -28,7 +28,9 @@ daemon and host:
 repos (the daemon must run):
   status                     version and counts
   ls                         list the repos and their containers
-  add DIR                    register a directory below your home directory
+  add [--host] DIR           register a directory below your home directory;
+                             --host runs it on the host, without a container
+                             and its sandbox
   rm [--volumes] REPO        unregister a stopped repo; --volumes also removes
                              its home volume and scratch directory
   start REPO                 start the container of a repo

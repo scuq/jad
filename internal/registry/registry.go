@@ -49,6 +49,9 @@ type Repo struct {
 	CPUs    string    `json:"cpus,omitempty"`
 	// NoSkills turns off the mount of the host skills (ADR-009).
 	NoSkills bool `json:"no_skills,omitempty"`
+	// Host runs the repo on the host, without a container (ADR-014). It is
+	// set at the add and does not change.
+	Host bool `json:"host,omitempty"`
 	// Logins name the secrets with the logins of the agents, by agent:
 	// claude or codex.
 	Logins map[string]Login `json:"logins,omitempty"`
@@ -130,7 +133,12 @@ func Identity(path string) (id, canon string, err error) {
 
 // Add registers the directory at path. If it is registered already, Add
 // returns the repo and false.
-func (s *Store) Add(path string) (Repo, bool, error) {
+func (s *Store) Add(path string) (Repo, bool, error) { return s.AddAs(path, false) }
+
+// AddAs registers a directory as a container repo, or with host as a host
+// repo (ADR-014). A directory that is a repo of the other runtime is an
+// error: the runtime does not change.
+func (s *Store) AddAs(path string, host bool) (Repo, bool, error) {
 	id, canon, err := Identity(path)
 	if err != nil {
 		return Repo{}, false, err
@@ -150,11 +158,14 @@ func (s *Store) Add(path string) (Repo, bool, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if r, ok := s.repos[id]; ok {
+		if r.Host != host {
+			return Repo{}, false, fmt.Errorf("%w: %s is a repo already, with the other runtime: remove it first", ErrBadPath, canon)
+		}
 		return r, false, nil
 	}
 	r := Repo{
 		ID: id, Path: canon, Name: filepath.Base(canon),
-		Added: time.Now().UTC().Truncate(time.Second), GitMode: GitGuarded,
+		Added: time.Now().UTC().Truncate(time.Second), GitMode: GitGuarded, Host: host,
 	}
 	s.repos[id] = r
 	if err := s.save(); err != nil {

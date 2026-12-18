@@ -215,6 +215,9 @@ func (d *Daemon) ImportCodexLogin() error {
 // loginOf returns the login of the agent for the repo: its own login, else
 // the login for all repos.
 func (d *Daemon) loginOf(r registry.Repo, agent string) (registry.Login, string, bool) {
+	if r.Host {
+		return registry.Login{}, "", false // the agents use the own logins of the host (ADR-014)
+	}
 	if l, ok := r.Logins[agent]; ok {
 		return l, "of this repo", true
 	}

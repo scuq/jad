@@ -57,6 +57,8 @@ type Options struct {
 	OnChange func(prefix string)
 	// Mounter mounts the folder grants; folder.Unshare if nil.
 	Mounter folder.Mounter
+	// Host starts the guests of host repos (ADR-014); Systemd if nil.
+	Host HostRunner
 }
 
 // Daemon is the state of the jad daemon.
@@ -110,7 +112,8 @@ type instance struct {
 	req       io.Closer // the listener of req.sock
 
 	mu     sync.Mutex
-	pid    int // host process ID of process 1 of the container
+	pid    int  // host process ID of process 1 of the container, or of the guest of a host repo
+	host   bool // a host repo: container is the name of its systemd unit (ADR-014)
 	client *guestclient.Client
 }
 
@@ -118,6 +121,9 @@ type instance struct {
 func New(opt Options) (*Daemon, error) {
 	opt.Image = cmpOr(opt.Image, DefaultImage)
 	opt.SessionDir = cmpOr(opt.SessionDir, WorkDir)
+	if opt.Host == nil {
+		opt.Host = Systemd{}
+	}
 	log := opt.Log
 	if log == nil {
 		log = slog.New(slog.DiscardHandler)
@@ -237,13 +243,35 @@ func (d *Daemon) Reconcile(ctx context.Context) error {
 		}
 		running[id] = true
 	}
+	hosts, err := d.hostRunning(ctx)
+	if err != nil {
+		d.log.Error("host repos", "err", err)
+	}
+	for id := range hosts {
+		r, ok := d.reg.Get(id)
+		if !ok || !r.Host {
+			d.log.Warn("unit of an unknown host repo", "unit", HostUnit(id))
+			continue
+		}
+		run, pid, err := d.opt.Host.State(ctx, HostUnit(id))
+		if err != nil || !run {
+			continue
+		}
+		if _, err := d.attachHost(id, pid); err != nil {
+			d.log.Error("cannot open the sockets", "repo", id, "err", err)
+			continue
+		}
+		running[id] = true
+	}
 	d.egress.KeepStopRules(running)
 	d.secrets.KeepStopGrants(running)
 	d.folders.KeepStopGrants(running)
 	// The mounts live as long as the user namespace of podman. Mount the
 	// grants again for each container that runs.
 	for id := range running {
-		_, _ = d.syncFolders(ctx, id)
+		if !hosts[id] {
+			_, _ = d.syncFolders(ctx, id)
+		}
 	}
 	d.record("daemon", "daemon.start", "", map[string]any{"version": version.Version, "running": len(running)}, nil)
 	d.loopOnce.Do(func() { go d.loginLoop() })
@@ -404,13 +432,10 @@ func (d *Daemon) handshake(in *instance, conn *net.UnixConn) {
 	want := in.pid
 	in.mu.Unlock()
 	if pid != want {
-		// The guest can dial before the daemon knows the process ID of a
-		// new container. Ask podman one time.
-		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-		info, err := d.opt.Runtime.Inspect(ctx, in.container)
-		cancel()
-		if err == nil && info.Running {
-			want = info.Pid
+		// The guest can dial before the daemon knows its process ID. Ask
+		// podman or systemd one time.
+		if p := d.peerPid(in); p != 0 {
+			want = p
 			in.mu.Lock()
 			in.pid = want
 			in.mu.Unlock()
@@ -555,10 +580,18 @@ func (d *Daemon) Status(ctx context.Context) ([]RepoStatus, error) {
 	for _, c := range list {
 		byName[c.Name] = c
 	}
+	hosts, err := d.hostRunning(ctx)
+	if err != nil {
+		return nil, err
+	}
 	out := []RepoStatus{}
 	for _, r := range d.reg.List() {
 		st := RepoStatus{Repo: r, State: "stopped"}
-		if c, ok := byName[ContainerName(r)]; ok && c.Labels[podman.LabelRepo] == r.ID {
+		if r.Host {
+			if hosts[r.ID] {
+				st.State, st.Container = "running", HostUnit(r.ID)
+			}
+		} else if c, ok := byName[ContainerName(r)]; ok && c.Labels[podman.LabelRepo] == r.ID {
 			st.State, st.Container = c.State, c.Name
 			st.RunGitMode = registry.GitMode(c.Labels[podman.LabelGitMode])
 			st.RunSkills = c.Labels[podman.LabelSkills]
@@ -592,11 +625,14 @@ func (d *Daemon) StatusOf(ctx context.Context, id string) (RepoStatus, error) {
 	return RepoStatus{}, registry.ErrNotFound
 }
 
-// AddRepo registers a directory.
-func (d *Daemon) AddRepo(path string) (registry.Repo, bool, error) {
-	r, created, err := d.reg.Add(path)
+// AddRepo registers a directory as a container repo.
+func (d *Daemon) AddRepo(path string) (registry.Repo, bool, error) { return d.AddRepoAs(path, false) }
+
+// AddRepoAs registers a directory, with host as a host repo (ADR-014).
+func (d *Daemon) AddRepoAs(path string, host bool) (registry.Repo, bool, error) {
+	r, created, err := d.reg.AddAs(path, host)
 	if created {
-		d.record("user", "repo.add", r.ID, map[string]any{"path": r.Path}, nil)
+		d.record("user", "repo.add", r.ID, map[string]any{"path": r.Path, "host": host}, nil)
 		d.changed(TopicRepos)
 	}
 	return r, created, err
@@ -611,18 +647,29 @@ func (d *Daemon) RemoveRepo(ctx context.Context, id string, volumes bool) error 
 	if !ok {
 		return registry.ErrNotFound
 	}
-	name := ContainerName(r)
-	info, err := d.opt.Runtime.Inspect(ctx, name)
-	switch {
-	case err == nil && info.Running:
-		return ErrRunning
-	case err == nil:
-		if err := d.opt.Runtime.Remove(ctx, name); err != nil {
+	if r.Host {
+		running, _, err := d.opt.Host.State(ctx, HostUnit(id))
+		if err != nil {
 			return err
 		}
-	case !errors.Is(err, podman.ErrNotFound):
-		return err
+		if running {
+			return ErrRunning
+		}
+	} else {
+		name := ContainerName(r)
+		info, err := d.opt.Runtime.Inspect(ctx, name)
+		switch {
+		case err == nil && info.Running:
+			return ErrRunning
+		case err == nil:
+			if err := d.opt.Runtime.Remove(ctx, name); err != nil {
+				return err
+			}
+		case !errors.Is(err, podman.ErrNotFound):
+			return err
+		}
 	}
+	var err error
 	d.detach(id)
 	if err := d.reg.Remove(id); err != nil {
 		return err
@@ -635,7 +682,9 @@ func (d *Daemon) RemoveRepo(ctx context.Context, id string, volumes bool) error 
 	_ = d.mounter.Unmount(ctx, d.opt.Paths.Folders(id))
 	d.foldMu.Unlock()
 	if volumes {
-		err = d.opt.Runtime.VolumeRemove(ctx, HomeVolume(id))
+		if !r.Host {
+			err = d.opt.Runtime.VolumeRemove(ctx, HomeVolume(id))
+		}
 		if rerr := os.RemoveAll(d.opt.Paths.RepoState(id)); err == nil {
 			err = rerr
 		}
@@ -653,6 +702,9 @@ func (d *Daemon) Start(ctx context.Context, id string) error {
 	r, ok := d.reg.Get(id)
 	if !ok {
 		return registry.ErrNotFound
+	}
+	if r.Host {
+		return d.startHost(ctx, r)
 	}
 	rt := d.opt.Runtime
 	name := ContainerName(r)
@@ -725,9 +777,15 @@ func (d *Daemon) Stop(ctx context.Context, id string) error {
 		return registry.ErrNotFound
 	}
 	name := ContainerName(r)
-	err := d.opt.Runtime.Stop(ctx, name, 10*time.Second)
-	if err == nil {
-		err = d.opt.Runtime.Remove(ctx, name)
+	var err error
+	if r.Host {
+		name = HostUnit(id)
+		err = d.opt.Host.Stop(ctx, name)
+	} else {
+		err = d.opt.Runtime.Stop(ctx, name, 10*time.Second)
+		if err == nil {
+			err = d.opt.Runtime.Remove(ctx, name)
+		}
 	}
 	d.detach(id)
 	d.egress.EndRepo(id)
@@ -837,7 +895,7 @@ func (d *Daemon) StartSession(ctx context.Context, id, kind string, cols, rows u
 		detail["login"] = login
 	}
 	err = c.Call(ctx, proto.MSessionStart, proto.SessionStart{
-		Name: kind, Kind: kind, Argv: argv, Env: env, Dir: d.opt.SessionDir, Cols: cols, Rows: rows, Resume: resume,
+		Name: kind, Kind: kind, Argv: argv, Env: env, Dir: d.sessionDir(r), Cols: cols, Rows: rows, Resume: resume,
 	}, &info)
 	var re *guestclient.RemoteError
 	if err != nil && resume != "" && errors.As(err, &re) {
@@ -850,6 +908,15 @@ func (d *Daemon) StartSession(ctx context.Context, id, kind string, cols, rows u
 		d.changed(TopicSessions + "/" + id)
 	}
 	return info, err
+}
+
+// sessionDir is the directory where a session of the repo starts: the repo
+// itself for a host repo, else the work directory of the container.
+func (d *Daemon) sessionDir(r registry.Repo) string {
+	if r.Host {
+		return r.Path
+	}
+	return d.opt.SessionDir
 }
 
 func cmpOr(a, b string) string {

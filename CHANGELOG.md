@@ -8,6 +8,8 @@ Before 1.0.0, a minor version may break the command line, the state files, or th
 
 ### Added
 
+- Host repos: `jad add --host DIR`, or "Run on the host, without a container" in the Add a repo dialog, runs a repo directly on the host as the systemd user unit `jad-host-ID`, with no sandbox. The agents use the own logins of the host. The workbench marks a host repo (ADR-014).
+- `jad ls` shows the runtime of each repo: container or host.
 - A question card in the chat for AskUserQuestion: the options of each question, multiple choice, an own answer, the preview of an option, and Skip. Claude gets the answers (ADR-013).
 - Open preview on a plan in the chat: the plan rendered as Markdown in a dialog, from the preview origin.
 

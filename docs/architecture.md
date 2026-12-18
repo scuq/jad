@@ -13,7 +13,7 @@ Read the threat model in `docs/threat-model.md` next.
 | Part | Runs as | Job |
 |---|---|---|
 | `jad daemon` | The systemd user unit `jad.service` | Registry, containers, egress proxy, secrets, folder grants, audit log, web interface |
-| `jad-guest` | Process 1 of each container | Terminal sessions, files, file watch, search, git, language servers, proxy port |
+| `jad-guest` | Process 1 of each container, or the systemd user unit `jad-host-ID` of a host repo | Terminal sessions, files, file watch, search, git, language servers, proxy port |
 | `creds`, `request` | The same guest binary, under another name | Secret requests of a process in the container |
 | The web client | A Svelte page in the browser | Repos, terminals, editor, network, secrets, folders, settings |
 | `jad` commands | The user in a shell | The same actions as the page, through the control socket |
@@ -37,6 +37,12 @@ The daemon listens on each socket, and the guest connects.
 The daemon accepts a connection on `ctl.sock` only from process 1 of the container of that repo.
 It gets the process ID of the peer with `SO_PEERCRED` and compares it with `podman inspect`.
 It records each refusal as `guest.refused` in the audit log.
+
+A host repo (ADR-014) has no container.
+Its guest runs `jad-guest run-host RUNDIR WORKDIR` in the unit `jad-host-ID`, with the sockets in `$XDG_RUNTIME_DIR/jad/i/ID` and the repo as the work directory.
+The daemon accepts `ctl.sock` only from the main process of that unit.
+The directory `bin` there holds `creds` and `request`, first in the `PATH` of the sessions.
+The guest takes the `PATH` of a login shell of the user, and it has no proxy port.
 
 ## Network
 

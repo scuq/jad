@@ -14,6 +14,8 @@ export interface Repo {
   no_skills?: boolean;
   /** on or off: the host skills of the container, if one exists. */
   run_skills?: string;
+  /** The repo runs on the host, without a container (ADR-014). */
+  host?: boolean;
 }
 
 /** The git modes, from the least access to the most. */

@@ -22,6 +22,7 @@ Some risks stay: an agent keeps what it read, and the daemon trusts the processe
 | Attacker | Can do | Cannot do |
 |---|---|---|
 | An agent in a container | Run each program in the image, read and write its repo, call each socket in `/run/jad` | Run as root on the host, change the image, see the host file system |
+| An agent in a host repo (ADR-014) | Each thing that the user can do: read and write all files of the user, use the network of the host, run each program | Run as root on the host. No control of jad applies to it |
 | Content of a repo | Bring Markdown, images, and configuration of a language server or of git | Run in the origin of the web interface |
 | A web site in the browser of the user | Send requests to `127.0.0.1` | Read the answers of another origin, send the session cookie |
 | A program of another user on the host | Connect to `127.0.0.1:7433` | Read the files of the user or connect to `daemon.sock` |
@@ -46,7 +47,7 @@ It can read the key file, the state, and the audit log, and it can use `daemon.s
 | Threat | Control | Test |
 |---|---|---|
 | The agent replaces a socket with a link to a socket of the host | `/run/jad` is a read-only mount, and the daemon is the listener | `the socket directory is read-only` |
-| The agent poses as the guest on `ctl.sock` | The daemon accepts only process 1 of the container, through `SO_PEERCRED`, and records each refusal | `a second process on ctl.sock is refused` |
+| The agent poses as the guest on `ctl.sock` | The daemon accepts only process 1 of the container, through `SO_PEERCRED`, and records each refusal. For a host repo, only the main process of its unit `jad-host-ID` | `a second process on ctl.sock is refused`, `TestHostRepo` |
 | The guest sends bad data | Frames of at most 1 MiB, and all data is untrusted input of the daemon | Unit tests of `internal/proto` and `internal/daemon` |
 
 ### Secrets
@@ -94,3 +95,4 @@ It can read the key file, the state, and the audit log, and it can use `daemon.s
 - The `read-write` git mode lets the agent plant hooks. Use it only for a repo whose hooks you check.
 - A program that ignores `HTTPS_PROXY` has no network, and some tools fail with no clear reason.
 - A restart of the daemon closes all open proxy connections.
+- A host repo has no boundary (ADR-014): its processes run as the user. The daemon gives it no stored login, and its guest refuses to read or write the home directory for the daemon (`TestHostRepo`). A user who adds a host repo accepts the risk of its content and its agents.

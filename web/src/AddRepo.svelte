@@ -66,6 +66,8 @@
   let indexing = $state(false);
   let error = $state("");
   let busy = $state(false);
+  /** Add the repo as a host repo, without a container (ADR-014). */
+  let host = $state(false);
   let showHidden = $state(false);
   let query = $state("");
   let sel = $state(0);
@@ -155,7 +157,7 @@
       }
       return;
     }
-    const r = await send("/api/v1/repos", "POST", { path });
+    const r = await send("/api/v1/repos", "POST", host ? { path, host } : { path });
     busy = false;
     if (!r.ok) {
       error = await errorText(r);
@@ -330,6 +332,19 @@
     {pick ? pick.verb.toLowerCase() : "add"} · <kbd>Tab</kbd> complete · <kbd>Backspace</kbd> up ·
     <kbd>Esc</kbd> clear
   </p>
+  {#if !pick}
+    <label class="hostopt">
+      <input type="checkbox" bind:checked={host} />
+      Run on the host, without a container
+    </label>
+    {#if host}
+      <p class="hostwarn" role="note">
+        No sandbox: agents, builds, git hooks and language servers in this repo run as your user, with all
+        your files, your network and your own logins. Network rules and folder grants do not apply. The choice
+        stays for the repo.
+      </p>
+    {/if}
+  {/if}
   <div class="buttons">
     <label class="muted"><input type="checkbox" bind:checked={showHidden} /> Show hidden</label>
     <span class="spacer"></span>
@@ -339,7 +354,7 @@
       disabled={!list || !canAdd(list.path, list.repo)}
       onclick={() => list && add(list.path)}
     >
-      {#if pick}{pick.verb} {list ? short(list.home, list.path) : ""}{:else if list?.repo}Added already{:else}Add {list ? short(list.home, list.path) : ""}{/if}
+      {#if pick}{pick.verb} {list ? short(list.home, list.path) : ""}{:else if list?.repo}Added already{:else}{host ? "Add on the host" : "Add"} {list ? short(list.home, list.path) : ""}{/if}
     </button>
   </div>
 </dialog>
@@ -515,5 +530,19 @@
   }
   .error {
     color: var(--error);
+  }
+  .hostopt {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin-top: var(--space-1);
+  }
+  .hostwarn {
+    margin: 4px 0 0;
+    padding: 6px 8px;
+    border: 1px solid var(--attention);
+    border-radius: var(--radius);
+    color: var(--fg);
+    font-size: 12px;
   }
 </style>

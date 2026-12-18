@@ -6,6 +6,7 @@ jad runs Claude Code, Codex, and a shell in one rootless podman container per re
 A container reaches the network, secrets, and host folders only through the daemon, with grants that end.
 The web interface on `127.0.0.1:7433` shows repos, terminals, an editor, egress, secrets, and folders.
 The command line does the same, and `make integration` tests the isolation.
+A host repo is the exception: it runs on the host without a container and has no sandbox (ADR-014).
 `docs/` explains the architecture, threat model, and operation.
 `CHANGELOG.md` lists the changes of each release, and the versions follow Semantic Versioning.
 Install or upgrade the latest release with `curl -fsSL https://github.com/scuq/jad/releases/latest/download/install.sh | sh`.
@@ -545,6 +546,24 @@ The directory is below `~/.config/jad`, so no folder grant reaches it, and an ag
 `stop` stops and removes the container.
 The home volume and the scratch directory keep their content for the next `start`.
 
+### Host repos
+
+A host repo runs directly on the host, without a container (ADR-014).
+Use it for a repo that needs the tools, the files, the network, or the agent logins of the host.
+Add one with `jad add --host DIR`, or with "Run on the host, without a container" in the Add a repo dialog.
+The choice stays: to change it, remove the repo and add it again.
+
+`start` runs the guest as the systemd user unit `jad-host-ID`.
+The terminals, the editor, the chat, git, search, the language servers, `creds`, and `request` work as in a container.
+Each session starts in the repo directory, with your real home directory and the `PATH` of your login shell.
+The agents use your own logins and settings on the host: jad gives a host repo no stored login and writes no file into your home directory.
+`stop` stops the unit and all processes of the repo.
+
+A host repo has no sandbox.
+An agent, a build, a git hook, or a language server in it runs as your user, with all your files and your network.
+Network rules, folder grants, the git mode, the host skills mount, and the home volume do not apply.
+The workbench marks the repo with `host` in the repo list and "Host · no sandbox" in its bar.
+
 ### Tests of the threat model
 
 `make integration` runs a daemon in the test process with real rootless podman and the image `localhost/jad:latest`.
@@ -752,6 +771,7 @@ $ printf 'auth required pam_unix.so\naccount required pam_unix.so\n' | sudo tee 
 
 - The password login answers one password prompt only. A PAM stack that asks for a second factor cannot log in through the page. Use `jad open`.
 - A repo directory must be below your home directory, and it cannot be the home directory.
+- A host repo has no sandbox, and its processes have all the rights of your user. Add only a repo whose content and agents you trust with your files and network.
 - A `.git` file of a worktree or a submodule gets no mount, so git does not work in that container.
 - A program that ignores `HTTPS_PROXY` and `HTTP_PROXY` has no network.
 - A restart of the daemon closes all open proxy connections. The rules stay.

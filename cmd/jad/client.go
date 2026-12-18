@@ -140,7 +140,7 @@ func cmdClient(cmd string, args []string) int {
 			return fail("%v", err)
 		}
 		w := tabwriter.NewWriter(os.Stdout, 0, 4, 2, ' ', 0)
-		fmt.Fprintln(w, "ID\tNAME\tSTATE\tGUEST\tGIT\tPATH")
+		fmt.Fprintln(w, "ID\tNAME\tRUNTIME\tSTATE\tGUEST\tGIT\tPATH")
 		for _, r := range list {
 			guest := "-"
 			if r.Guest.Connected {
@@ -148,12 +148,22 @@ func cmdClient(cmd string, args []string) int {
 			} else if r.State == "running" {
 				guest = "not connected"
 			}
-			fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\t%s\n", r.ID, r.Name, r.State, guest, r.GitMode, r.Path)
+			runtime, git := "container", string(r.GitMode)
+			if r.Host {
+				runtime, git = "host", "-" // no git mode mounts on the host (ADR-014)
+			}
+			fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\t%s\t%s\n", r.ID, r.Name, runtime, r.State, guest, git, r.Path)
 		}
 		_ = w.Flush()
 
 	case "add":
-		if !need(1, "add DIR") {
+		fs := flag.NewFlagSet("add", flag.ContinueOnError)
+		host := fs.Bool("host", false, "run the repo on the host, without a container and its sandbox (ADR-014)")
+		if fs.Parse(args) != nil {
+			return 2
+		}
+		args = fs.Args()
+		if !need(1, "add [--host] DIR") {
 			return 2
 		}
 		abs, err := filepath.Abs(args[0])
@@ -161,10 +171,13 @@ func cmdClient(cmd string, args []string) int {
 			return fail("%v", err)
 		}
 		var r registry.Repo
-		if err := c.do("POST", "/v1/repos", map[string]string{"path": abs}, &r); err != nil {
+		if err := c.do("POST", "/v1/repos", map[string]any{"path": abs, "host": *host}, &r); err != nil {
 			return fail("%v", err)
 		}
 		fmt.Printf("%s %s\n", r.ID, r.Path)
+		if r.Host {
+			fmt.Fprintln(os.Stderr, "warn: a host repo has no sandbox: its processes run as you, with your files and network")
+		}
 
 	case "rm":
 		fs := flag.NewFlagSet("rm", flag.ContinueOnError)

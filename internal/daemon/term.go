@@ -344,8 +344,9 @@ func (d *Daemon) ChatHistory(ctx context.Context, repo string) ([]proto.ChatPast
 	if err != nil {
 		return nil, err
 	}
+	r, _ := d.reg.Get(repo)
 	var list []proto.ChatPast
-	if err := c.Call(ctx, proto.MChatHistory, proto.ChatHistoryReq{Dir: d.opt.SessionDir}, &list); err != nil {
+	if err := c.Call(ctx, proto.MChatHistory, proto.ChatHistoryReq{Dir: d.sessionDir(r)}, &list); err != nil {
 		return nil, fmt.Errorf("%w: %w", ErrChat, err)
 	}
 	if list == nil {

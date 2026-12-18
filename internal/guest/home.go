@@ -18,6 +18,9 @@ const maxHomeFile = 256 << 10
 // runs as the agent, so a symlink that the agent made leads only to a
 // file that the agent can change itself.
 func (s *Server) homePath(rel string) (string, error) {
+	if s.cfg.HostMode {
+		return "", errors.New("a guest on the host does not read or write the home of the user")
+	}
 	if s.cfg.Home == "" {
 		return "", errors.New("home: the guest has no home directory")
 	}

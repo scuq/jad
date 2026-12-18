@@ -664,6 +664,7 @@
             <span class="name">{r.name}</span>
             <span class="state">
               <span class={st.cls === "ok" ? "muted" : st.cls}>{st.text}</span>
+              {#if r.host}<span class="chip host" title="Runs on the host, without a sandbox">host</span>{/if}
               {#if r.state === "running" && n > 0}<span class="chip">{n} {n === 1 ? "session" : "sessions"}</span>{/if}
               {#if asks}<span class="asks">waits for you</span>{/if}
             </span>
@@ -673,9 +674,9 @@
       {#if !railMin}
         <span class="racts">
           {#if r.state === "running"}
-            <button class="icon" disabled={busy !== ""} title="Stop the container of {r.name}" aria-label="Stop {r.name}" onclick={() => (confirmStop = r)}><Square size={14} /></button>
+            <button class="icon" disabled={busy !== ""} title={r.host ? `Stop ${r.name} on the host` : `Stop the container of ${r.name}`} aria-label="Stop {r.name}" onclick={() => (confirmStop = r)}><Square size={14} /></button>
           {:else}
-            <button class="icon" disabled={busy !== ""} title="Start the container of {r.name}" aria-label="Start {r.name}" onclick={() => start(r)}><Play size={14} /></button>
+            <button class="icon" disabled={busy !== ""} title={r.host ? `Start ${r.name} on the host, without a sandbox` : `Start the container of ${r.name}`} aria-label="Start {r.name}" onclick={() => start(r)}><Play size={14} /></button>
             <button class="icon danger" disabled={busy !== ""} title="Remove {r.name} from jad" aria-label="Remove {r.name}" onclick={() => (confirmRemove = r)}><Trash2 size={14} /></button>
           {/if}
         </span>
@@ -697,6 +698,11 @@
       <div class="bar">
         <strong class="rname">{repo.name}</strong>
         <span class="muted path">{repo.path}</span>
+        {#if repo.host}
+          <span class="hosttag" title="Agents, builds, git hooks and language servers in this repo run as your user, with your files and network.">
+            <ShieldAlert size={14} aria-hidden="true" /> Host · no sandbox
+          </span>
+        {/if}
         <span class="spacer"></span>
         {#if view === "workspace"}
           {@const pr = lay.max === "" ? presetOf(lay) : ""}
@@ -736,18 +742,32 @@
         {/if}
       {/each}
       {#if repo && editorShown && !(repo.state === "running" && repo.guest.connected)}
-        <p class="muted pad">The editor reads the files through the container. Start the container to edit.</p>
+        <p class="muted pad">{repo.host ? "The editor reads the files through the guest on the host. Start the repo to edit." : "The editor reads the files through the container. Start the container to edit."}</p>
       {/if}
-      {#if repo && view === "network"}
+      {#if repo?.host && (view === "network" || view === "folders" || view === "settings")}
+        <div class="network">
+          <div class="hostnote">
+            <h3><ShieldAlert size={16} aria-hidden="true" /> Host repo: no sandbox</h3>
+            <p>{repo.name} runs on the host as your user, not in a container (ADR-014).</p>
+            {#if view === "network"}
+              <p>Its processes have the full network of the host. Network rules and requests do not apply.</p>
+            {:else if view === "folders"}
+              <p>Its processes reach all your files. Folder grants do not apply.</p>
+            {:else}
+              <p>The git mode, the host skills mount, the logins of jad and the home volume do not apply. The agents use your own logins and settings on the host.</p>
+            {/if}
+          </div>
+        </div>
+      {:else if repo && view === "network"}
         <div class="network"><NetworkPanel {rt} {repo} /></div>
       {/if}
       {#if repo && view === "secrets"}
         <div class="network"><SecretsPanel {rt} {repo} {repos} onlogin={showLogin} /></div>
       {/if}
-      {#if repo && view === "folders"}
+      {#if repo && !repo.host && view === "folders"}
         <div class="network"><FoldersPanel {rt} {repo} /></div>
       {/if}
-      {#if repo && view === "settings"}
+      {#if repo && !repo.host && view === "settings"}
         <div class="network"><RepoSettings {repo} /></div>
       {/if}
       {#if view === "workspace" && lay.max === ""}
@@ -1186,6 +1206,38 @@
   }
   .asks {
     color: var(--attention);
+  }
+  /* A host repo has no sandbox: a steady caution, not an alarm. */
+  .chip.host {
+    border-color: var(--attention);
+    color: var(--attention);
+  }
+  .hosttag {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    margin-left: var(--space-1);
+    padding: 0 6px;
+    border: 1px solid var(--attention);
+    border-radius: 4px;
+    color: var(--attention);
+    font-size: 12px;
+    white-space: nowrap;
+  }
+  .hostnote {
+    max-width: 640px;
+    padding: var(--space-2);
+  }
+  .hostnote h3 {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin: 0 0 var(--space-1);
+    font-size: 14px;
+    color: var(--attention);
+  }
+  .hostnote p {
+    margin: 0 0 var(--space-1);
   }
   .addmin {
     align-self: center;

@@ -85,3 +85,21 @@ func TestSlug(t *testing.T) {
 		}
 	}
 }
+
+func TestAddHost(t *testing.T) {
+	home, file, s := setup(t)
+	r, created, err := s.AddAs(filepath.Join(home, "proj"), true)
+	if err != nil || !created || !r.Host {
+		t.Fatalf("AddAs = %+v, %v, %v", r, created, err)
+	}
+	if _, _, err := s.Add(filepath.Join(home, "proj")); !errors.Is(err, ErrBadPath) {
+		t.Fatalf("add as a container repo: %v", err)
+	}
+	s2, err := Open(file, home)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := s2.Get(r.ID); !got.Host {
+		t.Fatal("the host flag did not persist")
+	}
+}

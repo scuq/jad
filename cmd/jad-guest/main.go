@@ -18,6 +18,9 @@ const usage = `usage: jad-guest COMMAND
 
 commands:
   run                serve as process 1 of a repo container
+  run-host RUNDIR WORKDIR
+                     serve a repo on the host, with the sockets in RUNDIR
+                     (ADR-014)
   connect HOST PORT  tunnel stdin and stdout to HOST:PORT through the
                      egress proxy (the ProxyCommand of ssh)
   creds get NAME     print the secret NAME, if a grant is in force
@@ -48,6 +51,16 @@ func run(args []string) int {
 	switch args[0] {
 	case "run":
 		if err := guest.New(cfg).Run(); err != nil {
+			fmt.Fprintf(os.Stderr, "jad-guest: %v\n", err)
+			return 1
+		}
+	case "run-host":
+		if len(args) != 3 || !filepath.IsAbs(args[1]) || !filepath.IsAbs(args[2]) {
+			fmt.Fprint(os.Stderr, usage)
+			return 2
+		}
+		guest.SetHostEnv(args[1])
+		if err := guest.New(guest.HostConfig(args[1], args[2])).Run(); err != nil {
 			fmt.Fprintf(os.Stderr, "jad-guest: %v\n", err)
 			return 1
 		}

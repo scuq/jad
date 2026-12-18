@@ -122,6 +122,9 @@ func (d *Daemon) StartLoginRun(ctx context.Context, id, agent string) (proto.Ses
 	if !ok {
 		return proto.SessionInfo{}, fmt.Errorf("%w: agent %q (use claude or codex)", ErrBadLogin, agent)
 	}
+	if r, ok := d.reg.Get(id); ok && r.Host {
+		return proto.SessionInfo{}, fmt.Errorf("%w: log in to %s in a shell of the host", ErrHostRepo, agent)
+	}
 	c, err := d.guest(id)
 	if err != nil {
 		return proto.SessionInfo{}, err

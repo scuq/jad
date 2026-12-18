@@ -41,8 +41,10 @@ func (d *Daemon) folderEnded(id string) {
 // /folders/NAME, also in a container that runs. If the mount fails, the
 // grant ends at once.
 func (d *Daemon) GrantFolder(ctx context.Context, id, path string, write bool, life string) (folder.Grant, error) {
-	if _, ok := d.reg.Get(id); !ok {
+	if r, ok := d.reg.Get(id); !ok {
 		return folder.Grant{}, fmt.Errorf("repo %s: not found", id)
+	} else if r.Host {
+		return folder.Grant{}, fmt.Errorf("%w: it reaches the folders of the host already", ErrHostRepo)
 	}
 	var repos []string
 	for _, r := range d.reg.List() {

@@ -12,6 +12,7 @@ import (
 	"net"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"slices"
 	"sync"
 	"sync/atomic"
@@ -31,10 +32,38 @@ type Config struct {
 	WorkDir      string // the repo, for the file methods and the watch; empty for none
 	Home         string // the home directory, for the login files; empty for none
 	SkillsDir    string // the read-only host skills (ADR-009); empty for none
+	// HostMode is a guest that runs on the host, not in a container
+	// (ADR-014). Home is then the real home of the user: the guest refuses
+	// to read or write a file there for the daemon.
+	HostMode bool
 }
 
-// DefaultConfig is the layout in a repo container.
+// RunDirEnv names the directory of the sockets of a guest on the host, for
+// the guest and for creds and request in its sessions (ADR-014).
+const RunDirEnv = "JAD_RUN_DIR"
+
+// HostConfig is the layout of a guest on the host: the sockets are in
+// runDir, the repo is workDir, and there is no proxy and no skills mount.
+func HostConfig(runDir, workDir string) Config {
+	home, _ := os.UserHomeDir()
+	return Config{
+		CtlSocket:    filepath.Join(runDir, "ctl.sock"),
+		EgressSocket: filepath.Join(runDir, "egress.sock"),
+		ReqSocket:    filepath.Join(runDir, "req.sock"),
+		WorkDir:      workDir,
+		Home:         home,
+		HostMode:     true,
+	}
+}
+
+// DefaultConfig is the layout in a repo container. In a session of a guest
+// on the host, RunDirEnv gives the directory of the sockets.
 func DefaultConfig() Config {
+	if dir := os.Getenv(RunDirEnv); filepath.IsAbs(dir) {
+		c := HostConfig(dir, "")
+		c.WorkDir = "/work"
+		return c
+	}
 	home, _ := os.UserHomeDir()
 	return Config{
 		CtlSocket:    "/run/jad/ctl.sock",
