@@ -20,6 +20,9 @@ const (
 	RequestBin = "/usr/local/bin/request"
 	RunDir     = "/run/aditor"
 	ScratchDir = "/scratch"
+	// SkillsDir holds the host skills, read-only (ADR-009). The guest
+	// links the agent directories to it.
+	SkillsDir = "/skills"
 	// ProxyURL is the listener of the guest that leads to the egress socket.
 	ProxyURL = "http://127.0.0.1:3128"
 )
@@ -59,6 +62,12 @@ func (d *Daemon) spec(r registry.Repo, name, image, home string) (podman.Spec, e
 		return podman.Spec{}, err
 	}
 	mounts = append(mounts, gm...)
+	skills := "off"
+	if !r.NoSkills {
+		sm := d.skillMounts()
+		mounts = append(mounts, sm...)
+		skills = "on"
+	}
 	host := registry.Slug(r.Name)
 	if host == "" {
 		host = "aditor"
@@ -85,11 +94,38 @@ func (d *Daemon) spec(r registry.Repo, name, image, home string) (podman.Spec, e
 			podman.LabelPath:    r.Path,
 			podman.LabelGuest:   guestbin.Hash(),
 			podman.LabelGitMode: string(r.GitMode.Effective()),
+			podman.LabelSkills:  skills,
 		},
 		PidsLimit: 4096,
 		Memory:    r.Memory,
 		CPUs:      r.CPUs,
 	}, nil
+}
+
+// HostSkills are the skill directories of the host, below the home
+// directory, by their name below SkillsDir (ADR-009). ~/.codex/skills is
+// not one: Codex writes its own skills there.
+var HostSkills = []struct{ Name, Host string }{
+	{"claude", ".claude/skills"},
+	{"agents", ".agents/skills"},
+}
+
+// skillMounts returns a read-only mount for each host skill directory that
+// exists. A symlink of the directory is resolved now, so the mount does not
+// follow a later change of the link.
+func (d *Daemon) skillMounts() []podman.Mount {
+	var out []podman.Mount
+	for _, s := range HostSkills {
+		src, err := filepath.EvalSymlinks(filepath.Join(d.opt.Paths.Home, s.Host))
+		if err != nil {
+			continue
+		}
+		if fi, err := os.Stat(src); err != nil || !fi.IsDir() {
+			continue
+		}
+		out = append(out, podman.Mount{Source: src, Dest: SkillsDir + "/" + s.Name, ReadOnly: true})
+	}
+	return out
 }
 
 // gitMounts returns the mounts of the git mode of the repo. A .git file

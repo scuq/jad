@@ -30,6 +30,7 @@ type Config struct {
 	ProxyListen  string // TCP address in the container for the proxy; empty for none
 	WorkDir      string // the repo, for the file methods and the watch; empty for none
 	Home         string // the home directory, for the login files; empty for none
+	SkillsDir    string // the read-only host skills (ADR-009); empty for none
 }
 
 // DefaultConfig is the layout in a repo container.
@@ -42,6 +43,7 @@ func DefaultConfig() Config {
 		ProxyListen:  "127.0.0.1:3128",
 		WorkDir:      "/work",
 		Home:         home,
+		SkillsDir:    "/skills",
 	}
 }
 
@@ -77,6 +79,9 @@ func New(cfg Config) *Server {
 
 // Run serves until SIGTERM or SIGINT. Then it ends all sessions.
 func (s *Server) Run() error {
+	for _, err := range linkSkills(s.cfg.SkillsDir, s.cfg.Home) {
+		fmt.Fprintln(os.Stderr, "aditor-guest:", err)
+	}
 	if s.cfg.ProxyListen != "" {
 		l, err := net.Listen("tcp", s.cfg.ProxyListen)
 		if err != nil {

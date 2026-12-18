@@ -16,6 +16,7 @@ const (
 	LabelPath    = "io.aditor.path"    // the repo path, for a human who reads podman ps
 	LabelGuest   = "io.aditor.guest"   // the hash of the guest binary
 	LabelGitMode = "io.aditor.gitmode" // the git mode at the creation of the container
+	LabelSkills  = "io.aditor.skills"  // on or off: the host skills at the creation
 	LabelRecipe  = "io.aditor.recipe"  // on the image: the hash of the image recipe
 	LabelOverlay = "io.aditor.overlay" // on the image: the hash of the local overlay, if any
 )

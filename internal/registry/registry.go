@@ -47,6 +47,8 @@ type Repo struct {
 	Image   string    `json:"image,omitempty"`
 	Memory  string    `json:"memory,omitempty"`
 	CPUs    string    `json:"cpus,omitempty"`
+	// NoSkills turns off the mount of the host skills (ADR-009).
+	NoSkills bool `json:"no_skills,omitempty"`
 	// Logins name the secrets with the logins of the agents, by agent:
 	// claude or codex.
 	Logins map[string]Login `json:"logins,omitempty"`
@@ -271,6 +273,26 @@ func (m GitMode) Effective() GitMode {
 		return m
 	}
 	return GitGuarded
+}
+
+// SetSkills turns the mount of the host skills on or off. It applies at the
+// next start.
+func (s *Store) SetSkills(id string, on bool) (Repo, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	r, ok := s.repos[id]
+	if !ok {
+		return Repo{}, ErrNotFound
+	}
+	old := r.NoSkills
+	r.NoSkills = !on
+	s.repos[id] = r
+	if err := s.save(); err != nil {
+		r.NoSkills = old
+		s.repos[id] = r
+		return Repo{}, err
+	}
+	return r, nil
 }
 
 // SetGitMode sets the git mode of the repo. It applies at the next start.

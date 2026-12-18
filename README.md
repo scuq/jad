@@ -85,6 +85,8 @@ The installer sets up the unit, linger, and the image, and needs rootless podman
 
 **aditor** **git-mode** *repo* **read-only** | **guarded** | **read-write**
 
+**aditor** **skills** *repo* **on** | **off**
+
 **aditor** **secret** **requests**
 
 **aditor** **secret** **answer** [**--for** *life*] *request* **allow** | **deny**
@@ -124,6 +126,25 @@ The git mode of a repo sets what the container can change in `.git`:
 `aditor git-mode` and the Settings view change the mode, and the audit log records each change.
 The daemon makes each container again at its start, so the new mode applies at the next start.
 Until then, `aditor git-mode` and the Settings view show the mode of the container that runs.
+
+### Skills
+
+Each container gets the skills of the host, read-only (ADR-009):
+
+| Host | Container | Agent |
+| --- | --- | --- |
+| `~/.claude/skills` | `/skills/claude`, linked from `~/.claude/skills` | Claude Code |
+| `~/.agents/skills` | `/skills/agents`, linked from `~/.agents/skills` | Codex |
+
+The daemon mounts a host directory only if it exists at the start, and resolves a symlink of the directory then.
+A change of a skill on the host shows at once in each container that runs, and no container can change a skill.
+The guest makes the links in the home directory at its start, as the agent user.
+It leaves a directory or a link of the agent in that place, and says so in the log of the container.
+A link inside a skill that leads outside the skills directory does not resolve in the container.
+Codex writes its own skills into `~/.codex/skills`, so that directory stays in the home volume of each repo: put the skills for Codex in `~/.agents/skills` on the host.
+
+The mount is on for each repo.
+`aditor skills REPO off` and the Settings view turn it off, at the next start of the container.
 
 The guest `aditor-guest` is process 1 of the container.
 It holds the terminal sessions, so a session continues when the daemon stops.
@@ -209,7 +230,7 @@ The daemon refuses a directory that:
 
 - Is not strictly below the home directory.
 - Is, is in, or holds the directory of a registered repo.
-- Is, is in, or holds `~/.ssh`, `~/.gnupg`, `~/.password-store`, `~/.aws`, `~/.kube`, `~/.docker`, `~/.config/containers`, `~/.config/systemd`, `~/.config/autostart`, `~/.local/share/containers`, `~/.local/share/keyrings`, or a directory of aditor.
+- Is, is in, or holds `~/.ssh`, `~/.gnupg`, `~/.password-store`, `~/.aws`, `~/.kube`, `~/.docker`, `~/.config/containers`, `~/.config/systemd`, `~/.config/autostart`, `~/.local/share/containers`, `~/.local/share/keyrings`, `~/.claude`, `~/.codex`, `~/.agents`, or a directory of aditor.
 
 The daemon resolves symlinks before the checks.
 It mounts the directory through `podman unshare` in the mount namespace of rootless podman, so the host does not see the mount.

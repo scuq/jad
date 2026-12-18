@@ -10,6 +10,16 @@
   let error = $state("");
   let saved = $derived(repo.git_mode || "guarded");
   let running = $derived(repo.container ? repo.run_git_mode || "" : "");
+  let skills = $derived(repo.no_skills ? "off" : "on");
+  let runSkills = $derived(repo.container ? repo.run_skills || "off" : "");
+
+  async function setSkills(on: boolean): Promise<void> {
+    error = "";
+    const r = await send(`/api/v1/repos/${repo.id}/skills`, "PUT", { on });
+    if (!r.ok) {
+      error = await errorText(r);
+    }
+  }
 
   async function setMode(mode: string): Promise<void> {
     error = "";
@@ -39,6 +49,20 @@
       <p class="warn" role="status">The container comes from an older aditor. Stop and start it to use {saved}.</p>
     {:else if running}
       <p class="ok">The container runs with {running}.</p>
+    {/if}
+  </section>
+  <section>
+    <h3>Host skills</h3>
+    <p class="muted">
+      The container reads <code>~/.claude/skills</code> and <code>~/.agents/skills</code> of the host, read-only, for Claude Code and
+      Codex. It applies at the next start of the container.
+    </p>
+    <label>
+      <input type="checkbox" checked={skills === "on"} onchange={(e) => setSkills(e.currentTarget.checked)} />
+      <span>Mount the host skills</span>
+    </label>
+    {#if runSkills && runSkills !== skills}
+      <p class="warn" role="status">The container runs with skills {runSkills}. Stop and start it to use {skills}.</p>
     {/if}
     {#if error}<p class="error" role="alert">{error}</p>{/if}
   </section>

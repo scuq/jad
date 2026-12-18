@@ -532,6 +532,9 @@ type RepoStatus struct {
 	// RunGitMode is the git mode of the container, if one exists. It
 	// differs from GitMode after a change until the next start.
 	RunGitMode registry.GitMode `json:"run_git_mode,omitempty"`
+	// RunSkills is on or off for a container, as it started; empty for a
+	// container of an older aditor.
+	RunSkills string `json:"run_skills,omitempty"`
 }
 
 // Status returns all repos with the state of their containers.
@@ -550,6 +553,7 @@ func (d *Daemon) Status(ctx context.Context) ([]RepoStatus, error) {
 		if c, ok := byName[ContainerName(r)]; ok && c.Labels[podman.LabelRepo] == r.ID {
 			st.State, st.Container = c.State, c.Name
 			st.RunGitMode = registry.GitMode(c.Labels[podman.LabelGitMode])
+			st.RunSkills = c.Labels[podman.LabelSkills]
 		}
 		d.mu.Lock()
 		in := d.inst[r.ID]

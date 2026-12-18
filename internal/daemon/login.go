@@ -403,6 +403,20 @@ func codexNewer(stored, got []byte) (bool, error) {
 	return g.LastRefresh.After(s.LastRefresh) && !bytes.Equal(bytes.TrimSpace(stored), bytes.TrimSpace(got)), nil
 }
 
+// ErrBadSkills reports a skills setting without on.
+var ErrBadSkills = errors.New("bad skills setting")
+
+// SetSkills turns the mount of the host skills of the repo on or off. It
+// applies at the next start of the container (ADR-009).
+func (d *Daemon) SetSkills(id string, on bool) (registry.Repo, error) {
+	r, err := d.reg.SetSkills(id, on)
+	d.record("user", "repo.skills", id, map[string]any{"on": on}, err)
+	if err == nil {
+		d.changed(TopicRepos)
+	}
+	return r, err
+}
+
 // SetGitMode sets the git mode of the repo. It applies at the next start of
 // the container.
 func (d *Daemon) SetGitMode(id string, m registry.GitMode) (registry.Repo, error) {

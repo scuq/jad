@@ -65,6 +65,7 @@ func (d *Daemon) Handler() http.Handler {
 	mux.HandleFunc("POST /v1/logins/{agent}/code", d.hLoginCode)
 	mux.HandleFunc("POST /v1/logins/{agent}/cancel", d.hLoginCancel)
 	mux.HandleFunc("PUT /v1/repos/{id}/git-mode", d.hGitMode)
+	mux.HandleFunc("PUT /v1/repos/{id}/skills", d.hSkills)
 	mux.HandleFunc("GET /v1/repos/{id}/folders", d.hFolders)
 	mux.HandleFunc("POST /v1/repos/{id}/preview", d.hPreview)
 	mux.HandleFunc("POST /v1/repos/{id}/folders", d.hGrantFolder)
@@ -104,7 +105,7 @@ func writeErr(w http.ResponseWriter, err error) {
 	case errors.Is(err, registry.ErrNotFound), errors.Is(err, ErrNoSession):
 		code = http.StatusNotFound
 	case errors.Is(err, registry.ErrBadPath), errors.Is(err, ErrBadKind), errors.Is(err, egress.ErrBadInput),
-		errors.Is(err, secret.ErrBadInput), errors.Is(err, ErrBadLogin), errors.Is(err, registry.ErrBadGitMode),
+		errors.Is(err, secret.ErrBadInput), errors.Is(err, ErrBadLogin), errors.Is(err, registry.ErrBadGitMode), errors.Is(err, ErrBadSkills),
 		errors.Is(err, ErrFile), errors.Is(err, folder.ErrRefused), errors.Is(err, folder.ErrBadInput):
 		code = http.StatusBadRequest
 	case errors.Is(err, egress.ErrNoRule), errors.Is(err, egress.ErrNoRequest),
@@ -704,6 +705,30 @@ func (d *Daemon) hGitHead(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, h)
+}
+
+func (d *Daemon) hSkills(w http.ResponseWriter, r *http.Request) {
+	id, ok := d.repo(w, r)
+	if !ok {
+		return
+	}
+	var in struct {
+		On *bool `json:"on"`
+	}
+	if err := readJSON(r, &in); err != nil {
+		writeErr(w, err)
+		return
+	}
+	if in.On == nil {
+		writeErr(w, fmt.Errorf("%w: skills needs \"on\": true or false", ErrBadSkills))
+		return
+	}
+	repo, err := d.SetSkills(id, *in.On)
+	if err != nil {
+		writeErr(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, repo)
 }
 
 func (d *Daemon) hGitMode(w http.ResponseWriter, r *http.Request) {

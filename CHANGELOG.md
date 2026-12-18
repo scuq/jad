@@ -16,7 +16,8 @@ The first release.
 - Egress through a proxy for each container, with rules that end, requests to approve, and a log.
 - An encrypted secret store with grants that end, delivered to a session on request, never in the environment of podman.
 - One login of Claude and Codex for all repos, set up from the workbench.
-- Host folder grants that end, read-only by default, with a refusal of keys, credentials, and the directories of aditor.
+- Host folder grants that end, read-only by default, with a refusal of keys, credentials, the settings of the agents on the host, and the directories of aditor.
+- The skills of the host in each container, read-only: `~/.claude/skills` for Claude Code and `~/.agents/skills` for Codex, with `aditor skills REPO off` for a repo.
 - A git mode for each repo: read-only, guarded, or read-write.
 - The web workbench on `127.0.0.1:7433` with TLS from a local CA, a PAM password login, and one-time links from `aditor open`: repos, terminals, an editor with a file tree, search, git diff and language servers, Markdown and image previews on their own origin, egress, secrets, and folders.
 - An app window, a menu entry, and an installable PWA.

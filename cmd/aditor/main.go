@@ -87,6 +87,8 @@ git mode (the daemon must run):
   git-mode REPO MODE         set the access of the container to .git: read-only,
                              guarded (hooks and config read-only), or
                              read-write; it applies at the next start
+  skills REPO on|off         mount ~/.claude/skills and ~/.agents/skills of the
+                             host read-only; on by default; next start
 
 LIFE is 5m, 15m, 1h, stop (until the container stops), or permanent.
 
@@ -123,6 +125,8 @@ func run(args []string) int {
 		return cmdFolder(args[1:])
 	case "git-mode":
 		return cmdGitMode(args[1:])
+	case "skills":
+		return cmdSkills(args[1:])
 	case "status", "ls", "add", "rm", "start", "stop", "sessions", "session":
 		return cmdClient(args[0], args[1:])
 	case "version":

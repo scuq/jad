@@ -130,6 +130,32 @@ func givenAs(kind string) string {
 	return k.Env
 }
 
+func cmdSkills(args []string) int {
+	if len(args) != 2 || (args[1] != "on" && args[1] != "off") {
+		fmt.Fprintln(os.Stderr, "usage: aditor skills REPO on|off")
+		return 2
+	}
+	p, err := paths.Resolve()
+	if err != nil {
+		return fail("%v", err)
+	}
+	c := newClient(p.DaemonSocket())
+	id := repoID(args[0])
+	if err := c.do("PUT", "/v1/repos/"+id+"/skills", map[string]bool{"on": args[1] == "on"}, nil); err != nil {
+		return fail("%v", err)
+	}
+	var list []daemon.RepoStatus
+	if err := c.do("GET", "/v1/repos", nil, &list); err != nil {
+		return fail("%v", err)
+	}
+	for _, st := range list {
+		if st.ID == id && st.Container != "" && st.RunSkills != args[1] {
+			fmt.Printf("The container runs with skills %s. Stop and start it to use %s.\n", cmp.Or(st.RunSkills, "off"), args[1])
+		}
+	}
+	return 0
+}
+
 func cmdGitMode(args []string) int {
 	if len(args) != 2 {
 		fmt.Fprintln(os.Stderr, "usage: aditor git-mode REPO read-only|guarded|read-write")

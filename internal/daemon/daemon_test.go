@@ -404,6 +404,57 @@ func TestFilesThroughTheGuest(t *testing.T) {
 	}
 }
 
+func TestHostSkills(t *testing.T) {
+	e := newEnv(t, os.Getpid())
+	ctx := context.Background()
+	// ~/.claude/skills is a link on the host; ~/.agents/skills is missing.
+	real := filepath.Join(e.p.Home, "my-skills")
+	if err := os.MkdirAll(real, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Join(e.p.Home, ".claude"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(real, filepath.Join(e.p.Home, ".claude", "skills")); err != nil {
+		t.Fatal(err)
+	}
+	r, _, err := e.d.AddRepo(e.repo)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := e.d.Start(ctx, r.ID); err != nil {
+		t.Fatal(err)
+	}
+	argv := strings.Join(e.rt.Created[0], " ")
+	if !strings.Contains(argv, "src="+real+",dst=/skills/claude,ro") {
+		t.Errorf("no read-only skills mount in %s", argv)
+	}
+	if strings.Contains(argv, "/skills/agents") {
+		t.Errorf("a mount of a missing host directory in %s", argv)
+	}
+	st, _ := e.d.StatusOf(ctx, r.ID)
+	if st.RunSkills != "on" || st.NoSkills {
+		t.Errorf("status %+v", st)
+	}
+	if err := e.d.Stop(ctx, r.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.d.SetSkills(r.ID, false); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.d.Start(ctx, r.ID); err != nil {
+		t.Fatal(err)
+	}
+	argv = strings.Join(e.rt.Created[len(e.rt.Created)-1], " ")
+	if strings.Contains(argv, "/skills/") {
+		t.Errorf("skills mounted while off: %s", argv)
+	}
+	st, _ = e.d.StatusOf(ctx, r.ID)
+	if st.RunSkills != "off" || !st.NoSkills {
+		t.Errorf("status after off %+v", st)
+	}
+}
+
 func TestSetGitModeAppliesAtStart(t *testing.T) {
 	e := newEnv(t, os.Getpid())
 	d := e.d
@@ -455,7 +506,8 @@ func TestFolderGrants(t *testing.T) {
 	// The overlay of the image is below Config, so no grant can change the
 	// image that the next build makes (ADR-007).
 	_ = os.MkdirAll(e.p.ImageOverlay(), 0o700)
-	for _, bad := range []string{e.repo, filepath.Join(e.repo, ".git"), e.p.Home, e.p.State, e.p.ImageOverlay()} {
+	_ = os.MkdirAll(filepath.Join(e.p.Home, ".claude"), 0o700)
+	for _, bad := range []string{e.repo, filepath.Join(e.repo, ".git"), e.p.Home, e.p.State, e.p.ImageOverlay(), filepath.Join(e.p.Home, ".claude")} {
 		if _, err := e.d.GrantFolder(ctx, r.ID, bad, false, "1h"); !errors.Is(err, folder.ErrRefused) {
 			t.Errorf("grant of %s: %v", bad, err)
 		}

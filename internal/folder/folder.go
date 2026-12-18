@@ -85,6 +85,8 @@ func DefaultDeny(home string) []string {
 	var out []string
 	for _, p := range []string{
 		".ssh", ".gnupg", ".password-store", ".aws", ".kube", ".docker",
+		// Settings, hooks, and skills of the agents on the host (ADR-009).
+		".claude", ".codex", ".agents",
 		".config/containers", ".config/systemd", ".config/autostart",
 		".local/share/containers", ".local/share/keyrings",
 	} {
