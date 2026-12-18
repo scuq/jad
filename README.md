@@ -327,7 +327,8 @@ The daemon serves the web interface at `https://127.0.0.1:7433` with TLS 1.3 and
 A local certificate authority (CA) in `~/.config/jad/tls` signs the server certificate.
 The daemon makes the CA at its first start.
 The CA can sign only for `localhost`, `127.0.0.0/8`, and `::1`.
-Trust `ca.pem` one time in the browser, as the Examples show.
+`jad install` makes the CA and trusts it in the NSS database of Chromium (`~/.pki/nssdb`) and in each Firefox profile, with `certutil`.
+Without `certutil` (`libnss3-tools`, `nss-tools`, or `nss`), or for another browser, trust `ca.pem` one time yourself, as the Examples show.
 
 There are two ways to log in:
 
@@ -750,7 +751,7 @@ $ jad session ~/src/example claude
 session 2 (claude) started
 ```
 
-Trust the local CA in Chromium and Firefox on Debian, then open the web interface:
+`jad install` trusts the local CA. To do it yourself in Chromium and Firefox on Debian, for example for a new Firefox profile, then open the web interface:
 
 ```console
 $ sudo apt install libnss3-tools

@@ -39,6 +39,8 @@ if [ -n "$missing" ]; then
 	echo "  Arch:           sudo pacman -S podman curl" >&2
 	exit 1
 fi
+command -v certutil >/dev/null 2>&1 ||
+	echo "note: without certutil (Debian, Ubuntu: libnss3-tools; Fedora: nss-tools; Arch: nss), trust the local CA in the browser yourself"
 
 if [ -n "${JAD_BASE_URL:-}" ]; then
 	base=$JAD_BASE_URL

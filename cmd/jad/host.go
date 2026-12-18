@@ -16,6 +16,7 @@ import (
 
 	"github.com/scuq/jad/internal/daemon"
 	"github.com/scuq/jad/internal/paths"
+	"github.com/scuq/jad/internal/tlsca"
 	"github.com/scuq/jad/internal/web"
 )
 
@@ -56,6 +57,7 @@ func cmdInstall(args []string) int {
 	now := flags.Bool("now", false, "enable and start the unit")
 	desktop := flags.Bool("desktop", true, "also write the menu entry and the icon")
 	linger := flags.Bool("linger", true, "let the user services run without a login")
+	trust := flags.Bool("trust", true, "put the local CA into the browser trust stores of this user")
 	imageFlag := flags.String("image", "auto", "build the image: auto (when missing or of an older recipe), always, never")
 	if flags.Parse(args) != nil {
 		return 2
@@ -94,6 +96,25 @@ func cmdInstall(args []string) int {
 			return fail("%v", err)
 		}
 	}
+	// The daemon makes the CA at its first start too. Install makes it
+	// here, so that the browser trusts it before the start.
+	trusted := 0
+	if *trust {
+		p, err := paths.Resolve()
+		if err != nil {
+			return fail("%v", err)
+		}
+		// The directories of aditor move first, or a new CA blocks the
+		// move of the old one. removeLegacy stopped the aditor service.
+		if _, err := paths.MigrateLegacy(p); err != nil {
+			return fail("move the directories of aditor: %v", err)
+		}
+		ca, err := tlsca.Load(p.TLS())
+		if err != nil {
+			return fail("local CA: %v", err)
+		}
+		trusted = trustCA(ca.CertPath())
+	}
 	if err := runCmd("systemctl", "--user", "daemon-reload"); err != nil {
 		return fail("%v", err)
 	}
@@ -131,7 +152,11 @@ func cmdInstall(args []string) int {
 	fmt.Println()
 	code := cmdDoctor()
 	if p, err := paths.Resolve(); err == nil {
-		fmt.Printf("\nnext: trust %s in the browser, then run: jad open\n", p.TLS()+"/ca.pem")
+		if trusted > 0 {
+			fmt.Println("\nnext: restart the browser if it runs, then run: jad open")
+		} else {
+			fmt.Printf("\nnext: trust %s in the browser, then run: jad open\n", p.TLS()+"/ca.pem")
+		}
 	}
 	return code
 }
@@ -256,8 +281,14 @@ func cmdDoctor() int {
 		report(derr == nil, true, "daemon", "the daemon answers on "+p.DaemonSocket())
 	}
 	if err == nil {
-		_, cerr := os.Stat(p.TLS() + "/ca.pem")
-		report(cerr == nil, true, "tls ca", p.TLS()+"/ca.pem exists: trust it in the browser one time (the daemon makes it at its first start)")
+		ca := p.TLS() + "/ca.pem"
+		_, cerr := os.Stat(ca)
+		report(cerr == nil, true, "tls ca", ca+" exists (the daemon makes it at its first start)")
+		if cerr == nil {
+			home, _ := os.UserHomeDir()
+			report(caTrusted(chromiumDB(home), ca), true, "tls trust",
+				"Chromium trusts the local CA (fix: jad install, with certutil on PATH)")
+		}
 	}
 	_, perr := os.Stat("/etc/pam.d/jad")
 	if _, lerr := os.Stat("/etc/pam.d/" + paths.LegacyName); perr != nil && lerr == nil {

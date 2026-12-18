@@ -14,7 +14,8 @@ The host needs rootless podman, systemd with user services, and glibc 2.31 or ne
    The script puts the binary in `~/.local/bin`, checks it against `SHA256SUMS`, and runs `jad install --now`.
    That writes the unit and the menu entry, turns on linger, builds the image, starts the daemon, and runs `jad doctor`.
    `JAD_VERSION=v0.1.0` installs a given release, and `PREFIX` another directory.
-2. Trust `~/.config/jad/tls/ca.pem` in the browser, as the Examples of the README show.
+2. `jad install` trusts `~/.config/jad/tls/ca.pem` in Chromium and in each Firefox profile, if `certutil` is on PATH (`libnss3-tools`, `nss-tools`, or `nss`).
+   Restart the browser. For another browser, trust `ca.pem` yourself, as the Examples of the README show.
 3. Open the web interface: `jad open`.
 
 ### From source
@@ -153,7 +154,7 @@ The home volumes `jad-home-ID` hold the settings and the history of the agents.
 
 | Symptom | Cause | Fix |
 |---|---|---|
-| The page does not load | The browser does not trust the CA, or the daemon does not run | Trust `ca.pem`. Run `systemctl --user status jad` |
+| The page does not load | The browser does not trust the CA, or the daemon does not run | Run `jad install`, or trust `ca.pem` yourself. Run `systemctl --user status jad` |
 | "unknown method" in the page | The container runs an older guest | Stop and start the container |
 | An agent has no network | No rule for the target, or the tool ignores `HTTPS_PROXY` | Look at the Network view. Allow the target |
 | `creds get` fails | No grant, or the grant ended | Grant the secret again |
