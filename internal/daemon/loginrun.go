@@ -99,6 +99,13 @@ func (d *Daemon) loginRunOf(repo string, id uint32) (string, bool) {
 	return a, ok
 }
 
+// loginStarting reports whether StartLoginRun starts a run in the repo now.
+func (d *Daemon) loginStarting(repo string) bool {
+	d.loginMu.Lock()
+	defer d.loginMu.Unlock()
+	return d.starting[repo] > 0
+}
+
 // takeRun removes the session from the login runs that run and returns
 // its agent. Only the first caller gets ok, so a run ends one time.
 func (d *Daemon) takeRun(repo string, id uint32) (string, bool) {
@@ -119,6 +126,16 @@ func (d *Daemon) StartLoginRun(ctx context.Context, id, agent string) (proto.Ses
 	if err != nil {
 		return proto.SessionInfo{}, err
 	}
+	d.loginMu.Lock()
+	d.starting[id]++
+	d.loginMu.Unlock()
+	defer func() {
+		d.loginMu.Lock()
+		if d.starting[id]--; d.starting[id] <= 0 {
+			delete(d.starting, id)
+		}
+		d.loginMu.Unlock()
+	}()
 	var info proto.SessionInfo
 	err = c.Call(ctx, proto.MSessionStart, proto.SessionStart{
 		Name: agent + " login", Kind: "login-" + agent, Argv: []string{"/bin/sh", "-c", script},
