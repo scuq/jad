@@ -18,7 +18,7 @@ The installer sets up the unit, linger, and the image, and needs rootless podman
 
 **jad** **open** [**--print**] [**--tab**] [**--browser** *name*]
 
-**jad** **install** [**--now**] [**--desktop=false**] [**--linger=false**] [**--image** *mode*]
+**jad** **install** [**--now**] [**--desktop=false**] [**--linger=false**] [**--trust=false**] [**--image** *mode*]
 
 **jad** **image build** [**--no-cache**] [**--tag** *ref*]
 
@@ -28,7 +28,7 @@ The installer sets up the unit, linger, and the image, and needs rootless podman
 
 **jad** **status** | **ls**
 
-**jad** **add** *dir*
+**jad** **add** [**--host**] *dir*
 
 **jad** **rm** [**--volumes**] *repo*
 
@@ -329,6 +329,7 @@ The daemon makes the CA at its first start.
 The CA can sign only for `localhost`, `127.0.0.0/8`, and `::1`.
 `jad install` makes the CA and trusts it in the NSS database of Chromium (`~/.pki/nssdb`) and in each Firefox profile, with `certutil`.
 Without `certutil` (`libnss3-tools`, `nss-tools`, or `nss`), or for another browser, trust `ca.pem` one time yourself, as the Examples show.
+`jad doctor` checks the trust in Chromium.
 
 There are two ways to log in:
 
@@ -434,13 +435,18 @@ It shows the files and the editor at the left and the agent sessions of the repo
 The + button of the agent panel starts a Claude, Codex, or shell session.
 A double-click on a session tab, or Rename in its context menu, renames it.
 The dot of a tab shows the state of the session: amber and pulsing while a chat works, an amber ring while a chat waits for an answer or a permission, green when a chat is ready, grey when the guest is disconnected or the session ended, and red when it failed.
+The tab of a Claude session also takes the color that `/color` sets in it.
 A white dot marks a session in the background with new output.
 A terminal session shows no activity state, because the daemon does not report one.
 Compact tabs, in the + menu, the context menu, or the command palette, shows each tab as its icon and its state dot.
-The panel can split into two sessions, open a session in a new window, and fill the work area.
-The layout buttons set a balanced layout, an agent focus, or an editor focus.
-Each repo keeps its panel widths and the state of its explorer in the browser.
+The panel can split into two sessions and open a session in a new window.
+The layout buttons set a balanced layout, an agent focus, or an editor focus, and each has a tooltip.
+The button of the layout in use is marked.
+The maximize button of the agent panel fills the work area with it, and a second click restores the layout.
+The sessions keep running during a maximize.
+Each repo keeps these in the browser: the panel widths, the state of its explorer, and the maximized panel.
 An editor without an open file shows Open file, Search the workspace, Review changes with the number of changed files, and Focus the agent.
+Open file and Search the workspace show their shortcuts: Ctrl+P and Ctrl+Shift+F, with ⌘ on a Mac.
 
 The host control drawer at the bottom shows the requests of all repos and the grants of the selected repo.
 A new request opens the drawer without a move of the keyboard focus, and the button at the top right opens and closes it.
@@ -581,6 +587,8 @@ The agents use your own logins and settings on the host: jad gives a host repo n
 A host repo has no sandbox.
 An agent, a build, a git hook, or a language server in it runs as your user, with all your files and your network.
 Network rules, folder grants, the git mode, the host skills mount, and the home volume do not apply.
+`jad add --host` prints a warning about this.
+`jad ls` shows `host` or `container` as the runtime of each repo.
 The workbench marks the repo with `host` in the repo list and "Host · no sandbox" in its bar.
 A repo in a container has the mark "Container" in its bar.
 
@@ -630,8 +638,14 @@ The tests prove these claims:
 `--linger`
 : With `install`, turn on linger through `loginctl enable-linger` if it is off. The default is true.
 
+`--trust`
+: With `install`, put the local CA into the trust stores of Chromium and Firefox, with `certutil`. The default is true. `--trust=false` leaves the stores as they are.
+
 `--image` *mode*
 : With `install`, build the image: `auto` when it is missing or has the recipe of another version or an older overlay, `always`, or `never`. The default is `auto`.
+
+`--host`
+: With `add`, run the repo on the host, without a container and without a sandbox (ADR-014).
 
 `--no-cache`
 : With `image build`, build all layers again.
