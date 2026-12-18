@@ -7,6 +7,7 @@ import (
 	"maps"
 
 	"github.com/scuq/aditor/internal/guestclient"
+	"github.com/scuq/aditor/internal/preview"
 	"github.com/scuq/aditor/internal/proto"
 )
 
@@ -129,3 +130,14 @@ func (d *Daemon) GitHead(ctx context.Context, id, path string) (proto.GitHead, e
 	err := d.fileCall(ctx, id, proto.MGitHead, proto.FsPath{Path: path}, &out)
 	return out, err
 }
+
+// ReadBytes reads a file of the repo of any content, up to proto.MaxFile
+// bytes.
+func (d *Daemon) ReadBytes(ctx context.Context, id, path string) (proto.FsBytes, error) {
+	var out proto.FsBytes
+	err := d.fileCall(ctx, id, proto.MFsBytes, proto.FsPath{Path: path}, &out)
+	return out, err
+}
+
+// Previews returns the tokens of the preview origin.
+func (d *Daemon) Previews() *preview.Tokens { return d.previews }

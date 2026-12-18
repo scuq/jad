@@ -100,30 +100,9 @@ func (s *Server) fsList(p string) (proto.FsList, error) {
 }
 
 func (s *Server) fsRead(p string) (proto.FsFile, error) {
-	root, err := s.workRoot()
+	rel, data, err := s.readFile(p)
 	if err != nil {
 		return proto.FsFile{}, err
-	}
-	rel, err := relPath(p)
-	if err != nil {
-		return proto.FsFile{}, err
-	}
-	st, err := root.Stat(rel)
-	if err != nil {
-		return proto.FsFile{}, err
-	}
-	if !st.Mode().IsRegular() {
-		return proto.FsFile{}, fmt.Errorf("%s is not a regular file", rel)
-	}
-	if st.Size() > proto.MaxFile {
-		return proto.FsFile{}, fmt.Errorf("%s has %d bytes; the editor opens files up to %d KiB", rel, st.Size(), proto.MaxFile>>10)
-	}
-	data, err := root.ReadFile(rel)
-	if err != nil {
-		return proto.FsFile{}, err
-	}
-	if len(data) > proto.MaxFile {
-		return proto.FsFile{}, fmt.Errorf("%s grew to %d bytes during the read", rel, len(data))
 	}
 	if !utf8.Valid(data) {
 		return proto.FsFile{}, fmt.Errorf("%s is not UTF-8 text", rel)
@@ -198,4 +177,35 @@ func (s *Server) fsWrite(w proto.FsWrite) (proto.FsWritten, error) {
 		return proto.FsWritten{}, err
 	}
 	return proto.FsWritten{Hash: hashOf(data)}, nil
+}
+
+// readFile reads a regular file of at most proto.MaxFile bytes below the
+// work directory.
+func (s *Server) readFile(p string) (string, []byte, error) {
+	root, err := s.workRoot()
+	if err != nil {
+		return "", nil, err
+	}
+	rel, err := relPath(p)
+	if err != nil {
+		return "", nil, err
+	}
+	st, err := root.Stat(rel)
+	if err != nil {
+		return "", nil, err
+	}
+	if !st.Mode().IsRegular() {
+		return "", nil, fmt.Errorf("%s is not a regular file", rel)
+	}
+	if st.Size() > proto.MaxFile {
+		return "", nil, fmt.Errorf("%s has %d bytes; aditor reads files up to %d KiB", rel, st.Size(), proto.MaxFile>>10)
+	}
+	data, err := root.ReadFile(rel)
+	if err != nil {
+		return "", nil, err
+	}
+	if len(data) > proto.MaxFile {
+		return "", nil, fmt.Errorf("%s grew to %d bytes during the read", rel, len(data))
+	}
+	return rel, data, nil
 }

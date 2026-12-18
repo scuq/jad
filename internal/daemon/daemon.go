@@ -24,6 +24,7 @@ import (
 	"github.com/scuq/aditor/internal/paths"
 	"github.com/scuq/aditor/internal/peercred"
 	"github.com/scuq/aditor/internal/podman"
+	"github.com/scuq/aditor/internal/preview"
 	"github.com/scuq/aditor/internal/proto"
 	"github.com/scuq/aditor/internal/registry"
 	"github.com/scuq/aditor/internal/secret"
@@ -67,6 +68,7 @@ type Daemon struct {
 	folders   *folder.Manager
 	mounter   folder.Mounter
 	foldMu    sync.Mutex // one change of the folder mounts at a time
+	previews  *preview.Tokens
 	guestPath string
 
 	mu   sync.Mutex
@@ -130,7 +132,7 @@ func New(opt Options) (*Daemon, error) {
 	d := &Daemon{
 		opt: opt, log: log, reg: reg, audit: au, guestPath: guestPath,
 		inst: map[string]*instance{}, ops: map[string]*sync.Mutex{},
-		terms: map[termKey]*termBuf{},
+		terms: map[termKey]*termBuf{}, previews: preview.NewTokens(),
 	}
 	// The manager drops the rules that ended while no daemon ran. No proxy
 	// socket is open yet: Reconcile and Start open them.
@@ -569,6 +571,7 @@ func (d *Daemon) RemoveRepo(ctx context.Context, id string, volumes bool) error 
 	d.egress.RemoveRepo(id)
 	d.secrets.RemoveRepo(id)
 	d.folders.RemoveRepo(id)
+	d.previews.DropRepo(id)
 	d.foldMu.Lock()
 	_ = d.mounter.Unmount(ctx, d.opt.Paths.Folders(id))
 	d.foldMu.Unlock()
@@ -671,6 +674,7 @@ func (d *Daemon) Stop(ctx context.Context, id string) error {
 	d.egress.EndRepo(id)
 	d.secrets.EndRepo(id)
 	d.folders.EndRepo(id)
+	d.previews.DropRepo(id)
 	d.record("user", "repo.stop", id, map[string]any{"container": name}, err)
 	d.changed(TopicRepos)
 	d.changed(TopicSessions + "/" + id)

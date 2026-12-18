@@ -249,13 +249,17 @@ func (s *Server) call(method string, params json.RawMessage) (any, error) {
 			return nil, fmt.Errorf("no session %d", p.ID)
 		}
 		return nil, ss.signal(syscall.Signal(p.Signal))
-	case proto.MFsList, proto.MFsRead:
+	case proto.MFsList, proto.MFsRead, proto.MFsBytes:
 		var p proto.FsPath
 		if err := json.Unmarshal(params, &p); err != nil {
 			return nil, err
 		}
-		if method == proto.MFsList {
+		switch method {
+		case proto.MFsList:
 			return s.fsList(p.Path)
+		case proto.MFsBytes:
+			rel, data, err := s.readFile(p.Path)
+			return proto.FsBytes{Path: rel, Data: data}, err
 		}
 		return s.fsRead(p.Path)
 	case proto.MGitStatus:

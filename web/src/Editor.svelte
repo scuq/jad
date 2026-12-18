@@ -4,6 +4,7 @@
   import { errorText, send } from "./lib/auth";
   import { changedSince, dirsToRefresh, type FileChanges, join } from "./lib/editor";
   import { changedDirs, codeClass, codes, type GitStatus } from "./lib/git";
+  import { previewKind, previewURL } from "./lib/preview";
   import type { Realtime } from "./lib/realtime";
   import type { Repo } from "./lib/types";
 
@@ -51,6 +52,9 @@
   let gitCodes = $derived(codes(git.files));
   let gitDirs = $derived(changedDirs(git.files));
   let gitTimer: ReturnType<typeof setTimeout> | undefined;
+  let previewPath = $state<string | null>(null);
+  let previewSrc = $state("");
+  let previewVersion = 0;
 
   let dirs = $state<Record<string, Entry[]>>({});
   let expanded = $state<Record<string, boolean>>({ ".": true });
@@ -149,6 +153,40 @@
     }
     treeGen = fc.gen;
     gitSoon();
+    if (previewPath && changedSince(previewPath, previewGen, fc)) {
+      void showPreview(previewPath);
+    }
+    previewGen = fc.gen;
+  }
+
+  let previewGen = 0;
+
+  /** Shows the preview of a file beside the editor, from the preview origin. */
+  async function showPreview(path: string): Promise<void> {
+    try {
+      previewVersion++;
+      previewSrc = await previewURL(repo.id, path, previewVersion);
+      previewPath = path;
+    } catch (e) {
+      error = `Preview ${path}: ${(e as Error).message}`;
+    }
+  }
+
+  function togglePreview(): void {
+    if (previewPath && previewPath === current) {
+      previewPath = null;
+    } else if (current) {
+      void showPreview(current);
+    }
+  }
+
+  /** Opens a file: an image in the preview, each other file in a tab. */
+  function openEntry(path: string): void {
+    if (previewKind(path) === "image") {
+      void showPreview(path);
+    } else {
+      void openFile(path);
+    }
   }
 
   async function monacoReady(): Promise<M> {
@@ -272,6 +310,9 @@
     t.gen = gen;
     notice = `Saved ${t.path}.`;
     gitSoon();
+    if (previewPath === t.path) {
+      void showPreview(t.path);
+    }
   }
 
   async function resolve(choice: "reload" | "overwrite"): Promise<void> {
@@ -379,7 +420,7 @@
           </button>
           {#if expanded[full]}{@render tree(full)}{/if}
         {:else}
-          <button class="row file" class:current={full === current} onclick={() => openFile(full)} title={full}>
+          <button class="row file" class:current={full === current} onclick={() => openEntry(full)} title={full}>
             {e.name}{#if e.symlink}<span class="muted"> →</span>{/if}
             {#if gitCodes[full]}<span class="git {codeClass(gitCodes[full] ?? '')}">{gitCodes[full]}</span>{/if}
           </button>
@@ -426,6 +467,9 @@
         </span>
       {/each}
       <span class="spacer"></span>
+      {#if current && previewKind(current) === "markdown"}
+        <button class="difft" class:on={previewPath === current} onclick={togglePreview} title="Show the rendered file beside the text">Preview</button>
+      {/if}
       {#if current && git.repo}
         <button class="difft" class:on={diffing} onclick={toggleDiff} title="Compare the file with HEAD">{diffing ? "Edit" : "Diff"}</button>
       {/if}
@@ -433,8 +477,20 @@
       {#if notice}<span class="ok">{notice}</span>{/if}
       {#if error}<span class="error" role="alert">{error}</span>{/if}
     </div>
-    <div class="host" class:hidden={diffing} bind:this={host}></div>
-    <div class="host" class:hidden={!diffing} bind:this={diffHost}></div>
+    <div class="body">
+      <div class="host" class:hidden={diffing} bind:this={host}></div>
+      <div class="host" class:hidden={!diffing} bind:this={diffHost}></div>
+      {#if previewPath}
+        <aside class="preview" aria-label="Preview of {previewPath}">
+          <div class="phead">
+            <span class="muted" title={previewPath}>Preview: {previewPath}</span>
+            <span class="spacer"></span>
+            <button class="x" aria-label="Close the preview" onclick={() => (previewPath = null)}>×</button>
+          </div>
+          <iframe title="Preview of {previewPath}" src={previewSrc} sandbox="" referrerpolicy="no-referrer"></iframe>
+        </aside>
+      {/if}
+    </div>
     {#if tabs.length === 0}
       <p class="muted hint">Select a file. Ctrl-S saves. F1 lists the commands of the editor.</p>
     {/if}
@@ -605,9 +661,37 @@
   .pad {
     padding: var(--space-1) var(--space-2);
   }
+  .body {
+    flex: 1;
+    display: flex;
+    min-height: 0;
+  }
   .host {
     flex: 1;
     min-height: 0;
+    min-width: 0;
+  }
+  .preview {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    border-left: 1px solid var(--border);
+  }
+  .phead {
+    display: flex;
+    align-items: center;
+    padding: 0 var(--space-1) 0 var(--space-2);
+    height: var(--row);
+    border-bottom: 1px solid var(--border);
+  }
+  .phead .spacer {
+    flex: 1;
+  }
+  iframe {
+    flex: 1;
+    border: 0;
+    background: var(--bg);
   }
   .hint {
     position: absolute;

@@ -46,15 +46,18 @@ type Options struct {
 // style-src-attr permits inline style attributes, because Monaco writes
 // the position of its lines and its gutter into the markup. Without it,
 // the line numbers and the text of the editor do not line up. A style
-// attribute cannot run script.
-const csp = "default-src 'self'; script-src 'self'; style-src 'self'; " +
-	"style-src-elem 'self' 'unsafe-inline'; style-src-attr 'unsafe-inline'; " +
-	"img-src 'self' data: blob:; font-src 'self'; " +
-	"connect-src 'self'; worker-src 'self'; object-src 'none'; base-uri 'none'; " +
-	"form-action 'self'; frame-ancestors 'none'"
+// attribute cannot run script. frame-src permits only the preview origin,
+// so a link in a preview cannot load another site into the frame.
+func cspFor(port int) string {
+	return "default-src 'self'; script-src 'self'; style-src 'self'; " +
+		"style-src-elem 'self' 'unsafe-inline'; style-src-attr 'unsafe-inline'; " +
+		"img-src 'self' data: blob:; font-src 'self'; " +
+		"connect-src 'self'; worker-src 'self'; object-src 'none'; base-uri 'none'; " +
+		fmt.Sprintf("frame-src https://127.0.0.1:%[1]d https://localhost:%[1]d; ", port+1) +
+		"form-action 'self'; frame-ancestors 'none'"
+}
 
 var securityHeaders = [][2]string{
-	{"Content-Security-Policy", csp},
 	{"Cross-Origin-Opener-Policy", "same-origin"},
 	{"Cross-Origin-Embedder-Policy", "require-corp"},
 	{"Cross-Origin-Resource-Policy", "same-origin"},
@@ -65,6 +68,7 @@ var securityHeaders = [][2]string{
 
 type server struct {
 	opt     Options
+	csp     string
 	hosts   map[string]bool
 	loginMu sync.Mutex
 }
@@ -80,7 +84,7 @@ func New(opt Options) http.Handler {
 	if opt.Files == nil {
 		opt.Files = FS()
 	}
-	s := &server{opt: opt, hosts: map[string]bool{
+	s := &server{opt: opt, csp: cspFor(opt.Port), hosts: map[string]bool{
 		fmt.Sprintf("127.0.0.1:%d", opt.Port): true,
 		fmt.Sprintf("localhost:%d", opt.Port): true,
 	}}
@@ -109,6 +113,7 @@ func (s *server) guard(next http.Handler) http.Handler {
 		for _, kv := range securityHeaders {
 			h.Set(kv[0], kv[1])
 		}
+		h.Set("Content-Security-Policy", s.csp)
 		if !s.hosts[strings.ToLower(r.Host)] {
 			http.Error(w, "unknown host", http.StatusMisdirectedRequest)
 			return
@@ -254,7 +259,7 @@ func (s *server) me(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusUnauthorized, "not logged in")
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"user": s.opt.User, "expires": sess.Expires.UTC()})
+	writeJSON(w, http.StatusOK, map[string]any{"user": s.opt.User, "expires": sess.Expires.UTC(), "preview_port": s.opt.Port + 1})
 }
 
 func (s *server) require(next http.Handler) http.Handler {

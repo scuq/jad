@@ -21,3 +21,17 @@ describe("git helpers", () => {
     expect(codeClass("U")).toBe("conflict");
   });
 });
+
+import { encodePath, previewKind } from "./preview";
+
+describe("preview helpers", () => {
+  it("know the kinds", () => {
+    expect(previewKind("docs/README.md")).toBe("markdown");
+    expect(previewKind("a/B.PNG")).toBe("image");
+    expect(previewKind("x.md/main.go")).toBeNull();
+    expect(previewKind("Makefile")).toBeNull();
+  });
+  it("encode the parts of a path", () => {
+    expect(encodePath("a b/c#d.md")).toBe("a%20b/c%23d.md");
+  });
+});

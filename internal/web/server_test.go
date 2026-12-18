@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/binary"
 	"encoding/json"
+	"fmt"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -164,6 +165,10 @@ func TestHostOriginHeadersAndFiles(t *testing.T) {
 		if !strings.Contains(csp, want) {
 			t.Errorf("CSP %q has no %q", csp, want)
 		}
+	}
+	port, _ := strconv.Atoi(e.host[strings.LastIndex(e.host, ":")+1:])
+	if !strings.Contains(csp, fmt.Sprintf("frame-src https://127.0.0.1:%d https://localhost:%d;", port+1, port+1)) {
+		t.Errorf("CSP %q does not limit frames to the preview origin", csp)
 	}
 	if strings.Contains(csp, "unsafe-eval") || r.Header.Get("X-Frame-Options") != "DENY" {
 		t.Errorf("headers %v", r.Header)

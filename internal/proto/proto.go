@@ -323,3 +323,13 @@ type GitHead struct {
 	Content string `json:"content"`
 	New     bool   `json:"new,omitempty"`
 }
+
+// MFsBytes reads a file of any content, for a preview: FsPath -> FsBytes.
+const MFsBytes = "fs.bytes"
+
+// FsBytes is the content of a file as bytes. JSON sends it as base64, so a
+// file of MaxFile bytes fits in a frame.
+type FsBytes struct {
+	Path string `json:"path"`
+	Data []byte `json:"data"`
+}

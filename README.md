@@ -6,7 +6,7 @@ aditor runs Claude Code, Codex, and a shell in one rootless podman container per
 The daemon, containers, egress proxy, secrets, and agent logins work from the command line.
 A container reaches the network and the secrets only through the daemon, with rules and grants that end.
 The web interface on `127.0.0.1:7433` shows repos, terminals, an editor with git changes, network rules, secrets, and folders.
-Previews and language servers come next.
+Language servers come next.
 Build the image with `aditor image build` first.
 
 ## Usage
@@ -267,7 +267,8 @@ It permits inline styles, because the terminal and the editor position their tex
 
 The page has two WebSockets.
 `/ws` sends the state of each subscribed topic after each change.
-The topics are the repos, the egress and secret requests, the secrets, and the rules, the log, the grants, the folders, the files, and the sessions of each repo.
+The topics for all repos are the repos, the egress and secret requests, and the secrets.
+The topics of each repo are its rules, log, grants, folders, files, and sessions.
 `/ws/term` carries the terminals of all repos.
 The daemon keeps the last 512 KiB of output of each session, so a page that attaches again gets the screen back.
 After a restart of the daemon, each guest sends its buffer again.
@@ -324,6 +325,23 @@ Choose a folder opens the folder dialog, and the grant takes the access and the 
 The dialog shows the reason of a refusal.
 The Settings view sets the git mode of the repo.
 
+### Previews
+
+The daemon serves previews of Markdown files and images on a second origin: the port after the port of the web interface.
+A page of a repo never shows in the origin of the web interface, because a script there could use your session.
+
+- Preview in the tab bar of a Markdown file shows the rendered file beside the text.
+- A click on an image file in the tree shows the image there.
+- The preview loads again after each save and each change of the file on disk.
+
+The page asks the daemon for a token for the repo, which ends after one hour or at the stop of the container.
+A preview URL is `https://127.0.0.1:7434/TOKEN/PATH`, and the token is the only access control of that origin.
+The guest reads the file, so the path rules of the editor apply, and an image can have up to 512 KiB.
+The Markdown renderer drops raw HTML and links with a `javascript:` URL.
+Each answer has a CSP with `sandbox` and `default-src 'none'`.
+So the page runs no script, has no origin of its own, and loads images only from the preview origin.
+The CSP `frame-src` of the web interface permits only the preview origin, so a link in a preview cannot load another site into the frame.
+
 ### Stop and start
 
 `stop` stops and removes the container.
@@ -332,7 +350,7 @@ The home volume and the scratch directory keep their content for the next `start
 ## Options
 
 `--listen` *addr*
-: With `daemon`, the address and port of the web interface. It must be a loopback address. The default is `127.0.0.1:7433`.
+: With `daemon`, the address and port of the web interface. It must be a loopback address. The default is `127.0.0.1:7433`. The previews use the next port, `7434` by default.
 
 `--pam-service` *name*
 : With `daemon`, the PAM service of the password login. The default is `aditor`.
@@ -488,6 +506,7 @@ $ printf 'auth required pam_unix.so\naccount required pam_unix.so\n' | sudo tee 
 - A restart of the daemon closes all open proxy connections. The rules stay.
 - A process that read a secret can keep it after the grant ends. Revoke ends the next read, not the copies.
 - A process with an open file or its working directory in a folder keeps that access after the grant ends. The daemon detaches the mount lazily.
+- A preview link works for each program that has it, until its token ends. The page does not show the link, and it sends no referrer.
 - A read-only folder grant needs util-linux 2.39 or later on the host. With an older version, each read-only grant fails.
 - A process with a writable grant of a directory can replace a subdirectory with a symlink. If it does so after the check of a grant of that subdirectory, the mount follows the symlink. Give a writable grant only for a directory whose subdirectories you do not grant later.
 - A container keeps the guest of the aditor version that started it. After an update, a new feature of the guest, such as `creds` or the search, fails with "unknown method" until you stop and start the container.

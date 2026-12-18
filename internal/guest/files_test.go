@@ -52,6 +52,14 @@ func TestReadListAndRefusals(t *testing.T) {
 			t.Errorf("fsRead(%q) accepted", p)
 		}
 	}
+	if _, data, err := s.readFile("bin"); err != nil || len(data) != 3 {
+		t.Errorf("readFile(bin) = %v, %v", data, err)
+	}
+	for _, p := range []string{"out/secret", "big", "src"} {
+		if _, _, err := s.readFile(p); err == nil {
+			t.Errorf("readFile(%q) accepted", p)
+		}
+	}
 	if _, err := s.fsList("out"); err == nil {
 		t.Error("fsList followed a link out of the work directory")
 	}

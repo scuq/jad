@@ -19,6 +19,7 @@ import (
 	"github.com/scuq/aditor/internal/pam"
 	"github.com/scuq/aditor/internal/paths"
 	"github.com/scuq/aditor/internal/podman"
+	"github.com/scuq/aditor/internal/preview"
 	"github.com/scuq/aditor/internal/realtime"
 	"github.com/scuq/aditor/internal/tlsca"
 	"github.com/scuq/aditor/internal/web"
@@ -38,7 +39,7 @@ func cmdDaemon(args []string) int {
 		return 2
 	}
 	addr, err := netip.ParseAddrPort(*listen)
-	if err != nil || !addr.Addr().IsLoopback() || addr.Port() == 0 {
+	if err != nil || !addr.Addr().IsLoopback() || addr.Port() == 0 || addr.Port() == 65535 {
 		return fail("--listen must be a loopback address and a port, for example %s", defaultListen)
 	}
 	log := slog.New(slog.NewTextHandler(os.Stderr, nil))
@@ -80,6 +81,30 @@ func cmdDaemon(args []string) int {
 	}
 
 	port := int(addr.Port())
+	// The previews have an origin of their own: the next port.
+	paddr := netip.AddrPortFrom(addr.Addr(), addr.Port()+1)
+	pln, err := net.Listen("tcp", paddr.String())
+	if err != nil {
+		_ = wln.Close()
+		d.Close()
+		_ = ln.Close()
+		return fail("preview origin: %v", err)
+	}
+	psrv := &http.Server{
+		Handler: preview.Handler(preview.Options{
+			Tokens: d.Previews(), Files: d, Port: port + 1, UIPort: port, Log: log,
+		}),
+		TLSConfig:         ca.TLSConfig(),
+		ReadHeaderTimeout: 10 * time.Second,
+		IdleTimeout:       2 * time.Minute,
+		ErrorLog:          slog.NewLogLogger(log.Handler(), slog.LevelDebug),
+	}
+	go func() {
+		if err := psrv.ServeTLS(pln, "", ""); err != nil && !errors.Is(err, http.ErrServerClosed) {
+			log.Error("preview origin", "err", err)
+			stop()
+		}
+	}()
 	sessions := auth.NewStore()
 	audit := func(actor string) func(string, map[string]any, error) {
 		return func(action string, detail map[string]any, err error) { d.Record(actor, action, "", detail, err) }
@@ -137,6 +162,7 @@ func cmdDaemon(args []string) int {
 	sctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	_ = wsrv.Shutdown(sctx)
+	_ = psrv.Shutdown(sctx)
 	_ = srv.Shutdown(sctx)
 	// The containers keep running. Their guests connect to the next daemon.
 	d.Close()

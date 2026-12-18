@@ -58,6 +58,7 @@ func (d *Daemon) Handler() http.Handler {
 	mux.HandleFunc("GET /v1/login-kinds", d.hLoginKinds)
 	mux.HandleFunc("PUT /v1/repos/{id}/git-mode", d.hGitMode)
 	mux.HandleFunc("GET /v1/repos/{id}/folders", d.hFolders)
+	mux.HandleFunc("POST /v1/repos/{id}/preview", d.hPreview)
 	mux.HandleFunc("POST /v1/repos/{id}/folders", d.hGrantFolder)
 	mux.HandleFunc("DELETE /v1/repos/{id}/folders/{grant}", d.hRevokeFolder)
 	mux.HandleFunc("POST /v1/repos/{id}/folders/{grant}/extend", d.hExtendFolder)
@@ -664,4 +665,14 @@ func (d *Daemon) hExtendFolder(w http.ResponseWriter, r *http.Request) {
 	}
 	d.changed(TopicFolders + "/" + id)
 	writeJSON(w, http.StatusOK, g)
+}
+
+// hPreview gives a token of the preview origin for the repo.
+func (d *Daemon) hPreview(w http.ResponseWriter, r *http.Request) {
+	id, ok := d.repo(w, r)
+	if !ok {
+		return
+	}
+	tok, until := d.previews.Issue(id)
+	writeJSON(w, http.StatusCreated, map[string]any{"token": tok, "until": until.UTC()})
 }
