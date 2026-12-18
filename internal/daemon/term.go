@@ -249,7 +249,7 @@ func (d *Daemon) Chat(ctx context.Context, repo string, id uint32, cmd proto.Cha
 	// The audit log never gets the text, the names or the content of files.
 	switch cmd.Op {
 	case proto.ChatPerm:
-		d.record("user", "chat.perm", repo, map[string]any{"session": id, "request": cutAudit(cmd.Request), "allow": cmd.Allow}, err)
+		d.record("user", "chat.perm", repo, map[string]any{"session": id, "request": cutAudit(cmd.Request), "allow": cmd.Allow, "answers": len(cmd.Answers)}, err)
 	case proto.ChatMode:
 		d.record("user", "chat.mode", repo, map[string]any{"session": id, "mode": cutAudit(cmd.Mode)}, err)
 	case proto.ChatModel:

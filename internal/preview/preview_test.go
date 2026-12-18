@@ -103,3 +103,44 @@ func TestPreview(t *testing.T) {
 		t.Error("DropRepo kept the token")
 	}
 }
+
+func TestPreviewDoc(t *testing.T) {
+	tokens := NewTokens()
+	fs := files{"r1/img.png": "\x89PNG", "r1/a.md": "# File"}
+	h := Handler(Options{Tokens: tokens, Files: fs, Port: 7434, UIPort: 7433})
+	tok, _, err := tokens.IssueDoc("r1", "Plan <1>", "# Plan\n\n<script>alert(1)</script>\n\n![i](img.png)\n")
+	if err != nil {
+		t.Fatal(err)
+	}
+	res, body := get(t, h, "127.0.0.1:7434", "/"+tok+"/plan.md")
+	if res.StatusCode != 200 || !strings.HasPrefix(res.Header.Get("Content-Security-Policy"), "sandbox;") {
+		t.Fatalf("status %d, CSP %q", res.StatusCode, res.Header.Get("Content-Security-Policy"))
+	}
+	if !strings.Contains(body, "<h1>Plan</h1>") || !strings.Contains(body, "<title>Plan &lt;1&gt;</title>") || strings.Contains(body, "<script") {
+		t.Fatalf("render: %s", body)
+	}
+	// A Markdown path shows the text, never the file; images come from the repo.
+	if _, body := get(t, h, "127.0.0.1:7434", "/"+tok+"/a.md"); strings.Contains(body, "File") {
+		t.Fatalf("the doc token showed a file: %s", body)
+	}
+	if _, body := get(t, h, "127.0.0.1:7434", "/"+tok+"/img.png"); body != "\x89PNG" {
+		t.Fatalf("image: %q", body)
+	}
+
+	if _, _, err := tokens.IssueDoc("r1", "big", strings.Repeat("x", DocMax+1)); !errors.Is(err, ErrBadDoc) {
+		t.Fatalf("a text over DocMax: %v", err)
+	}
+	// The tokens with a text are capped; the oldest goes first.
+	file, _ := tokens.Issue("r1")
+	for range maxDocs {
+		if _, _, err := tokens.IssueDoc("r1", "p", "x"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, ok := tokens.Repo(tok); ok {
+		t.Error("the oldest text stayed past maxDocs")
+	}
+	if _, ok := tokens.Repo(file); !ok {
+		t.Error("a text pushed out a file token")
+	}
+}

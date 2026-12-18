@@ -18,6 +18,64 @@ export interface PermItem {
   toolUse: string;
   /** Set when answered here, or when the tool result shows the request is done. */
   answer: "" | "allow" | "deny" | "gone";
+  /** The answers given here to an AskUserQuestion: question text -> answer. */
+  answers?: Record<string, string>;
+}
+
+/** One option of a question of AskUserQuestion. */
+export interface QuestionOption {
+  label: string;
+  description: string;
+  /** A mockup or a code snippet to compare, shown as monospace text. */
+  preview: string;
+}
+
+/** One question of AskUserQuestion. */
+export interface Question {
+  question: string;
+  /** A short label of the question, as Auth method. */
+  header: string;
+  options: QuestionOption[];
+  multiSelect: boolean;
+}
+
+/** Returns the questions of the input of an AskUserQuestion request. A
+ * question without text is left out: no answer could name it. */
+export function questionsOf(input: unknown): Question[] {
+  const qs = obj(input)?.questions;
+  if (!Array.isArray(qs)) {
+    return [];
+  }
+  const out: Question[] = [];
+  for (const q of qs) {
+    const o = obj(q);
+    const question = str(o?.question);
+    if (!o || !question) {
+      continue;
+    }
+    const options: QuestionOption[] = [];
+    for (const op of Array.isArray(o.options) ? o.options : []) {
+      const x = obj(op);
+      const label = str(x?.label);
+      if (x && label) {
+        options.push({ label, description: str(x.description), preview: str(x.preview) });
+      }
+    }
+    out.push({ question, header: str(o.header), options, multiSelect: o.multiSelect === true });
+  }
+  return out;
+}
+
+/** Returns the answer to one question, as Claude reads it: the picked labels
+ * in the order of the options, joined by ", ", and the own text last. "" when
+ * nothing is picked or written. */
+export function answerText(q: Question, picked: string[], other: string): string {
+  const parts = q.options.map((o) => o.label).filter((l) => picked.includes(l));
+  const own = other.trim();
+  if (own) {
+    parts.push(own);
+  }
+  return parts.join(", ");
 }
 
 export interface ToolItem {
@@ -841,7 +899,13 @@ export interface ChatFileUp {
 /** The body of POST /api/v1/repos/ID/sessions/N/chat. */
 export type ChatCmd =
   | { op: "send"; text: string; files?: ChatFileUp[] }
-  | { op: "perm"; request: string; allow: boolean; message?: string }
+  | {
+      op: "perm";
+      request: string;
+      allow: boolean;
+      message?: string;
+      answers?: Record<string, string>;
+    }
   | { op: "interrupt" }
   | { op: "mode"; mode: string }
   | { op: "model"; model: string }

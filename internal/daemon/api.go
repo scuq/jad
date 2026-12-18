@@ -12,6 +12,7 @@ import (
 	"github.com/scuq/jad/internal/egress"
 	"github.com/scuq/jad/internal/folder"
 	"github.com/scuq/jad/internal/guestbin"
+	"github.com/scuq/jad/internal/preview"
 	"github.com/scuq/jad/internal/proto"
 	"github.com/scuq/jad/internal/registry"
 	"github.com/scuq/jad/internal/secret"
@@ -72,6 +73,7 @@ func (d *Daemon) Handler() http.Handler {
 	mux.HandleFunc("PUT /v1/repos/{id}/skills", d.hSkills)
 	mux.HandleFunc("GET /v1/repos/{id}/folders", d.hFolders)
 	mux.HandleFunc("POST /v1/repos/{id}/preview", d.hPreview)
+	mux.HandleFunc("POST /v1/repos/{id}/preview/doc", d.hPreviewDoc)
 	mux.HandleFunc("POST /v1/repos/{id}/folders", d.hGrantFolder)
 	mux.HandleFunc("DELETE /v1/repos/{id}/folders/{grant}", d.hRevokeFolder)
 	mux.HandleFunc("POST /v1/repos/{id}/folders/{grant}/extend", d.hExtendFolder)
@@ -107,6 +109,7 @@ const chatBodyMax = 2 << 20
 var ownLimit = map[string]bool{
 	"POST /v1/repos/{id}/sessions/{session}/chat": true,
 	"PUT /v1/repos/{id}/file":                     true,
+	"POST /v1/repos/{id}/preview/doc":             true,
 	"PUT /v1/secrets/{name}":                      true,
 }
 
@@ -131,7 +134,8 @@ func writeErr(w http.ResponseWriter, err error) {
 		code = http.StatusNotFound
 	case errors.Is(err, registry.ErrBadPath), errors.Is(err, ErrBadKind), errors.Is(err, egress.ErrBadInput),
 		errors.Is(err, secret.ErrBadInput), errors.Is(err, ErrBadLogin), errors.Is(err, registry.ErrBadGitMode), errors.Is(err, ErrBadSkills),
-		errors.Is(err, ErrFile), errors.Is(err, folder.ErrRefused), errors.Is(err, folder.ErrBadInput), errors.Is(err, ErrChat):
+		errors.Is(err, ErrFile), errors.Is(err, folder.ErrRefused), errors.Is(err, folder.ErrBadInput), errors.Is(err, ErrChat),
+		errors.Is(err, preview.ErrBadDoc):
 		code = http.StatusBadRequest
 	case errors.Is(err, egress.ErrNoRule), errors.Is(err, egress.ErrNoRequest),
 		errors.Is(err, secret.ErrNoSecret), errors.Is(err, secret.ErrNoGrant),
@@ -270,16 +274,17 @@ func (d *Daemon) hChat(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var in struct {
-		Op      string           `json:"op"`
-		Text    string           `json:"text"`
-		Files   []proto.ChatFile `json:"files"`
-		Request string           `json:"request"`
-		Allow   bool             `json:"allow"`
-		Message string           `json:"message"`
-		Mode    string           `json:"mode"`
-		Model   string           `json:"model"`
-		Effort  string           `json:"effort"`
-		On      bool             `json:"on"`
+		Op      string            `json:"op"`
+		Text    string            `json:"text"`
+		Files   []proto.ChatFile  `json:"files"`
+		Request string            `json:"request"`
+		Allow   bool              `json:"allow"`
+		Message string            `json:"message"`
+		Answers map[string]string `json:"answers"`
+		Mode    string            `json:"mode"`
+		Model   string            `json:"model"`
+		Effort  string            `json:"effort"`
+		On      bool              `json:"on"`
 	}
 	r.Body = http.MaxBytesReader(w, r.Body, chatBodyMax)
 	if err := readJSON(r, &in); err != nil {
@@ -287,7 +292,7 @@ func (d *Daemon) hChat(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	cmd := proto.ChatCmd{
-		Op: in.Op, Text: in.Text, Files: in.Files, Request: in.Request, Allow: in.Allow, Message: in.Message,
+		Op: in.Op, Text: in.Text, Files: in.Files, Request: in.Request, Allow: in.Allow, Message: in.Message, Answers: in.Answers,
 		Mode: in.Mode, Model: in.Model, Effort: in.Effort, On: in.On,
 	}
 	if err := d.Chat(r.Context(), r.PathValue("id"), n, cmd); err != nil {
@@ -912,5 +917,30 @@ func (d *Daemon) hPreview(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	tok, until := d.previews.Issue(id)
+	writeJSON(w, http.StatusCreated, map[string]any{"token": tok, "until": until.UTC()})
+}
+
+// hPreviewDoc keeps a Markdown text of the browser, as the plan of a chat,
+// for an hour and gives the token of its preview. The text never becomes a
+// file of the repo.
+func (d *Daemon) hPreviewDoc(w http.ResponseWriter, r *http.Request) {
+	id, ok := d.repo(w, r)
+	if !ok {
+		return
+	}
+	var in struct {
+		Name     string `json:"name"`
+		Markdown string `json:"markdown"`
+	}
+	r.Body = http.MaxBytesReader(w, r.Body, 4*preview.DocMax)
+	if err := readJSON(r, &in); err != nil {
+		writeErr(w, err)
+		return
+	}
+	tok, until, err := d.previews.IssueDoc(id, in.Name, in.Markdown)
+	if err != nil {
+		writeErr(w, err)
+		return
+	}
 	writeJSON(w, http.StatusCreated, map[string]any{"token": tok, "until": until.UTC()})
 }

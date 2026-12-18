@@ -51,6 +51,8 @@ var chatModelValue = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._:\[\]-]{0,99}$`
 const (
 	chatTextMax    = 256 << 10 // one message of the user
 	chatPendingMax = 64        // open permission requests
+	chatAnswersMax = 16        // answers of one AskUserQuestion
+	chatAnswerMax  = 4096      // bytes of one question or answer
 	chatLineMax    = 1 << 20   // a longer output line is skipped
 	chatFilesMax   = 8         // files of one message
 	chatFilesBytes = 512 << 10 // the decoded bytes of all files of one message
@@ -80,6 +82,7 @@ type chat struct {
 
 	mu      sync.Mutex
 	pending map[string]json.RawMessage // request_id of can_use_tool -> the tool input
+	asks    map[string]bool            // request_ids of AskUserQuestion: the only ones that take answers
 	own     map[string]ownReq          // request_id of an own control request
 	names   [][]string                 // FIFO of the image names of sent messages
 	state   proto.ChatState
@@ -91,7 +94,7 @@ type chat struct {
 
 func newChat(in io.WriteCloser) *chat {
 	return &chat{
-		in: in, pending: map[string]json.RawMessage{}, own: map[string]ownReq{},
+		in: in, pending: map[string]json.RawMessage{}, asks: map[string]bool{}, own: map[string]ownReq{},
 		state: proto.ChatState{Models: []proto.ChatModelInfo{}},
 	}
 }
@@ -210,6 +213,7 @@ func (c *chat) filterLine(out, line []byte) []byte {
 		c.noteRequest(h)
 	case "control_cancel_request":
 		delete(c.pending, str(h.RequestID))
+		delete(c.asks, str(h.RequestID))
 	case "control_response":
 		if consumed, extra := c.ownResponse(h.Response); consumed {
 			return append(out, extra...)
@@ -250,8 +254,9 @@ func (c *chat) filterLine(out, line []byte) []byte {
 // of the user can allow exactly the call that Claude asked for.
 func (c *chat) noteRequest(h lineHead) {
 	var r struct {
-		Subtype string          `json:"subtype"`
-		Input   json.RawMessage `json:"input"`
+		Subtype  string          `json:"subtype"`
+		ToolName string          `json:"tool_name"`
+		Input    json.RawMessage `json:"input"`
 	}
 	id := str(h.RequestID)
 	if json.Unmarshal(h.Request, &r) != nil || r.Subtype != "can_use_tool" || id == "" {
@@ -265,6 +270,9 @@ func (c *chat) noteRequest(h lineHead) {
 		in = json.RawMessage(`{}`)
 	}
 	c.pending[id] = in
+	if r.ToolName == "AskUserQuestion" {
+		c.asks[id] = true
+	}
 }
 
 // popNames takes the oldest names of the FIFO, for the images of one replay
@@ -567,6 +575,31 @@ var (
 	ErrChatRequest = errors.New("chat: no open permission request with this id")
 )
 
+// withAnswers returns the input of an AskUserQuestion request with the
+// answers of the user added. Claude reads answers as question text -> the
+// label of the picked option, or the own text of the user; the labels of a
+// multiple choice are joined by ", ".
+func withAnswers(in json.RawMessage, answers map[string]string) (json.RawMessage, error) {
+	if len(answers) > chatAnswersMax {
+		return nil, fmt.Errorf("%w: at most %d answers", ErrChatCmd, chatAnswersMax)
+	}
+	for q, a := range answers {
+		if q == "" || len(q) > chatAnswerMax || len(a) > chatAnswerMax {
+			return nil, fmt.Errorf("%w: a question and an answer of at most %d bytes", ErrChatCmd, chatAnswerMax)
+		}
+	}
+	var m map[string]json.RawMessage
+	if err := json.Unmarshal(in, &m); err != nil || m == nil {
+		return nil, fmt.Errorf("%w: the request has no object input", ErrChatCmd)
+	}
+	b, err := json.Marshal(answers)
+	if err != nil {
+		return nil, err
+	}
+	m["answers"] = b
+	return json.Marshal(m)
+}
+
 // inputLine returns the stdin line for cmd.
 func (c *chat) inputLine(cmd proto.ChatCmd) ([]byte, error) {
 	line, _, _, err := c.build(cmd)
@@ -582,10 +615,20 @@ func (c *chat) build(cmd proto.ChatCmd) (line []byte, id string, images []string
 	case proto.ChatPerm:
 		c.mu.Lock()
 		in, ok := c.pending[cmd.Request]
-		delete(c.pending, cmd.Request)
+		ask := c.asks[cmd.Request]
 		c.mu.Unlock()
 		if !ok {
 			return nil, "", nil, ErrChatRequest
+		}
+		// A bad command leaves the request open, for a second try.
+		if len(cmd.Answers) > 0 {
+			if !ask {
+				return nil, "", nil, fmt.Errorf("%w: answers only for AskUserQuestion", ErrChatCmd)
+			}
+			var err error
+			if in, err = withAnswers(in, cmd.Answers); err != nil {
+				return nil, "", nil, err
+			}
 		}
 		var r map[string]any
 		if cmd.Allow {
@@ -601,7 +644,18 @@ func (c *chat) build(cmd proto.ChatCmd) (line []byte, id string, images []string
 			"type":     "control_response",
 			"response": map[string]any{"subtype": "success", "request_id": cmd.Request, "response": r},
 		})
-		return line, "", nil, err
+		if err != nil {
+			return nil, "", nil, err
+		}
+		c.mu.Lock()
+		_, ok = c.pending[cmd.Request]
+		delete(c.pending, cmd.Request)
+		delete(c.asks, cmd.Request)
+		c.mu.Unlock()
+		if !ok {
+			return nil, "", nil, ErrChatRequest // a second answer at the same time
+		}
+		return line, "", nil, nil
 	case proto.ChatInterrupt:
 		line, id, err = c.control(ownReq{op: "interrupt"}, map[string]any{"subtype": "interrupt"})
 		return line, id, nil, err

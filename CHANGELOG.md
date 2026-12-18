@@ -6,6 +6,15 @@ Before 1.0.0, a minor version may break the command line, the state files, or th
 
 ## [Unreleased]
 
+### Added
+
+- A question card in the chat for AskUserQuestion: the options of each question, multiple choice, an own answer, the preview of an option, and Skip. Claude gets the answers (ADR-013).
+- Open preview on a plan in the chat: the plan rendered as Markdown in a dialog, from the preview origin.
+
+### Fixed
+
+- An Allow on AskUserQuestion sent no answers, so Claude went on as if the user did not answer.
+
 ## [0.1.1] - 2026-12-18
 
 ### Added

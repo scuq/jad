@@ -76,6 +76,8 @@ It can read the key file, the state, and the audit log, and it can use `daemon.s
 | Another site uses the session | `SameSite=Strict` cookie, and a check of `Origin` on each change and each WebSocket | Unit tests of `internal/web` |
 | DNS rebinding | The daemon refuses each `Host` except `127.0.0.1:PORT` and `localhost:PORT` | Same tests |
 | Repo content runs script with the session | No repo content renders as HTML in the origin of the web interface. Previews come from another port, with a CSP `sandbox` and no script | `TestPreview` in `internal/preview` |
+| A plan of Claude runs script with the session | The plan preview renders on the preview origin with the same CSP, not in the web interface | `TestPreviewDoc` in `internal/preview` |
+| Answers to questions change another tool call | The guest adds answers only to an open AskUserQuestion request, and only the key `answers` | `TestChatAnswers` in `internal/guest` |
 | A preview loads another site into the frame | The CSP `frame-src` of the page permits only the preview origin | Unit tests of `internal/web` |
 | A language server changes files or runs commands | The page refuses `workspace/applyEdit` and renders hover text with no HTML and no command links | Unit tests of `web/src/lib/lsp.ts` |
 | A password guess | PAM checks it, with a delay of 2 seconds and a growing lock after 5 failures | Unit tests of `internal/auth` |

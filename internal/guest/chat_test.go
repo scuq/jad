@@ -615,3 +615,32 @@ func TestSpinnerVerbsLimits(t *testing.T) {
 		t.Fatalf("got %q", v)
 	}
 }
+
+func TestChatAnswers(t *testing.T) {
+	c := newChat(&nopWriter{})
+	c.output([]byte(`{"type":"control_request","request_id":"q1","request":{"subtype":"can_use_tool","tool_name":"AskUserQuestion","input":{"questions":[{"question":"Which?","options":[{"label":"A"}]}]}}}` + "\n"))
+	c.output([]byte(`{"type":"control_request","request_id":"b1","request":{"subtype":"can_use_tool","tool_name":"Bash","input":{"command":"ls"}}}` + "\n"))
+
+	// Answers are only for AskUserQuestion, and the request stays open.
+	if _, err := c.inputLine(proto.ChatCmd{Op: proto.ChatPerm, Request: "b1", Allow: true, Answers: map[string]string{"x": "y"}}); !errors.Is(err, ErrChatCmd) {
+		t.Fatalf("answers for Bash: %v", err)
+	}
+	l, err := c.inputLine(proto.ChatCmd{Op: proto.ChatPerm, Request: "b1", Allow: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	jsonEqual(t, l, `{"type":"control_response","response":{"subtype":"success","request_id":"b1","response":{"behavior":"allow","updatedInput":{"command":"ls"}}}}`)
+
+	big := map[string]string{"Which?": strings.Repeat("a", chatAnswerMax+1)}
+	if _, err := c.inputLine(proto.ChatCmd{Op: proto.ChatPerm, Request: "q1", Allow: true, Answers: big}); !errors.Is(err, ErrChatCmd) {
+		t.Fatalf("a long answer: %v", err)
+	}
+	l, err = c.inputLine(proto.ChatCmd{Op: proto.ChatPerm, Request: "q1", Allow: true, Answers: map[string]string{"Which?": "A"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	jsonEqual(t, l, `{"type":"control_response","response":{"subtype":"success","request_id":"q1","response":{"behavior":"allow","updatedInput":{"questions":[{"question":"Which?","options":[{"label":"A"}]}],"answers":{"Which?":"A"}}}}}`)
+	if len(c.pending) != 0 || len(c.asks) != 0 {
+		t.Fatalf("open requests %v %v", c.pending, c.asks)
+	}
+}

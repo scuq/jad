@@ -365,6 +365,12 @@ It sets the permission mode: Manual asks before edits and most commands, Accept 
 The chat offers no mode that skips the prompts: the guest refuses `bypassPermissions` and `dontAsk`.
 Shift+Tab in the message box goes to the next mode, and Alt+P switches between Plan and Auto.
 When Claude presents a plan, Approve plan lets it start and Keep planning sends it back.
+Open preview shows the plan rendered as Markdown in a dialog, from the preview origin.
+The daemon keeps the text of that preview in memory for one hour; it never becomes a file of the repo.
+When Claude asks questions (AskUserQuestion), the chat shows a card with the options of each question.
+Pick one option, or more for a question with multiple choice, or type your own answer in Other, then select Answer.
+An option with a preview shows it beside the options.
+Skip tells Claude that you did not answer.
 The menu also sets the effort (Low, Medium, High, Extra high, or Max) and turns Ultracode on or off.
 Ultracode runs multi-agent workflows on each task and uses many more tokens.
 The model button chooses one of the models that Claude offers.
@@ -375,7 +381,7 @@ Resume a past chat, in the + menu, the command palette, or the clock button of t
 A chat that is open in a session cannot be resumed a second time: the click goes to its tab.
 A resumed chat shows at most the last 192 KB of its old messages.
 The page sends only these commands, and the guest writes the input of Claude from them, so a page cannot write raw input to Claude.
-The audit log records each permission answer (`chat.perm`), each change of the mode, model, effort, and Ultracode (`chat.mode`, `chat.model`, `chat.effort`, `chat.ultracode`), and each resume (`chat.resume`).
+The audit log records each permission answer (`chat.perm`, with the number of answers to questions), each change of the mode, model, effort, and Ultracode (`chat.mode`, `chat.model`, `chat.effort`, `chat.ultracode`), and each resume (`chat.resume`).
 For a message with files, `chat.send` records the count, the size, and the media types.
 The audit log never gets the text of a message or the name or content of a file.
 The agent map lists each agent that Claude starts in the chat: its state, its description and type, background or not, the model that it asked for and the model that answers, its tokens, tool uses and time, and its summary.
@@ -516,6 +522,8 @@ The Markdown renderer drops raw HTML and links with a `javascript:` URL.
 Each answer has a CSP with `sandbox` and `default-src 'none'`.
 So the page runs no script, has no origin of its own, and loads images only from the preview origin.
 The CSP `frame-src` of the web interface permits only the preview origin, so a link in a preview cannot load another site into the frame.
+The plan preview of the chat uses a token of its own that shows only the plan text, with the same CSP.
+The daemon keeps at most 16 such texts of up to 256 KiB each, and each ends after one hour.
 
 ### Customize the image
 

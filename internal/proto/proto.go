@@ -172,10 +172,13 @@ type ChatCmd struct {
 	Request string     `json:"request,omitempty"` // perm: the request_id of the can_use_tool request
 	Allow   bool       `json:"allow,omitempty"`   // perm: allow, else deny
 	Message string     `json:"message,omitempty"` // perm: the reason of a deny, for Claude
-	Mode    string     `json:"mode,omitempty"`    // mode: default, acceptEdits, plan or auto
-	Model   string     `json:"model,omitempty"`   // model: a value of ChatState.Models
-	Effort  string     `json:"effort,omitempty"`  // effort: low, medium, high, xhigh or max
-	On      bool       `json:"on,omitempty"`      // ultracode: on or off
+	// Answers of an allow of AskUserQuestion: question text -> answer. The
+	// guest adds them to the input; a guest without the field ignores them.
+	Answers map[string]string `json:"answers,omitempty"`
+	Mode    string            `json:"mode,omitempty"`   // mode: default, acceptEdits, plan or auto
+	Model   string            `json:"model,omitempty"`  // model: a value of ChatState.Models
+	Effort  string            `json:"effort,omitempty"` // effort: low, medium, high, xhigh or max
+	On      bool              `json:"on,omitempty"`     // ultracode: on or off
 }
 
 // ChatFile is one file attached to a message. JSON sends Data as base64.

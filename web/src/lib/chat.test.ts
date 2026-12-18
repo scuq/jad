@@ -5,6 +5,7 @@ import {
   agentModel,
   agentUsage,
   ago,
+  answerText,
   applyLine,
   type ChatModel,
   cacheState,
@@ -21,6 +22,7 @@ import {
   nextMode,
   parts,
   planAuto,
+  questionsOf,
   resultMax,
   safeName,
   sendMax,
@@ -786,5 +788,50 @@ describe("workVerb", () => {
     expect(st.verbs).toEqual({ mode: "replace", words: ["Zorping"] });
     applyLine(st, JSON.stringify({ type: "jad_state" }));
     expect(st.verbs).toBeNull();
+  });
+});
+
+describe("questions", () => {
+  const input = {
+    questions: [
+      {
+        question: "Which tag?",
+        header: "Version",
+        options: [
+          { label: "v0.2.0", description: "minor" },
+          { label: "v0.1.1", preview: "x" },
+          { nope: 1 },
+        ],
+        multiSelect: false,
+      },
+      { header: "no text" },
+      {
+        question: "Which parts?",
+        options: [{ label: "a" }, { label: "b" }, { label: "c" }],
+        multiSelect: true,
+      },
+    ],
+  };
+
+  it("reads the questions and drops the broken ones", () => {
+    const qs = questionsOf(input);
+    expect(qs.map((q) => q.question)).toEqual(["Which tag?", "Which parts?"]);
+    expect(qs[0]?.options).toEqual([
+      { label: "v0.2.0", description: "minor", preview: "" },
+      { label: "v0.1.1", description: "", preview: "x" },
+    ]);
+    expect(qs[1]?.multiSelect).toBe(true);
+    expect(questionsOf(null)).toEqual([]);
+    expect(questionsOf({ questions: "x" })).toEqual([]);
+  });
+
+  it("joins the picks in the order of the options, the own text last", () => {
+    const [, q] = questionsOf(input);
+    if (!q) {
+      throw new Error("no second question");
+    }
+    expect(answerText(q, ["c", "a"], "")).toBe("a, c");
+    expect(answerText(q, ["b"], "  and d ")).toBe("b, and d");
+    expect(answerText(q, [], " ")).toBe("");
   });
 });

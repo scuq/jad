@@ -9,6 +9,9 @@
   import Paperclip from "@lucide/svelte/icons/paperclip";
   import X from "@lucide/svelte/icons/x";
   import { errorText, send } from "./lib/auth";
+  import { docPreviewURL } from "./lib/preview";
+  import PlanPreview from "./PlanPreview.svelte";
+  import QuestionCard from "./QuestionCard.svelte";
   import {
     agentModel,
     agentUsage,
@@ -314,6 +317,28 @@
     }
   }
 
+  /** Answers an AskUserQuestion request with the picks of the user. */
+  async function answerQuestions(p: PermItem, answers: Record<string, string>): Promise<boolean> {
+    if (await cmd({ op: "perm", request: p.request, allow: true, answers })) {
+      p.answer = "allow";
+      p.answers = answers;
+      return true;
+    }
+    return false;
+  }
+
+  // The plan in the preview dialog: its item and the URL of the rendered text.
+  let planView = $state<{ item: PermItem; src: string } | null>(null);
+
+  async function previewPlan(p: PermItem): Promise<void> {
+    error = "";
+    try {
+      planView = { item: p, src: await docPreviewURL(repo, "Plan", planOf(p.input)) };
+    } catch (e) {
+      error = `Plan preview: ${e instanceof Error ? e.message : String(e)}`;
+    }
+  }
+
   function json(v: unknown): string {
     try {
       return JSON.stringify(v, null, 2) ?? "";
@@ -597,11 +622,28 @@
             <div class="row">
               <button class="allow" onclick={() => answer(it, true)}>Approve plan</button>
               <button onclick={() => answer(it, false, "The user wants to keep planning.")}>Keep planning</button>
+              <span class="spacer"></span>
+              <button onclick={() => previewPlan(it)} title="Show the plan rendered as Markdown">Open preview</button>
             </div>
           {:else}
-            <div class="muted">{it.answer === "allow" ? "Approved" : it.answer === "deny" ? "Kept planning" : "Answered"}</div>
+            <div class="row">
+              <span class="muted">{it.answer === "allow" ? "Approved" : it.answer === "deny" ? "Kept planning" : "Answered"}</span>
+              <span class="spacer"></span>
+              <button onclick={() => previewPlan(it)} title="Show the plan rendered as Markdown">Open preview</button>
+            </div>
           {/if}
         </div>
+      {:else if it.kind === "perm" && it.name === "AskUserQuestion"}
+        <QuestionCard
+          item={it}
+          onanswer={(a) => answerQuestions(it, a)}
+          onskip={() =>
+            answer(
+              it,
+              false,
+              "The user skipped the questions. Ask in the chat or go on with your best judgment, and say which choice you made.",
+            )}
+        />
       {:else if it.kind === "perm"}
         <div class="perm" class:open={it.answer === ""}>
           <div><strong>{it.tool}</strong> asks for permission{it.description ? `: ${it.description}` : ""}</div>
@@ -627,6 +669,16 @@
   </div>
   {#if exited !== null}
     <p class="banner">Claude ended with exit code {exited}.</p>
+  {/if}
+  {#if planView}
+    {@const pv = planView}
+    <PlanPreview
+      src={pv.src}
+      open={pv.item.answer === ""}
+      onapprove={() => answer(pv.item, true)}
+      onkeep={() => answer(pv.item, false, "The user wants to keep planning.")}
+      onclose={() => (planView = null)}
+    />
   {/if}
   {#if error}
     <p class="banner bad" role="alert">{error}</p>
