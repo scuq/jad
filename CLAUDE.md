@@ -31,6 +31,8 @@ Rules
 - Record a decision only when it changes future work. Fill Context, Decision
   and Consequences. Never edit an accepted decision; supersede it.
 - Keep NOW.md under 40 lines. No session journal. Git holds the history.
+- Releases are semver tags vX.Y.Z (ADR-008). Before a tag, write its section in
+  CHANGELOG.md from [Unreleased]; the release workflow refuses a tag without it.
 - When the work is done, report in at most three lines.
 - Single words from the user: "next" means run `pmm brief --files` and do
   that task. "done" means `pmm done ID`. "status" means `pmm board`.

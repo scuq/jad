@@ -1,0 +1,29 @@
+# Changelog
+
+All notable changes to aditor are in this file.
+The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html) (ADR-008).
+Before 1.0.0, a minor version may break the command line, the state files, or the guest protocol, and a patch version never does.
+
+## [Unreleased]
+
+## [0.1.0] - 2026-12-18
+
+The first release.
+
+### Added
+
+- One rootless podman container for each repo, with Claude Code, Codex, and a shell, started through a systemd user unit.
+- Egress through a proxy for each container, with rules that end, requests to approve, and a log.
+- An encrypted secret store with grants that end, delivered to a session on request, never in the environment of podman.
+- One login of Claude and Codex for all repos, set up from the workbench.
+- Host folder grants that end, read-only by default, with a refusal of keys, credentials, and the directories of aditor.
+- A git mode for each repo: read-only, guarded, or read-write.
+- The web workbench on `127.0.0.1:7433` with TLS from a local CA, a PAM password login, and one-time links from `aditor open`: repos, terminals, an editor with a file tree, search, git diff and language servers, Markdown and image previews on their own origin, egress, secrets, and folders.
+- An app window, a menu entry, and an installable PWA.
+- A threat-model test suite against real podman: `make integration`.
+- Release binaries for amd64 and arm64 that need glibc 2.31 or newer, and the installer `install.sh`, which also sets up the unit, linger, and the image.
+- `aditor install --image` and `--linger`, and a doctor check for an image of an older recipe.
+- A local layer of the image in `~/.config/aditor/image/Containerfile`, and `aditor image init` for an example.
+
+[Unreleased]: https://github.com/scuq/aditor/compare/v0.1.0...HEAD
+[0.1.0]: https://github.com/scuq/aditor/releases/tag/v0.1.0

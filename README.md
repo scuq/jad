@@ -7,6 +7,7 @@ A container reaches the network, secrets, and host folders only through the daem
 The web interface on `127.0.0.1:7433` shows repos, terminals, an editor, egress, secrets, and folders.
 The command line does the same, and `make integration` tests the isolation.
 `docs/` explains the architecture, threat model, and operation.
+`CHANGELOG.md` lists the changes of each release, and the versions follow Semantic Versioning.
 Install or upgrade the latest release with `curl -fsSL https://github.com/scuq/aditor/releases/latest/download/install.sh | sh`.
 The installer sets up the unit, linger, and the image, and needs rootless podman, systemd, and glibc 2.31 or newer.
 

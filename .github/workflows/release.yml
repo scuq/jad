@@ -1,4 +1,5 @@
-# Builds the release binaries on a v* tag (ADR-007).
+# Builds the release binaries on a v* tag (ADR-007). The tag must be semver,
+# and CHANGELOG.md must have its section, which becomes the notes (ADR-008).
 #
 # Each binary is built with cgo in Debian bullseye, so it needs glibc 2.31
 # or newer and libpam.so.0, and runs on each current systemd distro.
@@ -12,7 +13,20 @@ permissions:
   contents: read
 
 jobs:
+  notes:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Changelog section of the tag
+        run: .github/changelog.sh "$GITHUB_REF_NAME" > notes.md && cat notes.md
+      - uses: actions/upload-artifact@v4
+        with:
+          name: notes
+          path: notes.md
+          if-no-files-found: error
+
   build:
+    needs: notes
     strategy:
       matrix:
         include:
@@ -60,7 +74,7 @@ jobs:
           if-no-files-found: error
 
   release:
-    needs: build
+    needs: [notes, build]
     runs-on: ubuntu-24.04
     permissions:
       contents: write
@@ -79,6 +93,10 @@ jobs:
           chmod 0755 aditor-linux-*
           sha256sum aditor-linux-* install.sh > SHA256SUMS
           cat SHA256SUMS
+          # A tag with a pre-release suffix, such as v0.2.0-rc.1, is a
+          # pre-release, and releases/latest skips it.
+          pre=
+          case "$GITHUB_REF_NAME" in *-*) pre=--prerelease ;; esac
           gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" \
-            --title "$GITHUB_REF_NAME" --generate-notes \
+            --title "$GITHUB_REF_NAME" --notes-file notes.md $pre \
             aditor-linux-amd64 aditor-linux-arm64 install.sh SHA256SUMS

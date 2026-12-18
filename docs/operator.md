@@ -24,8 +24,21 @@ Build needs Go 1.27, gcc, the libpam headers (`libpam0g-dev` or `pam-devel`), an
 1. Build and install the binary: `make install`.
 2. Set up the host: `aditor install --now`.
 
-A release tag `vX.Y.Z` on GitHub starts `.github/workflows/release.yml`.
+## Release
+
+Versions follow Semantic Versioning, and each release has a section in `CHANGELOG.md` (ADR-008).
+Before 1.0.0, a minor version may break the command line, the state files, or the guest protocol, and a patch version never does.
+
+1. Choose the version: a patch for fixes only, a minor for new features or, before 1.0.0, a break.
+2. In `CHANGELOG.md`, move the entries of `[Unreleased]` into `## [X.Y.Z] - YYYY-MM-DD`, under Added, Changed, Deprecated, Removed, Fixed, and Security. Name each break.
+3. Update the compare links at the end, and check the section: `.github/changelog.sh vX.Y.Z`.
+4. Commit, tag, and push: `git tag -a vX.Y.Z -m vX.Y.Z && git push origin main vX.Y.Z`.
+
+The tag starts `.github/workflows/release.yml`.
+It refuses a tag that is not semver or has no section in `CHANGELOG.md`.
 It builds both binaries in Debian bullseye, checks that they link only libc and libpam and no glibc symbol newer than 2.31, and publishes them with `install.sh` and `SHA256SUMS` (ADR-007).
+The section of the changelog becomes the release notes.
+A tag such as `v0.2.0-rc.1` becomes a pre-release, which `releases/latest` and the installer skip.
 
 `aditor doctor` checks podman, a user that is not root, `XDG_RUNTIME_DIR`, linger, and the image.
 Without linger, a logout stops the containers.
