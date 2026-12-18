@@ -279,7 +279,7 @@ An own login of a repo wins over the login for all repos.
 An agent in each repo can read the shared login.
 So give a repo its own login if an agent in it must not reach the shared login.
 
-At the start of a `claude` or `codex` session, the daemon decrypts the secret.
+At the start of a `claude`, `chat`, or `codex` session, the daemon decrypts the secret. A `chat` session gets the login of `claude`.
 A login of an environment kind goes into the environment of that session only.
 A `shell` session gets no login.
 The settings are on the host, so no file in a repo can change them.
@@ -354,6 +354,17 @@ After a restart of the daemon, each guest sends its buffer again.
 
 The page has a rail with all repos and the state of their containers.
 For the selected repo, it shows a tab for each session and starts a new `shell`, `claude`, or `codex` session.
+
+Claude runs as its terminal UI or as a chat.
+Claude as a chat, in the + menu or the command palette, chooses which one + claude starts; the page keeps the choice.
+A chat session runs `claude -p` with stream-json input and output on pipes (ADR-010).
+The chat view shows your messages, the text of Claude as it streams, a card for each tool call with its input and result, and a prompt with Allow and Deny for each permission request.
+Enter sends, Shift+Enter starts a new line, and Esc or Stop interrupts Claude.
+The mode list sets the permission mode: Ask, Accept edits, or Plan; the chat offers no mode that skips the prompts.
+The page sends only these commands, and the guest writes the input of Claude from them, so a page cannot write raw input to Claude.
+Each permission answer and mode change goes to the audit log, the text of a message does not.
+Slash commands of the terminal UI do not work in a chat.
+The 512 KiB buffer holds the recent part of a chat: after a reload, a long chat shows only its end.
 A switch to another repo or tab keeps each terminal and its scrollback in the page.
 The buttons Start, Stop, and Remove are on the row of each repo in the repo list.
 They show on the selected row, on a row under the mouse pointer, and on keyboard focus.

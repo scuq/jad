@@ -85,6 +85,7 @@ The output of the runs is in `internal/guest/testdata/chat-spike.jsonl`.
 | `control_response` with `behavior` `deny` and a `message` | The Write is not done, and Claude reads the message |
 | `control_request` with subtype `set_permission_mode` | Answered with the new mode |
 | `control_request` with subtype `interrupt` during a turn | The turn ends with `[Request interrupted by user]`, and the next message works |
+| `--replay-user-messages` | Each message of the user comes back as a `user` line with `"isReplay":true` |
 | No login in the environment | `Not logged in · Please run /login` |
 
 - A chat needs `--permission-prompt-tool stdio`, a flag that `--help` does not list. Without it, a chat can do nothing that asks for a permission.

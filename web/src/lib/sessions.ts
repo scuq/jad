@@ -2,6 +2,7 @@ import type { SessionInfo } from "./types";
 
 const titles: Record<string, string> = {
   claude: "Claude",
+  chat: "Claude chat",
   codex: "Codex",
   shell: "Shell",
   "login-claude": "Claude login",
@@ -25,6 +26,12 @@ export function sessionLabel(
   const same = list.filter((x) => x.kind === s.kind).sort((a, b) => a.id - b.id);
   const title = titles[s.kind] ?? s.kind;
   return `${title} ${same.findIndex((x) => x.id === s.id) + 1}`;
+}
+
+/** Returns the session kind that a + menu entry starts: claude starts a chat
+ * when the user chose the chat (ADR-010). */
+export function sessionKind(k: string, claudeChat: boolean): string {
+  return k === "claude" && claudeChat ? "chat" : k;
 }
 
 /** Reads the session names that the page stored. Only string values stay. */

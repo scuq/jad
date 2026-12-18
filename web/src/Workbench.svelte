@@ -9,7 +9,7 @@
   import NetworkPanel from "./NetworkPanel.svelte";
   import HostDrawer from "./HostDrawer.svelte";
   import { type Layout, type Preset, parseLayout, presetOf, presets } from "./lib/layout";
-  import { parseNames, sessionColor, sessionLabel } from "./lib/sessions";
+  import { parseNames, sessionColor, sessionKind, sessionLabel } from "./lib/sessions";
   import Asterisk from "@lucide/svelte/icons/asterisk";
   import Braces from "@lucide/svelte/icons/braces";
   import ChevronsLeft from "@lucide/svelte/icons/chevrons-left";
@@ -38,6 +38,7 @@
   import FoldersPanel from "./FoldersPanel.svelte";
   import RepoSettings from "./RepoSettings.svelte";
   import SecretsPanel from "./SecretsPanel.svelte";
+  import ChatView from "./ChatView.svelte";
   import TermView from "./TermView.svelte";
 
   interface Props {
@@ -126,6 +127,13 @@
 
   // The names that the user gave to sessions, as "REPO/SESSION": name.
   let names = $state(parseNames(localStorage.getItem("aditor.names")));
+
+  // What + claude starts: the chat of ADR-010 or the terminal UI.
+  let claudeChat = $state(localStorage.getItem("aditor.claudeView") === "chat");
+  function setClaudeChat(on: boolean): void {
+    claudeChat = on;
+    localStorage.setItem("aditor.claudeView", on ? "chat" : "tui");
+  }
   let renaming = $state<number | null>(null);
   let renameText = $state("");
   function startRename(id: number): void {
@@ -391,7 +399,7 @@
       setLayout({ max: "" });
     }
     const resp = await act(`New ${k} session`, `/api/v1/repos/${r.id}/sessions`, {
-      kind: k,
+      kind: sessionKind(k, claudeChat),
       cols: 100,
       rows: 30,
     });
@@ -477,6 +485,7 @@
       for (const k of kinds) {
         add(`session.${k}`, `Session: New ${k}`, () => void newSession(k));
       }
+      add("session.claudeView", claudeChat ? "Session: Claude opens as the terminal UI" : "Session: Claude opens as a chat", () => setClaudeChat(!claudeChat));
     }
     if (cur?.state === "running") {
       add("repo.stop", `Container: Stop ${cur.name}`, () => (confirmStop = cur));
@@ -718,7 +727,7 @@
                   onclick={() => pick(s.id)}
                   ondblclick={() => startRename(s.id)}
                 >
-                  {#if s.kind === "claude" || s.kind === "login-claude"}<Asterisk size={14} />{:else if s.kind === "codex" || s.kind === "login-codex"}<Braces size={14} />{:else}<SquareTerminal size={14} />{/if}
+                  {#if s.kind === "claude" || s.kind === "chat" || s.kind === "login-claude"}<Asterisk size={14} />{:else if s.kind === "codex" || s.kind === "login-codex"}<Braces size={14} />{:else}<SquareTerminal size={14} />{/if}
                   <span>{label}</span>
                   {#if !s.running}<span class="muted">exited {s.exit_code}</span>{/if}
                 </button>
@@ -731,9 +740,13 @@
                   {#each kinds as k (k)}
                     <button role="menuitem" onclick={() => newSession(k)}>
                       {#if k === "claude"}<Asterisk size={14} />{:else if k === "codex"}<Braces size={14} />{:else}<SquareTerminal size={14} />{/if}
-                      New {k} session
+                      New {k} {k === "claude" && claudeChat ? "chat" : "session"}
                     </button>
                   {/each}
+                  <button role="menuitemcheckbox" aria-checked={claudeChat} onclick={() => setClaudeChat(!claudeChat)} title="Claude as a chat with messages, tool cards and permission prompts, or as its terminal UI">
+                    <span class="check">{claudeChat ? "✓" : ""}</span>
+                    Claude as a chat
+                  </button>
                 </div>
               {/if}
             </div>
@@ -754,7 +767,11 @@
             {@const half = o.session === second ? 1 : 0}
             <!-- svelte-ignore a11y_no_static_element_interactions -->
             <div class="slot" class:hidden={!shown} class:focused={second !== undefined && slot === half} style:order={half} onfocusin={() => (slot = half)}>
-              <TermView sock={ts} repo={o.repo} session={o.session} active={shown} focus={half === slot || second === undefined} />
+              {#if sessions[o.repo]?.find((x) => x.id === o.session)?.kind === "chat"}
+                <ChatView sock={ts} repo={o.repo} session={o.session} active={shown} focus={half === slot || second === undefined} />
+              {:else}
+                <TermView sock={ts} repo={o.repo} session={o.session} active={shown} focus={half === slot || second === undefined} />
+              {/if}
             </div>
           {/each}
           {#if !repo}
@@ -1200,10 +1217,12 @@
     color: var(--fg-bright);
     font-weight: 500;
   }
-  .atab.k-claude :global(svg) {
+  .atab.k-claude :global(svg),
+  .atab.k-chat :global(svg) {
     color: var(--claude);
   }
-  .atab.k-claude.selected {
+  .atab.k-claude.selected,
+  .atab.k-chat.selected {
     border-bottom-color: var(--claude);
   }
   /* The /color of the Claude session in the tab. */
@@ -1248,6 +1267,15 @@
   }
   .menu button:hover {
     background: var(--hover);
+  }
+  .menu [role="menuitemcheckbox"] {
+    border-top: 1px solid var(--border);
+    border-radius: 0;
+  }
+  .check {
+    width: 14px;
+    text-align: center;
+    color: var(--claude);
   }
   .panes {
     flex: 1;

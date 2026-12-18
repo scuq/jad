@@ -17,10 +17,12 @@ import (
 const KindChat = "chat"
 
 // chatFlags are the flags that make claude -p a chat on stdin and stdout.
-// The guest adds them, so a chat session never runs without them.
+// The guest adds them, so a chat session never runs without them. With
+// --replay-user-messages the messages of the user are in the output, so a
+// replay of the buffer shows them.
 var chatFlags = []string{
 	"-p", "--input-format", "stream-json", "--output-format", "stream-json",
-	"--verbose", "--include-partial-messages",
+	"--verbose", "--include-partial-messages", "--replay-user-messages",
 	"--permission-prompts", "host", "--permission-prompt-tool", "stdio",
 }
 
@@ -82,8 +84,19 @@ func (c *chat) output(b []byte) {
 }
 
 // noteLine keeps the input of a can_use_tool request, so that an answer of
-// the user can allow exactly the call that Claude asked for.
+// the user can allow exactly the call that Claude asked for. A
+// control_cancel_request closes the request: Claude no longer waits for it.
 func (c *chat) noteLine(line []byte) {
+	if bytes.Contains(line, []byte(`"control_cancel_request"`)) {
+		var m struct {
+			Type      string `json:"type"`
+			RequestID string `json:"request_id"`
+		}
+		if json.Unmarshal(line, &m) == nil && m.Type == "control_cancel_request" {
+			delete(c.pending, m.RequestID)
+		}
+		return
+	}
 	if !bytes.Contains(line, []byte(`"control_request"`)) {
 		return
 	}

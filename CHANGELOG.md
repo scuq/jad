@@ -9,6 +9,11 @@ Before 1.0.0, a minor version may break the command line, the state files, or th
 ### Added
 
 - The workbench tab of a Claude session takes the color that /color sets in it.
+- Claude as a chat: messages, streamed text, tool cards, permission prompts with Allow and Deny, Stop, and the permission mode, as an option next to the terminal UI (ADR-010).
+
+### Changed
+
+- The guest protocol is version 2: restart each container once after the update.
 
 ## [0.1.0] - 2026-12-18
 

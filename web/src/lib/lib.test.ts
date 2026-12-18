@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { ticketFromHash } from "./auth";
 import { type Envelope, isNewer } from "./realtime";
-import { sessionColor } from "./sessions";
+import { sessionColor, sessionKind } from "./sessions";
 
 describe("ticketFromHash", () => {
   it("takes only a ticket of 64 hexadecimal characters", () => {
@@ -37,5 +37,13 @@ describe("sessionColor", () => {
     expect(sessionColor("default")).toBeNull();
     expect(sessionColor("toString")).toBeNull();
     expect(sessionColor(undefined)).toBeNull();
+  });
+});
+
+describe("sessionKind", () => {
+  it("starts a chat for claude only when the user chose it", () => {
+    expect(sessionKind("claude", true)).toBe("chat");
+    expect(sessionKind("claude", false)).toBe("claude");
+    expect(sessionKind("shell", true)).toBe("shell");
   });
 });

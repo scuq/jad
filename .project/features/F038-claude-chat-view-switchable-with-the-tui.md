@@ -1,7 +1,7 @@
 ---
 id: F038
 title: Claude chat view switchable with the TUI
-status: in_progress
+status: done
 phase: P07
 tags: [web, ai, guest]
 decisions: [ADR-010]
@@ -18,3 +18,4 @@ A Claude session can run as a chat in the workbench, with its own input box, ren
 - The stream-json shapes are pinned by internal/guest/testdata/chat-spike.jsonl.
 
 ## Acceptance
+Kind chat runs claude on pipes with the chat flags and --replay-user-messages; guest protocol 2 accepts only send, perm, interrupt, mode; a control_cancel_request closes an open request in guest and view. Playwright run against a real daemon and container (21/21): the setting picks chat or TUI, a Write asks and Allow writes the file, Deny leaves no file and marks the tool card, markup in the output shows as text, mode plan and back, Stop interrupts a running Bash, a reload replays the chat with the user messages, and the TUI kind still starts. The audit log has chat.perm and chat.mode and no message text. make check passes.

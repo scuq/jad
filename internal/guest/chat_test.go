@@ -48,6 +48,19 @@ func TestChatNotesPermissionRequests(t *testing.T) {
 	}
 }
 
+func TestChatCancelClosesRequest(t *testing.T) {
+	c := newChat(&nopWriter{})
+	c.output([]byte(`{"type":"control_request","request_id":"r1","request":{"subtype":"can_use_tool","tool_name":"Bash","input":{"command":"ls"}}}` + "\n"))
+	c.output([]byte(`{"type":"control_request","request_id":"r2","request":{"subtype":"can_use_tool","tool_name":"Bash","input":{}}}` + "\n"))
+	c.output([]byte(`{"type":"control_cancel_request","request_id":"r1"}` + "\n"))
+	if _, ok := c.pending["r1"]; ok || len(c.pending) != 1 {
+		t.Fatalf("open requests %v, want only r2", c.pending)
+	}
+	if _, err := c.inputLine(proto.ChatCmd{Op: proto.ChatPerm, Request: "r1", Allow: true}); !errors.Is(err, ErrChatRequest) {
+		t.Fatalf("allow of a cancelled request: %v", err)
+	}
+}
+
 func TestChatLongLineIsSkipped(t *testing.T) {
 	c := newChat(&nopWriter{})
 	req := `{"type":"control_request","request_id":"r1","request":{"subtype":"can_use_tool","input":{"x":"` + strings.Repeat("a", chatLineMax) + `"}}}` + "\n"
