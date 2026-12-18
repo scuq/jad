@@ -96,6 +96,9 @@ func (s *Server) Run() error {
 	go s.dialLoop()
 	done := make(chan struct{})
 	defer close(done)
+	if s.cfg.Home != "" {
+		go s.colorLoop(done)
+	}
 	if s.root != nil {
 		go func() {
 			_ = watchTree(s.cfg.WorkDir, func(c proto.FsChange) { s.sendEvent(proto.TopicFsChange, c) }, done)

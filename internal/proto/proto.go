@@ -126,6 +126,10 @@ const (
 // guest sends when the process of a session ends.
 const TopicSessionExit = "session.exit"
 
+// TopicSessionMeta is the topic of the event with a SessionInfo that the
+// guest sends when a field other than the exit changes, as the color.
+const TopicSessionMeta = "session.meta"
+
 // SessionStart starts a process on a new pseudoterminal.
 type SessionStart struct {
 	Name string   `json:"name"`
@@ -149,6 +153,7 @@ type SessionInfo struct {
 	Started  int64    `json:"started"` // Unix seconds
 	Cols     uint16   `json:"cols"`
 	Rows     uint16   `json:"rows"`
+	Color    string   `json:"color,omitempty"` // the /color of a Claude session
 }
 
 // SessionRef names one session.

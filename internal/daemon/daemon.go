@@ -485,6 +485,10 @@ func (h *handler) Event(ev proto.Event) {
 		}
 		return
 	}
+	if ev.Topic == proto.TopicSessionMeta {
+		h.d.changed(TopicSessions + "/" + h.repo)
+		return
+	}
 	if ev.Topic != proto.TopicSessionExit {
 		return
 	}

@@ -9,7 +9,7 @@
   import NetworkPanel from "./NetworkPanel.svelte";
   import HostDrawer from "./HostDrawer.svelte";
   import { type Layout, type Preset, parseLayout, presetOf, presets } from "./lib/layout";
-  import { parseNames, sessionLabel } from "./lib/sessions";
+  import { parseNames, sessionColor, sessionLabel } from "./lib/sessions";
   import Asterisk from "@lucide/svelte/icons/asterisk";
   import Braces from "@lucide/svelte/icons/braces";
   import ChevronsLeft from "@lucide/svelte/icons/chevrons-left";
@@ -692,6 +692,7 @@
           <div class="atabs" role="tablist">
             {#each list as s (s.id)}
               {@const label = sessionLabel(list, s, names, selected)}
+              {@const tint = sessionColor(s.color)}
               {#if renaming === s.id}
                 <input
                   class="rename"
@@ -711,6 +712,8 @@
                   aria-selected={s.id === current || s.id === second}
                   class="atab k-{s.kind}"
                   class:selected={s.id === current || s.id === second}
+                  class:tinted={tint !== null}
+                  style:--tab-color={tint}
                   title="{label}: {s.argv.join(' ')}. Double-click to rename."
                   onclick={() => pick(s.id)}
                   ondblclick={() => startRename(s.id)}
@@ -1202,6 +1205,16 @@
   }
   .atab.k-claude.selected {
     border-bottom-color: var(--claude);
+  }
+  /* The /color of the Claude session in the tab. */
+  .atab.tinted {
+    border-bottom-color: color-mix(in srgb, var(--tab-color) 55%, transparent);
+  }
+  .atab.tinted :global(svg) {
+    color: var(--tab-color);
+  }
+  .atab.tinted.selected {
+    border-bottom-color: var(--tab-color);
   }
   .rename {
     align-self: center;

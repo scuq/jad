@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { ticketFromHash } from "./auth";
 import { type Envelope, isNewer } from "./realtime";
+import { sessionColor } from "./sessions";
 
 describe("ticketFromHash", () => {
   it("takes only a ticket of 64 hexadecimal characters", () => {
@@ -27,5 +28,14 @@ describe("isNewer", () => {
     expect(isNewer(last, env("repos", 5))).toBe(false);
     expect(isNewer(last, env("egress.requests", 4))).toBe(true);
     expect(isNewer(last, env("repos", 6))).toBe(true);
+  });
+});
+
+describe("sessionColor", () => {
+  it("maps the /color names of Claude Code and nothing else", () => {
+    expect(sessionColor("green")).toMatch(/^#[0-9a-f]{6}$/);
+    expect(sessionColor("default")).toBeNull();
+    expect(sessionColor("toString")).toBeNull();
+    expect(sessionColor(undefined)).toBeNull();
   });
 });

@@ -43,3 +43,20 @@ export function parseNames(text: string | null): Record<string, string> {
     return {};
   }
 }
+
+/** The colors of /color in Claude Code, toned for the Noir theme. */
+const colors: Record<string, string> = {
+  red: "#e5484d",
+  orange: "#f08c3a",
+  yellow: "#e8c547",
+  green: "#46b97a",
+  cyan: "#3fb8c9",
+  blue: "#4e8ff0",
+  purple: "#9b6ef0",
+  pink: "#e86fb0",
+};
+
+/** Returns the CSS color of a session color name, or null for none or an unknown one. */
+export function sessionColor(name: string | undefined): string | null {
+  return (name && Object.hasOwn(colors, name) && colors[name]) || null;
+}

@@ -6,6 +6,10 @@ Before 1.0.0, a minor version may break the command line, the state files, or th
 
 ## [Unreleased]
 
+### Added
+
+- The workbench tab of a Claude session takes the color that /color sets in it.
+
 ## [0.1.0] - 2026-12-18
 
 The first release.

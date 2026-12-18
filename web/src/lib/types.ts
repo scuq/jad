@@ -80,6 +80,8 @@ export interface SessionInfo {
   running: boolean;
   exit_code: number;
   started: number;
+  /** The /color of a Claude session, as "green"; absent without one. */
+  color?: string;
 }
 
 /** The session kinds that the daemon starts. */
