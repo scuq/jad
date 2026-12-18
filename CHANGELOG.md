@@ -15,6 +15,8 @@ Before 1.0.0, a minor version may break the command line, the state files, or th
 - The chat starts with a header: the version of Claude Code, the model with its effort, the plan of the account, and the working directory.
 - The chat shows the last lines that Claude wrote on stderr when its process ends, and says to update Claude Code when it does not know a flag of the chat, as on a host repo with an old Claude Code.
 - Open preview on a plan in the chat: the plan rendered as Markdown in a dialog, from the preview origin.
+- In the installed app (PWA), the workbench header is the title bar of the window (Window Controls Overlay), so the icon and the name show one time.
+- In the app window of `jad open` and in the installed app without the overlay, the workbench header does not show the icon and the name of the title bar again.
 
 ### Changed
 

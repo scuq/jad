@@ -126,6 +126,17 @@
     bar.addEventListener("pointerup", up);
   }
 
+  // An app window of the browser (jad open, or the installed app without
+  // Window Controls Overlay) shows the icon and the name in its own title
+  // bar. There the header does not show them a second time.
+  const overlay = matchMedia("(display-mode: window-controls-overlay)");
+  let inOverlay = $state(overlay.matches);
+  overlay.addEventListener("change", (e) => {
+    inOverlay = e.matches;
+  });
+  const appWindow = !window.toolbar.visible || matchMedia("(display-mode: standalone)").matches;
+  let brandShown = $derived(!appWindow || inOverlay);
+
   let railMin = $state(localStorage.getItem("jad.rail") === "min");
   function toggleRail(): void {
     railMin = !railMin;
@@ -690,9 +701,11 @@
 
 <div class="shell" class:railmin={railMin} style:--rail-width="{railWidth}px">
   <header class="top">
-    <img class="logo" src="/favicon.svg" alt="" width="22" height="22" />
-    <strong class="brand">jad</strong>
-    <span class="muted sub">Workbench</span>
+    {#if brandShown}
+      <img class="logo" src="/favicon.svg" alt="" width="22" height="22" />
+      <strong class="brand">jad</strong>
+      <span class="muted sub">Workbench</span>
+    {/if}
     <span class="spacer"></span>
     <button class="find" onclick={commands}>
       <Search size={16} />
@@ -1111,6 +1124,19 @@
     padding: 0 var(--space-2) 0 calc(var(--space-2) * 2);
     background: var(--chrome);
     border-bottom: 1px solid var(--border);
+  }
+  /* Installed app with Window Controls Overlay: the header is the title bar.
+     It leaves the area of the window buttons free, and drags the window. */
+  @media (display-mode: window-controls-overlay) {
+    .top {
+      height: max(40px, env(titlebar-area-height, 40px));
+      padding-left: calc(env(titlebar-area-x, 0px) + var(--space-2) * 2);
+      padding-right: calc(100vw - env(titlebar-area-x, 0px) - env(titlebar-area-width, 100vw) + var(--space-2));
+      -webkit-app-region: drag;
+    }
+    .top button {
+      -webkit-app-region: no-drag;
+    }
   }
   .logo {
     width: 22px;

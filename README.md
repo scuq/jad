@@ -496,6 +496,7 @@ The Settings view sets the git mode of the repo.
 `jad install` also writes a menu entry, `jad.desktop`, with the logo as its icon.
 The entry runs `jad open`.
 If a Chromium-based browser is installed, `open` shows the workbench in a window of its own, with no tabs and no address bar.
+The title bar of that window shows the icon and the name, so the workbench header does not show them.
 `open` tries Chromium, Google Chrome, Brave, Microsoft Edge, and Vivaldi, in that order.
 `--browser` names another browser, and `--tab` uses the default browser through `xdg-open`.
 Firefox has no app window on Linux, so with Firefox only, `open` opens a tab.
@@ -504,6 +505,7 @@ The workbench is also a progressive web app (PWA, a web page that a browser can 
 To install it in a Chromium-based browser, click the install icon in the address bar.
 The browser must trust the local CA, or it refuses the service worker and the install.
 The installed app opens at the password login, because only `jad open` gives a one-time link.
+In the installed app, the workbench header is the title bar of the window: drag the header to move the window. To get the title bar of the browser back, use the menu of the app.
 The service worker keeps the page, the icons, and the files under `/assets/` in the browser cache.
 It never caches the API, the sockets, or the login.
 After an update of jad, the page loads the new files, and the worker removes the old cache.
