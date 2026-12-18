@@ -6,6 +6,8 @@ Before 1.0.0, a minor version may break the command line, the state files, or th
 
 ## [Unreleased]
 
+## [0.2.1] - 2026-12-19
+
 ### Added
 
 - A middle click on a session tab or an editor tab closes the tab.
@@ -83,7 +85,8 @@ The first release.
 - `aditor install --image` and `--linger`, and a doctor check for an image of an older recipe.
 - A local layer of the image in `~/.config/aditor/image/Containerfile`, and `aditor image init` for an example.
 
-[Unreleased]: https://github.com/scuq/jad/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/scuq/jad/compare/v0.2.1...HEAD
+[0.2.1]: https://github.com/scuq/jad/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/scuq/jad/compare/v0.1.1...v0.2.0
 [0.1.1]: https://github.com/scuq/jad/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/scuq/jad/releases/tag/v0.1.0
