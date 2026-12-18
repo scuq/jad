@@ -1,7 +1,7 @@
 ---
 id: P06
 title: Editor
-status: planned
+status: in_progress
 ---
 
 ## Goal
