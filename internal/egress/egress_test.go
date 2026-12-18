@@ -196,6 +196,53 @@ func TestAskAllowDenyTimeout(t *testing.T) {
 	}
 }
 
+func TestExtendOpenCountAndDeadline(t *testing.T) {
+	w := newWorld(t, echoServer(t))
+	r, err := w.m.Allow("repo1", "ext.example", "5m", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	code, c, br := w.connect(t, "ext.example:443")
+	if code != 200 {
+		t.Fatalf("code = %d", code)
+	}
+	defer c.Close()
+	open := func(repo, id string) int {
+		for _, x := range w.m.Rules(repo) {
+			if x.ID == id {
+				return x.Open
+			}
+		}
+		return -1
+	}
+	waitFor(t, "open count", func() bool { return open("repo1", r.ID) == 1 })
+
+	if _, err := w.m.Extend("repo2", r.ID, "1h"); err != ErrNoRule {
+		t.Fatalf("extend from another repo: %v", err)
+	}
+	if _, err := w.m.Extend("repo1", "default-1", "1h"); err != ErrNoRule {
+		t.Fatalf("extend a default rule: %v", err)
+	}
+	if _, err := w.m.Extend("repo1", r.ID, "forever"); err == nil {
+		t.Fatal("a bad lifetime works")
+	}
+	x, err := w.m.Extend("repo1", r.ID, "1h")
+	if err != nil || x.Until.Sub(r.Until) < 50*time.Minute {
+		t.Fatalf("extend: %+v %v", x, err)
+	}
+	roundTrip(t, c, br, "still open")
+	c.Close()
+	waitFor(t, "closed count", func() bool { return open("repo1", r.ID) == 0 })
+
+	go func() { _, _, _ = w.connect(t, "wait.example:443") }()
+	waitFor(t, "request", func() bool { return len(w.m.Requests()) == 1 })
+	q := w.m.Requests()[0]
+	if q.Deadline.Sub(q.First) != w.m.opt.AskTimeout {
+		t.Fatalf("deadline %v after first %v", q.Deadline, q.First)
+	}
+	_, _ = w.m.Answer(q.ID, false, "")
+}
+
 func TestAddressChecks(t *testing.T) {
 	w := newWorld(t, echoServer(t))
 	w.addrs["lan.example"] = []netip.Addr{netip.MustParseAddr("192.168.1.10")}

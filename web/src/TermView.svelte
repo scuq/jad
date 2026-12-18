@@ -76,7 +76,10 @@
           t.options.disableStdin = true;
         },
         error: (text) => {
-          error = text;
+          // Keys typed in the moment before an exit reach a closed channel.
+          if (exited === null) {
+            error = text;
+          }
         },
       },
       t.cols,

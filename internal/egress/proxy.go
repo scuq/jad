@@ -93,7 +93,7 @@ func (m *Manager) handle(repo string, c net.Conn) {
 		return
 	}
 	defer up.Close()
-	t := m.track(rule, c, up)
+	t := m.track(repo, rule, c, up)
 	if t == nil {
 		reply(c, http.StatusForbidden, fmt.Sprintf("aditor: %s:%d refused: the rule ended", host, port))
 		return
@@ -189,7 +189,10 @@ func (m *Manager) connect(ctx context.Context, repo, host string, port int) (net
 }
 
 // tunnel is an open connection of a client and its upstream connection.
-type tunnel struct{ a, b net.Conn }
+type tunnel struct {
+	repo string
+	a, b net.Conn
+}
 
 func (t *tunnel) close() {
 	_ = t.a.Close()
@@ -198,13 +201,13 @@ func (t *tunnel) close() {
 
 // track registers a tunnel under its rule, so the end of the rule closes it.
 // It returns nil if the rule ended after the decision.
-func (m *Manager) track(rule string, a, b net.Conn) *tunnel {
+func (m *Manager) track(repo, rule string, a, b net.Conn) *tunnel {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if _, ok := m.rules[rule]; !ok && !slices.ContainsFunc(m.defaults, func(r Rule) bool { return r.ID == rule }) {
 		return nil
 	}
-	t := &tunnel{a: a, b: b}
+	t := &tunnel{repo: repo, a: a, b: b}
 	if m.tunnels[rule] == nil {
 		m.tunnels[rule] = map[*tunnel]struct{}{}
 	}
@@ -214,11 +217,12 @@ func (m *Manager) track(rule string, a, b net.Conn) *tunnel {
 
 func (m *Manager) untrack(rule string, t *tunnel) {
 	m.mu.Lock()
-	defer m.mu.Unlock()
 	delete(m.tunnels[rule], t)
 	if len(m.tunnels[rule]) == 0 {
 		delete(m.tunnels, rule)
 	}
+	m.mu.Unlock()
+	m.notify() // the open count of the rule changed
 }
 
 func (m *Manager) takeTunnelsLocked(rule string) []*tunnel {

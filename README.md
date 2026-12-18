@@ -6,7 +6,7 @@ aditor runs Claude Code, Codex, and a shell in one rootless podman container per
 The daemon, containers, terminals, and egress proxy work from the command line.
 A container reaches the network only through the daemon, with rules that end.
 The web interface on `127.0.0.1:7433` has a PAM password login, the repos, and their terminals.
-The network panel, the editor, and secrets come next.
+The editor and secrets come next.
 Build the image with `aditor image build` first.
 
 ## Usage
@@ -36,6 +36,8 @@ Build the image with `aditor image build` first.
 **aditor** **egress** **allow** [**--for** *life*] [**--private**] *repo* *host*[**:***port*]
 
 **aditor** **egress** **revoke** *repo* *rule*
+
+**aditor** **egress** **extend** [**--for** *life*] *repo* *rule*
 
 **aditor** **egress** **requests**
 
@@ -88,6 +90,7 @@ A rule lets one repo reach one host and port:
 
 Each rule has a lifetime: 5 minutes, 15 minutes, 1 hour, until the container stops, or permanent.
 At the end, the daemon removes the rule and closes the open connections of that rule.
+`egress extend` gives a rule of a repo a new lifetime, counted from now.
 The default rules in `~/.config/aditor/egress-default.txt` apply to all repos.
 They allow the API and the login hosts of Claude Code and Codex.
 
@@ -144,6 +147,12 @@ It follows a symlink only to a directory below the home directory.
 Remove is possible for a stopped repo and asks for a confirmation.
 An option of that dialog also removes the home volume and the scratch directory.
 
+A connection that waits for an answer shows above each view, with its repo, its target, and the seconds until the refusal.
+Allow takes a lifetime for the new rule. The rail also marks the repo.
+The Network view of a repo shows its rules with their end and their open connections.
+It can allow a target, extend a rule, and revoke a rule, which closes its open connections.
+It also shows the last connections, allowed and refused, with the refusal reason.
+
 ### Stop and start
 
 `stop` stops and removes the container.
@@ -170,7 +179,7 @@ The home volume and the scratch directory keep their content for the next `start
 : With `image build`, the image reference. The default is `localhost/aditor:latest`.
 
 `--for` *life*
-: With `egress allow` and `egress answer`, the lifetime of the rule. The default is `15m`.
+: With `egress allow`, `egress answer`, and `egress extend`, the lifetime of the rule. The default is `15m`.
 
 `--private`
 : With `egress allow`, also let the rule reach private and link-local addresses, for a host in the LAN.

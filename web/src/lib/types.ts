@@ -22,3 +22,41 @@ export interface SessionInfo {
 /** The session kinds that the daemon starts. */
 export const kinds = ["shell", "claude", "codex"] as const;
 export type Kind = (typeof kinds)[number];
+
+/** An egress rule, as the topic egress.rules/ID gives it. */
+export interface Rule {
+  id: string;
+  repo?: string;
+  host: string;
+  port: number;
+  private?: boolean;
+  until?: string;
+  until_stop?: boolean;
+  created: string;
+  source: string;
+  open?: number;
+}
+
+/** A connection that waits for an answer, as the topic egress.requests gives it. */
+export interface EgressRequest {
+  id: string;
+  repo: string;
+  host: string;
+  port: number;
+  first: string;
+  deadline: string;
+  count: number;
+}
+
+/** One connection, as the topic egress.log/ID gives it. */
+export interface LogEntry {
+  time: string;
+  host: string;
+  port: number;
+  allowed: boolean;
+  rule?: string;
+  reason?: string;
+}
+
+/** The lifetimes of a rule. */
+export const lifetimes = ["5m", "15m", "1h", "stop", "permanent"] as const;

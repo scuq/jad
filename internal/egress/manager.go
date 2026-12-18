@@ -66,7 +66,10 @@ type Request struct {
 	Host  string    `json:"host"`
 	Port  int       `json:"port"`
 	First time.Time `json:"first"`
-	Count int       `json:"count"` // connections that wait for this answer
+	// Deadline is the end of the wait: a request with no answer by then is
+	// refused.
+	Deadline time.Time `json:"deadline"`
+	Count    int       `json:"count"` // connections that wait for this answer
 
 	done    chan struct{}
 	timer   *time.Timer
@@ -353,7 +356,8 @@ func (m *Manager) RemoveRepo(repo string) {
 	}
 }
 
-// Rules returns the default rules and the rules of the repo.
+// Rules returns the default rules and the rules of the repo, with the open
+// connections of the repo on each rule.
 func (m *Manager) Rules(repo string) []Rule {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -365,7 +369,44 @@ func (m *Manager) Rules(repo string) []Rule {
 		}
 	}
 	slices.SortFunc(own, func(a, b Rule) int { return cmp.Or(cmp.Compare(a.Host, b.Host), cmp.Compare(a.Port, b.Port)) })
-	return append(out, own...)
+	out = append(out, own...)
+	for i := range out {
+		for t := range m.tunnels[out[i].ID] {
+			if t.repo == repo {
+				out[i].Open++
+			}
+		}
+	}
+	return out
+}
+
+// Extend gives a rule of the repo a new lifetime, counted from now. A
+// default rule has no end and cannot change here.
+func (m *Manager) Extend(repo, id, lifetime string) (Rule, error) {
+	m.mu.Lock()
+	r, ok := m.rules[id]
+	if !ok || r.Repo != repo {
+		m.mu.Unlock()
+		return Rule{}, ErrNoRule
+	}
+	until, untilStop, err := ParseLifetime(lifetime, time.Now())
+	if err != nil {
+		m.mu.Unlock()
+		return Rule{}, err
+	}
+	old := r
+	r.Until, r.UntilStop = until, untilStop
+	m.rules[id] = r
+	if err := m.saveLocked(); err != nil {
+		m.rules[id] = old
+		m.mu.Unlock()
+		return Rule{}, err
+	}
+	m.scheduleLocked()
+	m.mu.Unlock()
+	m.opt.Audit("user", "egress.extend", repo, ruleDetail(r), nil)
+	m.notify()
+	return r, nil
 }
 
 // Allow adds a rule for the repo.
@@ -422,7 +463,7 @@ func (m *Manager) Requests() []Request {
 	defer m.mu.Unlock()
 	out := make([]Request, 0, len(m.pending))
 	for _, r := range m.pending {
-		out = append(out, Request{ID: r.ID, Repo: r.Repo, Host: r.Host, Port: r.Port, First: r.First, Count: r.Count})
+		out = append(out, Request{ID: r.ID, Repo: r.Repo, Host: r.Host, Port: r.Port, First: r.First, Deadline: r.Deadline, Count: r.Count})
 	}
 	slices.SortFunc(out, func(a, b Request) int { return a.First.Compare(b.First) })
 	return out
@@ -514,7 +555,11 @@ func (m *Manager) decide(ctx context.Context, repo, host string, port int) (Rule
 	}
 	isNew := req == nil
 	if isNew {
-		req = &Request{ID: newID(), Repo: repo, Host: host, Port: port, First: time.Now().UTC(), done: make(chan struct{})}
+		now := time.Now().UTC()
+		req = &Request{
+			ID: newID(), Repo: repo, Host: host, Port: port, First: now,
+			Deadline: now.Add(m.opt.AskTimeout), done: make(chan struct{}),
+		}
 		id := req.ID
 		req.timer = time.AfterFunc(m.opt.AskTimeout, func() { m.timeout(id) })
 		m.pending[req.ID] = req

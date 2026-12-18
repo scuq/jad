@@ -37,6 +37,7 @@ func (d *Daemon) Handler() http.Handler {
 	mux.HandleFunc("GET /v1/repos/{id}/egress/rules", d.hRules)
 	mux.HandleFunc("POST /v1/repos/{id}/egress/rules", d.hAllow)
 	mux.HandleFunc("DELETE /v1/repos/{id}/egress/rules/{rule}", d.hRevoke)
+	mux.HandleFunc("POST /v1/repos/{id}/egress/rules/{rule}/extend", d.hExtend)
 	mux.HandleFunc("GET /v1/repos/{id}/egress/log", d.hEgressLog)
 	mux.HandleFunc("GET /v1/fs", d.hFS)
 	mux.HandleFunc("GET /v1/egress/requests", d.hRequests)
@@ -230,6 +231,26 @@ func (d *Daemon) hRevoke(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
+}
+
+func (d *Daemon) hExtend(w http.ResponseWriter, r *http.Request) {
+	id, ok := d.repo(w, r)
+	if !ok {
+		return
+	}
+	var in struct {
+		For string `json:"for"`
+	}
+	if err := readJSON(r, &in); err != nil {
+		writeErr(w, err)
+		return
+	}
+	rule, err := d.egress.Extend(id, r.PathValue("rule"), in.For)
+	if err != nil {
+		writeErr(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, rule)
 }
 
 func (d *Daemon) hEgressLog(w http.ResponseWriter, r *http.Request) {

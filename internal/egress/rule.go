@@ -32,6 +32,9 @@ type Rule struct {
 	UntilStop bool      `json:"until_stop,omitempty"`
 	Created   time.Time `json:"created"`
 	Source    string    `json:"source"` // default, user, or request
+	// Open is the count of open connections of one repo on the rule. Only
+	// Rules fills it, and the state file never has it.
+	Open int `json:"open,omitempty"`
 }
 
 // Matches reports whether the rule covers host and port. It does not look

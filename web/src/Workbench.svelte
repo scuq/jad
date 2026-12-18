@@ -5,7 +5,9 @@
   import { errorText, send } from "./lib/auth";
   import { Realtime } from "./lib/realtime";
   import { TermSocket } from "./lib/term";
-  import { type Kind, kinds, type Repo, type SessionInfo } from "./lib/types";
+  import { type EgressRequest, type Kind, kinds, type Repo, type SessionInfo } from "./lib/types";
+  import NetworkPanel from "./NetworkPanel.svelte";
+  import RequestBar from "./RequestBar.svelte";
   import TermView from "./TermView.svelte";
 
   interface Props {
@@ -31,6 +33,8 @@
   let confirmRemove = $state<Repo | null>(null);
   let removeVolumes = $state(false);
   let adding = $state(false);
+  let requests = $state<EgressRequest[]>([]);
+  let view = $state<"terminals" | "network">("terminals");
 
   const rt = new Realtime(`wss://${location.host}/ws`, (up) => {
     eventsUp = up;
@@ -85,6 +89,9 @@
       if (!repos.some((r) => r.id === selected) && repos.length > 0) {
         select(repos[0]?.id ?? "");
       }
+    });
+    rt.subscribe("egress.requests", (data) => {
+      requests = (data as EgressRequest[]) ?? [];
     });
     rt.connect();
     ts.connect();
@@ -201,6 +208,7 @@
       >
         <span class="name">{r.name}</span>
         <span class="state {st.cls}">{st.text}</span>
+        {#if requests.some((q) => q.repo === r.id)}<span class="asks">asks for network access</span>{/if}
       </button>
     {:else}
       <p class="muted pad">No repo is registered.</p>
@@ -209,11 +217,16 @@
   </nav>
 
   <section class="work">
+    <RequestBar {requests} {repos} />
     {#if repo}
       <div class="bar">
         <strong>{repo.name}</strong>
         <span class="muted path">{repo.path}</span>
         <span class="spacer"></span>
+        <div class="views" role="tablist" aria-label="View">
+          <button role="tab" aria-selected={view === "terminals"} class:on={view === "terminals"} onclick={() => (view = "terminals")}>Terminals</button>
+          <button role="tab" aria-selected={view === "network"} class:on={view === "network"} onclick={() => (view = "network")}>Network</button>
+        </div>
         {#if repo.state === "running"}
           <button disabled={busy !== ""} onclick={() => (confirmStop = repo ?? null)}>Stop</button>
         {:else}
@@ -221,7 +234,7 @@
           <button disabled={busy !== ""} onclick={() => repo && start(repo)}>Start</button>
         {/if}
       </div>
-      {#if repo.state === "running"}
+      {#if repo.state === "running" && view === "terminals"}
         <div class="bar tabs" role="tablist">
           {#each list as s (s.id)}
             <button
@@ -244,13 +257,16 @@
       {/if}
     {/if}
 
-    <div class="panes">
+    {#if repo && view === "network"}
+      <div class="network"><NetworkPanel {rt} {repo} /></div>
+    {/if}
+    <div class="panes" class:hidden={view === "network"}>
       {#each opened as o (`${o.repo}/${o.session}`)}
         <TermView
           sock={ts}
           repo={o.repo}
           session={o.session}
-          active={o.repo === selected && o.session === current}
+          active={view === "terminals" && o.repo === selected && o.session === current}
         />
       {/each}
       {#if !repo}
@@ -357,6 +373,27 @@
     display: flex;
     gap: var(--space-2);
     align-items: flex-start;
+  }
+  .asks {
+    font-size: 12px;
+    color: var(--attention);
+  }
+  .views {
+    display: flex;
+  }
+  .views button {
+    border-radius: 0;
+  }
+  .views button.on {
+    background: var(--selection);
+    color: var(--fg-bright);
+  }
+  .network {
+    flex: 1;
+    min-height: 0;
+  }
+  .hidden {
+    display: none;
   }
   .work {
     grid-area: work;

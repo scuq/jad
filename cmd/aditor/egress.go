@@ -80,6 +80,16 @@ func cmdEgress(args []string) int {
 			return fail("%v", err)
 		}
 
+	case "extend":
+		if len(args) != 2 {
+			return usage("extend [--for LIFE] REPO RULE")
+		}
+		var r egress.Rule
+		if err := c.do("POST", "/v1/repos/"+repoID(args[0])+"/egress/rules/"+args[1]+"/extend", map[string]string{"for": *life}, &r); err != nil {
+			return fail("%v", err)
+		}
+		fmt.Printf("rule %s: %s:%s for %s from now\n", r.ID, r.Host, egress.Port(r.Port), *life)
+
 	case "log":
 		if len(args) != 1 {
 			return usage("log REPO")

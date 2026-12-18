@@ -39,6 +39,8 @@ egress (the daemon must run):
                              not given, * for any port; .HOST also matches
                              each subdomain
   egress revoke REPO RULE    remove a rule and close its connections
+  egress extend [--for LIFE] REPO RULE
+                             give a rule a new lifetime, counted from now
   egress log REPO            the last connections of a repo
   egress requests            the connections that wait for an answer
   egress answer [--for LIFE] REQUEST allow|deny
