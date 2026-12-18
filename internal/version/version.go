@@ -6,5 +6,6 @@ var Version = "0.0.0-dev"
 
 // Proto is the version of the protocol between the daemon and the guest.
 // A container keeps its guest binary across a daemon upgrade, so the daemon
-// must know which protocol a connected guest speaks.
-const Proto = 1
+// must know which protocol a connected guest speaks. 2 added chat sessions
+// (ADR-010).
+const Proto = 2

@@ -2,7 +2,7 @@
 
 ## BLUF
 
-This file gives the results of four tests that the design of aditor depends on.
+This file gives the results of four tests that the design of aditor depends on, and of a later test for the chat of ADR-010.
 All four passed on Debian 13 with podman 5.4.2, rootless, cgroups v2, and the systemd cgroup manager.
 Two results changed the design.
 The daemon must start each container in a systemd scope of its own.
@@ -68,3 +68,25 @@ A later `podman unshare mount --bind -o ro SOURCE DIR/NAME`, with a read-only re
 - A folder grant with an end time needs no restart of the container.
 - The shared mount is gone when the pause process of podman stops, for example after a restart of the host. The daemon must make it again before it starts a container.
 - A process that has a file of the folder open keeps that file after the unmount.
+
+## Claude chat over stream-json
+
+The test checks decision ADR-010, for F038.
+Claude Code 2.1.352 ran as `claude -p` with `--input-format stream-json`, `--output-format stream-json` and `--verbose`, on pipes in a repo container.
+A small driver wrote JSON lines to stdin and read JSON lines from stdout.
+The login was the `CLAUDE_CODE_OAUTH_TOKEN` of the daemon.
+The output of the runs is in `internal/guest/testdata/chat-spike.jsonl`.
+
+| Input or flag | Result |
+|---|---|
+| `--permission-prompts host` alone | A Write is refused at once: `permission_denied`, decision `reject`, source `config` |
+| `--permission-prompt-tool stdio` added | A Write gives a `control_request` with subtype `can_use_tool`, and Claude waits |
+| `control_response` with `behavior` `allow` and the `updatedInput` of the request | The Write runs |
+| `control_response` with `behavior` `deny` and a `message` | The Write is not done, and Claude reads the message |
+| `control_request` with subtype `set_permission_mode` | Answered with the new mode |
+| `control_request` with subtype `interrupt` during a turn | The turn ends with `[Request interrupted by user]`, and the next message works |
+| No login in the environment | `Not logged in · Please run /login` |
+
+- A chat needs `--permission-prompt-tool stdio`, a flag that `--help` does not list. Without it, a chat can do nothing that asks for a permission.
+- A permission request carries `permission_suggestions`, for example `acceptEdits` for the session.
+- A chat starts only with the login that the daemon gives a session of kind `claude`.

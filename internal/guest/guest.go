@@ -267,6 +267,16 @@ func (s *Server) call(method string, params json.RawMessage) (any, error) {
 			return nil, fmt.Errorf("no session %d", p.ID)
 		}
 		return nil, ss.resize(p.Cols, p.Rows)
+	case proto.MChatCmd:
+		var p proto.ChatCmd
+		if err := json.Unmarshal(params, &p); err != nil {
+			return nil, err
+		}
+		ss := s.session(p.ID)
+		if ss == nil {
+			return nil, fmt.Errorf("no session %d", p.ID)
+		}
+		return nil, ss.chatCmd(p)
 	case proto.MSessionSignal:
 		var p proto.SessionSignal
 		if err := json.Unmarshal(params, &p); err != nil {

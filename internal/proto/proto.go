@@ -120,6 +120,7 @@ const (
 	MSessionResize = "session.resize" // SessionResize
 	MSessionSignal = "session.signal" // SessionSignal
 	MSessionRemove = "session.remove" // SessionRef, for a session that exited
+	MChatCmd       = "chat.cmd"       // ChatCmd, for a session of kind chat
 )
 
 // TopicSessionExit is the topic of the event with a SessionInfo that the
@@ -155,6 +156,27 @@ type SessionInfo struct {
 	Rows     uint16   `json:"rows"`
 	Color    string   `json:"color,omitempty"` // the /color of a Claude session
 }
+
+// ChatCmd is one command of the user for a chat session (ADR-010). The guest
+// builds the stream-json input from it; nothing else reaches the stdin of
+// the chat.
+type ChatCmd struct {
+	ID      uint32 `json:"id"`
+	Op      string `json:"op"`                // ChatSend, ChatPerm, ChatInterrupt or ChatMode
+	Text    string `json:"text,omitempty"`    // send: the message
+	Request string `json:"request,omitempty"` // perm: the request_id of the can_use_tool request
+	Allow   bool   `json:"allow,omitempty"`   // perm: allow, else deny
+	Message string `json:"message,omitempty"` // perm: the reason of a deny, for Claude
+	Mode    string `json:"mode,omitempty"`    // mode: default, acceptEdits or plan
+}
+
+// The ops of a ChatCmd.
+const (
+	ChatSend      = "send"
+	ChatPerm      = "perm"
+	ChatInterrupt = "interrupt"
+	ChatMode      = "mode"
+)
 
 // SessionRef names one session.
 type SessionRef struct {
