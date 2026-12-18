@@ -40,6 +40,7 @@ func (d *Daemon) Handler() http.Handler {
 	mux.HandleFunc("POST /v1/repos/{id}/stop", d.hStop)
 	mux.HandleFunc("GET /v1/repos/{id}/sessions", d.hSessions)
 	mux.HandleFunc("POST /v1/repos/{id}/sessions", d.hNewSession)
+	mux.HandleFunc("DELETE /v1/repos/{id}/sessions/{session}", d.hCloseSession)
 	mux.HandleFunc("POST /v1/repos/{id}/sessions/{session}/chat", d.hChat)
 	mux.HandleFunc("GET /v1/repos/{id}/sessions/{session}/chat", d.hChatState)
 	mux.HandleFunc("GET /v1/repos/{id}/chats", d.hChats)
@@ -297,6 +298,18 @@ func (d *Daemon) hChat(w http.ResponseWriter, r *http.Request) {
 		Mode: in.Mode, Model: in.Model, Effort: in.Effort, On: in.On,
 	}
 	if err := d.Chat(r.Context(), r.PathValue("id"), n, cmd); err != nil {
+		writeErr(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (d *Daemon) hCloseSession(w http.ResponseWriter, r *http.Request) {
+	n, ok := sessionNum(w, r)
+	if !ok {
+		return
+	}
+	if err := d.CloseSession(r.Context(), r.PathValue("id"), n); err != nil {
 		writeErr(w, err)
 		return
 	}

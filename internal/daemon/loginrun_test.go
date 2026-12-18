@@ -3,6 +3,7 @@ package daemon
 import (
 	"context"
 	"encoding/base64"
+	"errors"
 	"os"
 	"strings"
 	"testing"
@@ -205,4 +206,69 @@ func TestStrayLoginRunEndsAfterRestart(t *testing.T) {
 		}
 		return true
 	})
+}
+
+func TestCloseSession(t *testing.T) {
+	e := newEnv(t, os.Getpid())
+	ctx := context.Background()
+	r, _, err := e.d.AddRepo(e.repo)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := e.d.Start(ctx, r.ID); err != nil {
+		t.Fatal(err)
+	}
+	e.runGuest(r.ID)
+	waitFor(t, "guest connects", func() bool { return e.connected(t, r.ID) })
+	c, err := e.d.guest(r.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	start := func(argv ...string) proto.SessionInfo {
+		var info proto.SessionInfo
+		if err := c.Call(ctx, proto.MSessionStart, proto.SessionStart{
+			Name: "shell", Kind: "shell", Argv: argv, Cols: 80, Rows: 24,
+		}, &info); err != nil {
+			t.Fatal(err)
+		}
+		return info
+	}
+	state := func(id uint32) (found, running bool) {
+		list, _ := e.d.Sessions(ctx, r.ID)
+		for _, s := range list {
+			if s.ID == id {
+				return true, s.Running
+			}
+		}
+		return false, false
+	}
+
+	exited := start("true")
+	waitFor(t, "session exits", func() bool { f, run := state(exited.ID); return f && !run })
+	if err := e.d.CloseSession(ctx, r.ID, exited.ID); err != nil {
+		t.Fatal(err)
+	}
+	if f, _ := state(exited.ID); f {
+		t.Error("an exited session stays after close")
+	}
+
+	running := start("sleep", "60")
+	if err := e.d.CloseSession(ctx, r.ID, running.ID); err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, "running session removed", func() bool { f, _ := state(running.ID); return !f })
+
+	// A process that ignores SIGHUP gets SIGKILL.
+	old := closeKill
+	closeKill = 100 * time.Millisecond
+	t.Cleanup(func() { closeKill = old })
+	stubborn := start("sh", "-c", "trap '' HUP; sleep 60")
+	if err := e.d.CloseSession(ctx, r.ID, stubborn.ID); err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, "stubborn session removed", func() bool { f, _ := state(stubborn.ID); return !f })
+
+	if err := e.d.CloseSession(ctx, r.ID, 9999); !errors.Is(err, ErrNoSession) {
+		t.Errorf("close of no session: %v", err)
+	}
 }

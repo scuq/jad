@@ -13,8 +13,10 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"sync"
+	"syscall"
 	"time"
 
 	"github.com/scuq/jad/internal/audit"
@@ -95,6 +97,7 @@ type Daemon struct {
 	runKeys   map[termKey]string        // the sessions of login runs that run, to their agent
 	starting  map[string]int            // the login runs of each repo that StartLoginRun starts now
 	cancelled map[termKey]bool          // the login runs that the user cancelled
+	closing   map[termKey]bool          // the sessions that the user closed and that still run
 	syncMu    sync.Mutex                // one copy of a login file at a time
 	stop      chan struct{}             // closed by Close
 	stopOnce  sync.Once
@@ -157,7 +160,7 @@ func New(opt Options) (*Daemon, error) {
 		inst: map[string]*instance{}, ops: map[string]*sync.Mutex{},
 		terms: map[termKey]*termBuf{}, previews: preview.NewTokens(), lsps: map[lspKey]*LSPConn{},
 		stop: make(chan struct{}), runs: map[string]LoginRun{}, runKeys: map[termKey]string{}, starting: map[string]int{},
-		cancelled: map[termKey]bool{},
+		cancelled: map[termKey]bool{}, closing: map[termKey]bool{},
 	}
 	if err := d.loadLogins(); err != nil {
 		return nil, err
@@ -527,6 +530,13 @@ func (h *handler) Event(ev proto.Event) {
 		b.exit(info.ExitCode)
 	}
 	h.d.record("guest", "session.exit", h.repo, map[string]any{"session": info.ID, "exit_code": info.ExitCode}, nil)
+	if h.d.takeClosing(h.repo, info.ID) {
+		go func() {
+			ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+			defer cancel()
+			h.d.removeSession(ctx, h.repo, info.ID)
+		}()
+	}
 	if agent, ok := h.d.takeRun(h.repo, info.ID); ok {
 		go h.d.finishLoginRun(h.repo, info.ID, agent, info.ExitCode)
 	} else if strings.HasPrefix(info.Kind, "login-") && !h.d.loginStarting(h.repo) {
@@ -825,6 +835,63 @@ func (d *Daemon) Sessions(ctx context.Context, id string) ([]proto.SessionInfo, 
 	list := []proto.SessionInfo{}
 	err = c.Call(ctx, proto.MSessionList, nil, &list)
 	return list, err
+}
+
+// closeKill is the time from SIGHUP to SIGKILL for a session that the
+// user closes.
+var closeKill = 5 * time.Second
+
+// CloseSession closes a session of the repo. An exited session goes at
+// once. A running session gets SIGHUP, as a closed terminal does, and
+// SIGKILL after closeKill; its exit removes it.
+func (d *Daemon) CloseSession(ctx context.Context, repo string, id uint32) (err error) {
+	defer func() { d.record("user", "session.close", repo, map[string]any{"session": id}, err) }()
+	list, err := d.Sessions(ctx, repo)
+	if err != nil {
+		return err
+	}
+	i := slices.IndexFunc(list, func(s proto.SessionInfo) bool { return s.ID == id })
+	if i < 0 {
+		return ErrNoSession
+	}
+	if !list[i].Running {
+		d.removeSession(ctx, repo, id)
+		return nil
+	}
+	c, err := d.guest(repo)
+	if err != nil {
+		return err
+	}
+	k := termKey{repo, id}
+	d.loginMu.Lock()
+	d.closing[k] = true
+	d.loginMu.Unlock()
+	if err := c.Call(ctx, proto.MSessionSignal, proto.SessionSignal{ID: id, Signal: int(syscall.SIGHUP)}, nil); err != nil {
+		d.takeClosing(repo, id)
+		return err
+	}
+	time.AfterFunc(closeKill, func() {
+		d.loginMu.Lock()
+		still := d.closing[k]
+		d.loginMu.Unlock()
+		if !still {
+			return
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cancel()
+		_ = c.Call(ctx, proto.MSessionSignal, proto.SessionSignal{ID: id, Signal: int(syscall.SIGKILL)}, nil)
+	})
+	return nil
+}
+
+// takeClosing reports if the user closed the session, and forgets it.
+func (d *Daemon) takeClosing(repo string, id uint32) bool {
+	k := termKey{repo, id}
+	d.loginMu.Lock()
+	defer d.loginMu.Unlock()
+	ok := d.closing[k]
+	delete(d.closing, k)
+	return ok
 }
 
 // sessionArgv are the commands of the session kinds.

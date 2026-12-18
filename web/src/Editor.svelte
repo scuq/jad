@@ -591,7 +591,21 @@
     <div class="tabs" role="tablist">
       {#each tabs as t (t.path)}
         <span class="tab" class:on={t.path === current}>
-          <button role="tab" aria-selected={t.path === current} class="name" title={t.path} onclick={() => show(t.path)}>
+          <button
+            role="tab"
+            aria-selected={t.path === current}
+            class="name"
+            title="{t.path}. Middle-click to close."
+            onclick={() => show(t.path)}
+            onmousedown={(e) => {
+              if (e.button === 1) e.preventDefault();
+            }}
+            onauxclick={(e) => {
+              if (e.button !== 1) return;
+              e.preventDefault();
+              close(t);
+            }}
+          >
             {base(t.path)}{#if t.dirty}<span class="dot" title="Not saved" aria-label="not saved"> ●</span>{/if}
             {#if t.stale}<span class="warn" title="The file changed on disk"> changed on disk</span>{/if}
           </button>

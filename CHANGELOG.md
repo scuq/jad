@@ -6,6 +6,10 @@ Before 1.0.0, a minor version may break the command line, the state files, or th
 
 ## [Unreleased]
 
+### Added
+
+- A middle click on a session tab or an editor tab closes it, and the context menu of a session tab has Close. A session that still runs asks first, then ends with SIGHUP and SIGKILL after 5 seconds. The daemon API has `DELETE /v1/repos/ID/sessions/N`.
+
 ## [0.2.0] - 2026-12-19
 
 ### Added

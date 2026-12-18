@@ -40,6 +40,7 @@
   import ShieldAlert from "@lucide/svelte/icons/shield-alert";
   import SquareTerminal from "@lucide/svelte/icons/square-terminal";
   import Trash2 from "@lucide/svelte/icons/trash-2";
+  import X from "@lucide/svelte/icons/x";
   import Editor from "./Editor.svelte";
   import Palette, { type Item } from "./Palette.svelte";
   import SearchDialog from "./SearchDialog.svelte";
@@ -248,6 +249,39 @@
   function openTabMenu(e: MouseEvent, id: number): void {
     e.preventDefault();
     tabMenu = { id, x: e.clientX, y: e.clientY };
+  }
+
+  // A session to close that still runs: Confirm asks first.
+  let confirmClose = $state<{ repo: string; id: number; label: string } | null>(null);
+
+  /** Closes a session tab. A session that still runs asks first. */
+  function askClose(id: number): void {
+    const s = list.find((x) => x.id === id);
+    if (!s) {
+      return;
+    }
+    if (s.running) {
+      confirmClose = { repo: selected, id, label: sessionLabel(list, s, names, selected) };
+    } else {
+      void closeSession(selected, id);
+    }
+  }
+
+  async function closeSession(repoID: string, id: number): Promise<void> {
+    confirmClose = null;
+    if (repoID === selected && id === current) {
+      // The next tab to the right shows, else the one to the left.
+      const i = list.findIndex((s) => s.id === id);
+      const others = list.filter((s) => s.id !== id && s.id !== second);
+      const next = others.find((s) => list.indexOf(s) > i) ?? others.at(-1);
+      if (next) {
+        activeSession[repoID] = next.id;
+      }
+    }
+    if (splits[repoID] === id) {
+      delete splits[repoID];
+    }
+    await act("Close the session", `/api/v1/repos/${repoID}/sessions/${id}`, undefined, "DELETE");
   }
 
   /** Shows the agent panel and puts the keyboard in the session that shows. */
@@ -907,11 +941,19 @@
                   class:compact={compactTabs}
                   class:unread={unread[key]}
                   style:--tab-color={tint}
-                  title="{label} ({tabStateText[st]}{unread[key] ? ', new output' : ''}): {s.argv.join(' ')}. Double-click or right-click to rename."
+                  title="{label} ({tabStateText[st]}{unread[key] ? ', new output' : ''}): {s.argv.join(' ')}. Double-click or right-click to rename, middle-click to close."
                   aria-label="{label}, {tabStateText[st]}{unread[key] ? ', new output' : ''}"
                   onclick={() => pick(s.id)}
                   ondblclick={() => startRename(s.id)}
                   oncontextmenu={(e) => openTabMenu(e, s.id)}
+                  onmousedown={(e) => {
+                    if (e.button === 1) e.preventDefault();
+                  }}
+                  onauxclick={(e) => {
+                    if (e.button !== 1) return;
+                    e.preventDefault();
+                    askClose(s.id);
+                  }}
                 >
                   {#if s.kind === "claude" || s.kind === "chat" || s.kind === "login-claude"}<Asterisk size={14} />{:else if s.kind === "codex" || s.kind === "login-codex"}<Braces size={14} />{:else}<SquareTerminal size={14} />{/if}
                   {#if !compactTabs}<span class="tlabel">{label}</span>{/if}
@@ -1024,6 +1066,17 @@
   />
 {/if}
 
+{#if confirmClose}
+  {@const cc = confirmClose}
+  <Confirm
+    title="End {cc.label}?"
+    text="The session still runs. Its process ends, and its output goes."
+    action="End session"
+    onconfirm={() => closeSession(cc.repo, cc.id)}
+    oncancel={() => (confirmClose = null)}
+  />
+{/if}
+
 {#if confirmRemove}
   {@const r = confirmRemove}
   <Confirm
@@ -1075,6 +1128,7 @@
         {#if lay.max === "agents"}<Minimize2 size={14} />Restore the layout{:else}<Maximize2 size={14} />Maximize the agent panel{/if}
       </button>
     {/if}
+    <button role="menuitem" onclick={() => { tabMenu = null; askClose(tm.id); }}><X size={14} />Close</button>
     <button role="menuitemcheckbox" aria-checked={compactTabs} class="sep" onclick={() => { tabMenu = null; setCompactTabs(!compactTabs); }}>
       <span class="check">{compactTabs ? "✓" : ""}</span>Compact tabs
     </button>

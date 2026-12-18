@@ -434,6 +434,7 @@ The Workspace view is the default.
 It shows the files and the editor at the left and the agent sessions of the repo at the right.
 The + button of the agent panel starts a Claude, Codex, or shell session.
 A double-click on a session tab, or Rename in its context menu, renames it.
+A middle click on a session tab, or Close in its context menu, closes it. A session that still runs asks first, then gets SIGHUP, and SIGKILL after 5 seconds.
 The dot of a tab shows the state of the session: amber and pulsing while a chat works, an amber ring while a chat waits for an answer or a permission, green when a chat is ready, grey when the guest is disconnected or the session ended, and red when it failed.
 The tab of a Claude session also takes the color that `/color` sets in it.
 A white dot marks a session in the background with new output.
@@ -468,6 +469,7 @@ If a process changes an open file, a tab without changes loads the new text, and
 A tab with changes shows "changed on disk" instead.
 Its next save asks if you want to load the file from disk or overwrite it.
 The tabs keep their text across a switch of the view or the repo, and close when the container stops.
+A middle click on an editor tab closes it, as its × does.
 
 In a git repo, the tree marks each changed file with a code.
 The codes are M changed, A added, D removed, R renamed, U in conflict, and ? not tracked.
