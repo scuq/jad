@@ -333,6 +333,11 @@ func (s *server) static(w http.ResponseWriter, r *http.Request) {
 		}
 		name = "index.html"
 	}
+	// Go has no type for this extension. A browser reads a manifest only
+	// with its own type.
+	if path.Ext(name) == ".webmanifest" {
+		w.Header().Set("Content-Type", "application/manifest+json")
+	}
 	if strings.HasPrefix(name, "assets/") {
 		w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
 	} else {

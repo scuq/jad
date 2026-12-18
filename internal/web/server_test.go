@@ -72,8 +72,10 @@ func newTest(t *testing.T) *tenv {
 	port := srv.Listener.Addr().(*net.TCPAddr).Port
 	store := auth.NewStore()
 	files := fstest.MapFS{
-		"index.html":      {Data: []byte("<!doctype html><title>t</title>")},
-		"assets/app-1.js": {Data: []byte("x")},
+		"index.html":           {Data: []byte("<!doctype html><title>t</title>")},
+		"assets/app-1.js":      {Data: []byte("x")},
+		"manifest.webmanifest": {Data: []byte(`{"name":"aditor"}`)},
+		"sw.js":                {Data: []byte("// worker")},
 	}
 	srv.Config.Handler = New(Options{
 		Daemon: d, Hub: hub, Sessions: store, Limiter: auth.NewLimiter(),
@@ -175,6 +177,14 @@ func TestHostOriginHeadersAndFiles(t *testing.T) {
 	}
 	if r := e.do(t, "GET", "/assets/app-1.js", "", "", nil); !strings.Contains(r.Header.Get("Cache-Control"), "immutable") {
 		t.Errorf("asset cache %q", r.Header.Get("Cache-Control"))
+	}
+	if r := e.do(t, "GET", "/manifest.webmanifest", "", "", nil); r.Header.Get("Content-Type") != "application/manifest+json" {
+		t.Errorf("manifest type %q", r.Header.Get("Content-Type"))
+	}
+	// A cached worker would keep an old build alive: the browser must ask
+	// the server each time.
+	if r := e.do(t, "GET", "/sw.js", "", "", nil); r.StatusCode != http.StatusOK || r.Header.Get("Cache-Control") != "no-cache" {
+		t.Errorf("worker: %s %q", r.Status, r.Header.Get("Cache-Control"))
 	}
 	if r := e.do(t, "GET", "/repo/abc", "", "", nil); r.StatusCode != http.StatusOK {
 		t.Errorf("client route: %s", r.Status)

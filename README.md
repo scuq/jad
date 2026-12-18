@@ -13,9 +13,9 @@ Build the image with `aditor image build` first.
 
 **aditor** **daemon** [**--listen** *addr*] [**--pam-service** *name*]
 
-**aditor** **open** [**--print**]
+**aditor** **open** [**--print**] [**--tab**] [**--browser** *name*]
 
-**aditor** **install** [**--now**]
+**aditor** **install** [**--now**] [**--desktop=false**]
 
 **aditor** **image build** [**--no-cache**] [**--tag** *ref*]
 
@@ -335,6 +335,23 @@ Choose a folder opens the folder dialog, and the grant takes the access and the 
 The dialog shows the reason of a refusal.
 The Settings view sets the git mode of the repo.
 
+### App window
+
+`aditor install` also writes a menu entry, `aditor.desktop`, with the logo as its icon.
+The entry runs `aditor open`.
+If a Chromium-based browser is installed, `open` shows the workbench in a window of its own, with no tabs and no address bar.
+`open` tries Chromium, Google Chrome, Brave, Microsoft Edge, and Vivaldi, in that order.
+`--browser` names another browser, and `--tab` uses the default browser through `xdg-open`.
+Firefox has no app window on Linux, so with Firefox only, `open` opens a tab.
+
+The workbench is also a progressive web app (PWA, a web page that a browser can install as an app).
+To install it in a Chromium-based browser, click the install icon in the address bar.
+The browser must trust the local CA, or it refuses the service worker and the install.
+The installed app opens at the password login, because only `aditor open` gives a one-time link.
+The service worker keeps the page, the icons, and the files under `/assets/` in the browser cache.
+It never caches the API, the sockets, or the login.
+After an update of aditor, the page loads the new files, and the worker removes the old cache.
+
 ### Language servers
 
 The editor gets diagnostics, hover, completion, and go to definition from a language server in the container:
@@ -410,10 +427,19 @@ The tests prove these claims:
 : With `daemon`, the PAM service of the password login. The default is `aditor`.
 
 `--print`
-: With `open`, print the link and start no browser. Without a graphical session or `xdg-open`, `open` prints the link.
+: With `open`, print the link and start no browser. Without a graphical session or a browser, `open` prints the link.
+
+`--tab`
+: With `open`, open the link in a tab of the default browser through `xdg-open`, not in an app window.
+
+`--browser` *name*
+: With `open`, the Chromium-based browser for the app window, as a command name or a path.
 
 `--now`
 : With `install`, also enable and start the unit.
+
+`--desktop`
+: With `install`, also write the menu entry and the icon. The default is true. `--desktop=false` writes only the unit.
 
 `--no-cache`
 : With `image build`, build all layers again.
@@ -449,8 +475,8 @@ The tests prove these claims:
 `XDG_RUNTIME_DIR`
 : Necessary. The sockets go into `$XDG_RUNTIME_DIR/aditor`.
 
-`XDG_STATE_HOME`, `XDG_CONFIG_HOME`
-: The base of the state directory and of the unit directory. The defaults are `~/.local/state` and `~/.config`.
+`XDG_STATE_HOME`, `XDG_CONFIG_HOME`, `XDG_DATA_HOME`
+: The base of the state directory, of the unit directory, and of the menu entry. The defaults are `~/.local/state`, `~/.config`, and `~/.local/share`.
 
 ## Files
 
@@ -501,6 +527,9 @@ The tests prove these claims:
 
 `~/.config/systemd/user/aditor.service`
 : The unit that `install` writes.
+
+`~/.local/share/applications/aditor.desktop`, `~/.local/share/icons/hicolor/scalable/apps/aditor.svg`
+: The menu entry and the icon that `install` writes.
 
 ## Examples
 

@@ -4,6 +4,7 @@ import (
 	"context"
 	"flag"
 	"fmt"
+	"io/fs"
 	"net"
 	"os"
 	"os/exec"
@@ -16,6 +17,7 @@ import (
 	"github.com/scuq/aditor/internal/daemon"
 	"github.com/scuq/aditor/internal/paths"
 	"github.com/scuq/aditor/internal/podman"
+	"github.com/scuq/aditor/internal/web"
 )
 
 // unit is the systemd user unit. KillMode=process: a stop of the unit kills
@@ -34,10 +36,27 @@ RestartSec=2
 WantedBy=default.target
 `
 
+// desktopEntry puts `aditor open` into the application menu. The class
+// matches the --class that open gives a Chromium-based browser, so the
+// dock shows the app window under this entry.
+const desktopEntry = `[Desktop Entry]
+Type=Application
+Name=aditor
+GenericName=Agent workbench
+Comment=Open the aditor workbench in its own window
+Exec="%s" open
+Icon=aditor
+Terminal=false
+Categories=Development;
+StartupNotify=true
+StartupWMClass=aditor
+`
+
 func cmdInstall(args []string) int {
-	fs := flag.NewFlagSet("install", flag.ContinueOnError)
-	now := fs.Bool("now", false, "enable and start the unit")
-	if fs.Parse(args) != nil {
+	flags := flag.NewFlagSet("install", flag.ContinueOnError)
+	now := flags.Bool("now", false, "enable and start the unit")
+	desktop := flags.Bool("desktop", true, "also write the menu entry and the icon")
+	if flags.Parse(args) != nil {
 		return 2
 	}
 	exe, err := os.Executable()
@@ -47,8 +66,8 @@ func cmdInstall(args []string) int {
 	if err != nil {
 		return fail("cannot find the aditor binary: %v", err)
 	}
-	if strings.ContainsAny(exe, "\"\\\n%") {
-		return fail("the path %q has a character that a systemd unit cannot hold", exe)
+	if strings.ContainsAny(exe, "\"\\\n%`$") {
+		return fail("the path %q has a character that a systemd unit or a menu entry cannot hold", exe)
 	}
 	cfg := os.Getenv("XDG_CONFIG_HOME")
 	if !filepath.IsAbs(cfg) {
@@ -63,6 +82,11 @@ func cmdInstall(args []string) int {
 		return fail("%v", err)
 	}
 	fmt.Printf("wrote %s\n", path)
+	if *desktop {
+		if err := installDesktop(exe); err != nil {
+			return fail("%v", err)
+		}
+	}
 	steps := [][]string{{"systemctl", "--user", "daemon-reload"}}
 	if *now {
 		steps = append(steps, []string{"systemctl", "--user", "enable", "--now", "aditor.service"})
@@ -78,6 +102,37 @@ func cmdInstall(args []string) int {
 		fmt.Println("start it with: systemctl --user enable --now aditor.service")
 	}
 	return 0
+}
+
+// installDesktop writes the menu entry and the logo as the icon "aditor".
+func installDesktop(exe string) error {
+	data := os.Getenv("XDG_DATA_HOME")
+	if !filepath.IsAbs(data) {
+		home, _ := os.UserHomeDir()
+		data = filepath.Join(home, ".local", "share")
+	}
+	icon, err := fs.ReadFile(web.FS(), "favicon.svg")
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "this build has no client files, so no icon: run make build")
+	} else {
+		path := filepath.Join(data, "icons", "hicolor", "scalable", "apps", "aditor.svg")
+		if err := writeFile(path, icon); err != nil {
+			return err
+		}
+	}
+	path := filepath.Join(data, "applications", "aditor.desktop")
+	return writeFile(path, []byte(fmt.Sprintf(desktopEntry, exe)))
+}
+
+func writeFile(path string, b []byte) error {
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		return err
+	}
+	if err := os.WriteFile(path, b, 0o644); err != nil {
+		return err
+	}
+	fmt.Printf("wrote %s\n", path)
+	return nil
 }
 
 func cmdImage(args []string) int {
