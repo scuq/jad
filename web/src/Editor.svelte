@@ -581,6 +581,7 @@
   }
   .row.current {
     background: var(--selection);
+    box-shadow: inset 2px 0 var(--accent);
     color: var(--fg-bright);
   }
   .file {
@@ -617,7 +618,8 @@
   }
   .tab.on {
     background: var(--terminal-bg);
-    border-color: var(--border);
+    border-radius: 0;
+    border-bottom-color: var(--accent);
   }
   .tab button {
     border: 0;

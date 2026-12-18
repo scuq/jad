@@ -21,7 +21,25 @@
   --error: #ff6565;
   --scrollbar: #505050;
   --font-ui: system-ui, sans-serif;
-  --font-code: "JetBrains Mono", ui-monospace, monospace;
+  --selection-strong: #3c3c3c;
+  /* The ANSI palette of the terminal, normal then bright. */
+  --ansi-black: #141414;
+  --ansi-red: #e05252;
+  --ansi-green: #899e89;
+  --ansi-yellow: #dfbc68;
+  --ansi-blue: #8593a0;
+  --ansi-magenta: #ad91a5;
+  --ansi-cyan: #8fa6a6;
+  --ansi-white: #c7c7c7;
+  --ansi-bright-black: #696969;
+  --ansi-bright-red: #ff6565;
+  --ansi-bright-green: #acc4ac;
+  --ansi-bright-yellow: #f0d28a;
+  --ansi-bright-blue: #a5b5c4;
+  --ansi-bright-magenta: #c9aec0;
+  --ansi-bright-cyan: #b0c7c7;
+  --ansi-bright-white: #eeeeee;
+  --font-code: "JetBrains Mono Variable", "JetBrains Mono", ui-monospace, monospace;
   --radius: 5px;
   --space-1: 4px;
   --space-2: 8px;
@@ -54,6 +72,22 @@ input {
 button {
   background: var(--chrome);
   cursor: pointer;
+}
+
+button:hover:not(:disabled) {
+  border-color: var(--scrollbar);
+}
+
+:focus-visible {
+  outline: 1px solid var(--accent);
+  outline-offset: -1px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    transition: none !important;
+    animation: none !important;
+  }
 }
 
 button:disabled {

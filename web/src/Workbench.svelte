@@ -248,6 +248,12 @@
   }
 
   let ready = $derived(repo?.state === "running" && repo.guest.connected);
+  let pending = $derived(requests.length + secretRequests.length);
+
+  /** The count of sessions of a repo whose process runs. */
+  function agents(id: string): number {
+    return (sessions[id] ?? []).filter((s) => s.running).length;
+  }
 
   /** Opens a file of the selected repo in the editor, at a line if given. */
   async function openInEditor(path: string, line?: number, col?: number): Promise<void> {
@@ -361,7 +367,24 @@
 </script>
 
 <div class="shell">
+  <header class="top">
+    <span class="logo" aria-hidden="true"></span>
+    <strong class="brand">aditor</strong>
+    <span class="muted">Workbench</span>
+    <span class="spacer"></span>
+    <button class="find" title="Ctrl-Shift-P" onclick={commands}>Commands <span class="muted">Ctrl-Shift-P</span></button>
+    <span class="spacer"></span>
+    {#if pending > 0}
+      <span class="warn">● {pending} {pending === 1 ? "request" : "requests"}</span>
+    {:else}
+      <span class="muted">No request</span>
+    {/if}
+  </header>
   <nav class="rail" aria-label="Repos">
+    <div class="railhead">
+      <span>REPOS</span>
+      <button class="plus" title="Add repo" aria-label="Add repo" onclick={() => (adding = true)}>+</button>
+    </div>
     {#each repos as r (r.id)}
       {@const st = stateOf(r)}
       <button
@@ -370,15 +393,14 @@
         onclick={() => select(r.id)}
         title={r.path}
       >
-        <span class="name">{r.name}</span>
-        <span class="state {st.cls}">{st.text}</span>
+        <span class="name"><span class="dot {st.cls}" aria-hidden="true">●</span> {r.name}</span>
+        <span class="state {st.cls}">{st.text}{#if r.state === "running" && agents(r.id) > 0}{" · "}{agents(r.id)} {agents(r.id) === 1 ? "session" : "sessions"}{/if}</span>
         {#if requests.some((q) => q.repo === r.id)}<span class="asks">asks for network access</span>{/if}
         {#if secretRequests.some((q) => q.repo === r.id)}<span class="asks">asks for a secret</span>{/if}
       </button>
     {:else}
       <p class="muted pad">No repo is registered.</p>
     {/each}
-    <button class="add" onclick={() => (adding = true)}>Add repo</button>
   </nav>
 
   <section class="work">
@@ -393,7 +415,6 @@
             <button role="tab" aria-selected={view === v} class:on={view === v} onclick={() => (view = v)}>{v[0]?.toUpperCase()}{v.slice(1)}</button>
           {/each}
         </div>
-        <button title="Ctrl-Shift-P" onclick={commands}>Commands</button>
         {#if repo.state === "running"}
           <button disabled={busy !== ""} onclick={() => (confirmStop = repo ?? null)}>Stop</button>
         {:else}
@@ -476,6 +497,14 @@
   </section>
 
   <footer class="status">
+    {#if repo}
+      <span class="brandname">◆ {repo.name}</span>
+      <span class="muted">{stateOf(repo).text}</span>
+      {#if repo.run_git_mode || repo.git_mode}<span class="muted">git {repo.run_git_mode || repo.git_mode}</span>{/if}
+    {/if}
+    <span class="muted">{repos.filter((r) => r.state === "running").length} running repos</span>
+    <span class="muted">{Object.keys(sessions).reduce((n, id) => n + agents(id), 0)} sessions</span>
+    {#if pending > 0}<span class="warn">{pending} pending {pending === 1 ? "request" : "requests"}</span>{/if}
     <span class={eventsUp ? "ok" : "warn"}>events {eventsUp ? "connected" : "reconnecting"}</span>
     <span class={termUp ? "ok" : "warn"}>terminals {termUp ? "connected" : "reconnecting"}</span>
     {#if busy}<span class="muted">{busy}</span>{/if}
@@ -541,8 +570,59 @@
 <style>
   .shell {
     display: grid;
-    grid-template: "rail work" 1fr "status status" auto / 220px 1fr;
+    grid-template: "top top" auto "rail work" 1fr "status status" auto / 220px 1fr;
     height: 100dvh;
+  }
+  .top {
+    grid-area: top;
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    height: 40px;
+    padding: 0 calc(var(--space-2) * 2);
+    background: var(--chrome);
+    border-bottom: 1px solid var(--border);
+  }
+  .logo {
+    width: 12px;
+    height: 12px;
+    background: var(--accent);
+    transform: rotate(45deg);
+    border-radius: 2px;
+    margin-right: var(--space-1);
+  }
+  .brand {
+    color: var(--fg-bright);
+    font-size: 15px;
+  }
+  .find {
+    min-width: 280px;
+    background: var(--surface);
+    color: var(--fg);
+  }
+  .railhead {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    height: 36px;
+    padding: 0 var(--space-2);
+    font-size: 12px;
+    font-weight: 600;
+    letter-spacing: 0.05em;
+    color: var(--fg-muted);
+    border-bottom: 1px solid var(--border);
+  }
+  .plus {
+    border: 0;
+    background: none;
+    font-size: 16px;
+  }
+  .dot {
+    font-size: 9px;
+    vertical-align: middle;
+  }
+  .brandname {
+    color: var(--accent);
   }
   .rail {
     grid-area: rail;
@@ -571,15 +651,15 @@
     background: var(--selection);
     border-left-color: var(--accent);
   }
+  .repo {
+    padding-top: var(--space-2);
+    padding-bottom: var(--space-2);
+  }
   .name {
     color: var(--fg-bright);
   }
   .state {
     font-size: 12px;
-  }
-  .add {
-    margin: var(--space-2);
-    width: calc(100% - 2 * var(--space-2));
   }
   .check {
     display: flex;
@@ -592,12 +672,21 @@
   }
   .views {
     display: flex;
+    align-self: stretch;
   }
   .views button {
+    border: 0;
+    border-bottom: 2px solid transparent;
     border-radius: 0;
+    background: none;
+    color: var(--fg-muted);
+    padding: 0 calc(var(--space-2) * 1.5);
+  }
+  .views button:hover {
+    color: var(--fg);
   }
   .views button.on {
-    background: var(--selection);
+    border-bottom-color: var(--accent);
     color: var(--fg-bright);
   }
   .network {
@@ -635,9 +724,14 @@
     background: none;
     border-color: transparent;
   }
+  .tab {
+    border-radius: 0;
+    border-width: 0 0 2px;
+    align-self: stretch;
+  }
   .tab.selected {
     background: var(--terminal-bg);
-    border-color: var(--border);
+    border-bottom-color: var(--attention);
     color: var(--fg-bright);
   }
   .main {

@@ -56,6 +56,10 @@ function token(name: string): string {
   return getComputedStyle(document.documentElement).getPropertyValue(name).trim();
 }
 
+function hex(name: string): string {
+  return token(name).replace(/^#/, "");
+}
+
 let themed = false;
 
 /** Makes an editor in host, with the Noir colors of the page. */
@@ -64,18 +68,33 @@ export function create(host: HTMLElement): monaco.editor.IStandaloneCodeEditor {
     monaco.editor.defineTheme("aditor-noir", {
       base: "vs-dark",
       inherit: true,
-      rules: [],
+      // Monaco wants token colors without the "#".
+      rules: [
+        { token: "keyword", foreground: hex("--attention") },
+        { token: "number", foreground: hex("--attention") },
+        { token: "string", foreground: hex("--sage") },
+        { token: "comment", foreground: hex("--line-number"), fontStyle: "italic" },
+        { token: "type", foreground: hex("--accent-soft") },
+        { token: "function", foreground: hex("--accent-soft") },
+        { token: "tag", foreground: hex("--accent-soft") },
+        { token: "attribute.name", foreground: hex("--attention") },
+        { token: "regexp", foreground: hex("--sage") },
+        { token: "keyword.md", foreground: hex("--accent") },
+      ],
       colors: {
         "editor.background": token("--terminal-bg"),
         "editor.foreground": token("--fg"),
         "editor.lineHighlightBackground": token("--active-line"),
-        "editor.selectionBackground": "#3a4a5a",
-        "editorCursor.foreground": token("--fg-bright"),
+        "editor.selectionBackground": token("--selection-strong"),
+        "editorCursor.foreground": token("--attention"),
         "editorLineNumber.foreground": token("--line-number"),
         "editorLineNumber.activeForeground": token("--fg"),
         "editorWidget.background": token("--chrome"),
         "editorWidget.border": token("--border"),
         "scrollbarSlider.background": `${token("--scrollbar")}80`,
+        "editorGutter.background": token("--terminal-bg"),
+        "editorIndentGuide.background1": token("--active-line"),
+        "editorBracketMatch.border": token("--line-number"),
       },
     });
     themed = true;
