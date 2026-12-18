@@ -4,9 +4,9 @@
 
 aditor runs Claude Code, Codex, and a shell in one rootless podman container per repo.
 The daemon, containers, terminals, egress proxy, and secret store work from the command line.
-A container reaches the network only through the daemon, with rules that end.
+A container reaches the network and the secrets only through the daemon, with rules and grants that end.
 The web interface on `127.0.0.1:7433` shows the repos, terminals, and network rules.
-Secrets in the container, the AI login for each repo, and the editor come next.
+The AI login for each repo and the editor come next.
 Build the image with `aditor image build` first.
 
 ## Usage
@@ -56,6 +56,10 @@ Build the image with `aditor image build` first.
 **aditor** **secret** **revoke** *repo* *grant*
 
 **aditor** **secret** **extend** [**--for** *life*] *repo* *grant*
+
+**aditor** **secret** **requests**
+
+**aditor** **secret** **answer** [**--for** *life*] *request* **allow** | **deny**
 
 **aditor** **version**
 
@@ -138,7 +142,18 @@ A grant lets one repo read one secret until its end.
 The lifetimes are the same as for egress rules.
 A repo has one grant for each secret at most, and a second grant gives the first one a new end.
 `secret rm` also removes all grants of the secret.
-The audit log records each change, grant, revoke, read, and expiry, without the value.
+The audit log records each change, grant, request, answer, revoke, read, and expiry, without the value.
+
+In the container, `creds get NAME` prints the value of a secret to stdout.
+It works only while a grant for the repo of the container is in force.
+Without a grant, it exits with status 1, also for a name that is not in the store.
+`request secret NAME` asks you for a grant and waits up to 30 seconds for the answer.
+`secret requests` shows the waiting requests, and `secret answer` allows or refuses one.
+An allow adds a grant with the lifetime of `--for`.
+After a refusal, the daemon refuses the same request for one minute without a new request.
+
+Both commands talk to `req.sock`, a socket of the daemon for each container, on the read-only mount `/run/aditor`.
+No ciphertext and no key goes into the container.
 
 ### Web interface
 
@@ -269,8 +284,8 @@ The home volume and the scratch directory keep their content for the next `start
 `$XDG_RUNTIME_DIR/aditor/daemon.sock`
 : The control socket, mode 0600.
 
-`$XDG_RUNTIME_DIR/aditor/i/ID/ctl.sock`, `$XDG_RUNTIME_DIR/aditor/i/ID/egress.sock`
-: The socket of the guest and the proxy socket of one repo.
+`$XDG_RUNTIME_DIR/aditor/i/ID/ctl.sock`, `$XDG_RUNTIME_DIR/aditor/i/ID/egress.sock`, `$XDG_RUNTIME_DIR/aditor/i/ID/req.sock`
+: The socket of the guest, the proxy socket, and the socket for secrets and requests of one repo.
 
 `~/.config/aditor/tls/ca.pem`, `~/.config/aditor/tls/ca-key.pem`
 : The local CA of the web interface. The key has mode 0600.
@@ -332,6 +347,8 @@ $ printf 'auth required pam_unix.so\naccount required pam_unix.so\n' | sudo tee 
 - A `.git` file of a worktree or a submodule gets no mount, so git does not work in that container.
 - A program that ignores `HTTPS_PROXY` and `HTTP_PROXY` has no network.
 - A restart of the daemon closes all open proxy connections. The rules stay.
+- A process that read a secret can keep it after the grant ends. Revoke ends the next read, not the copies.
+- A container that ran before this version has no `creds` and `request`. Stop and start it.
 - A backup of `secrets.json` without `secret.key` cannot be decrypted.
 - The connection log is in memory. A restart of the daemon clears it.
 - Without linger, a logout stops the containers. `aditor doctor` shows the setting.

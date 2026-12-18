@@ -17,7 +17,7 @@ import (
 )
 
 func cmdSecret(args []string) int {
-	const form = "secret ls|set|rm|grants|grant|revoke|extend ..."
+	const form = "secret ls|set|rm|grants|grant|revoke|extend|requests|answer ..."
 	if len(args) == 0 {
 		fmt.Fprintln(os.Stderr, "usage: aditor "+form)
 		return 2
@@ -124,6 +124,35 @@ func cmdSecret(args []string) int {
 			return fail("%v", err)
 		}
 		fmt.Printf("grant %s: %s until %s\n", g.ID, g.Name, until(g))
+
+	case "requests":
+		var reqs []secret.Request
+		if err := c.do("GET", "/v1/secrets/requests", nil, &reqs); err != nil {
+			return fail("%v", err)
+		}
+		w := tabwriter.NewWriter(os.Stdout, 0, 4, 2, ' ', 0)
+		fmt.Fprintln(w, "REQUEST\tREPO\tNAME\tIN STORE\tWAITING")
+		for _, r := range reqs {
+			known := "no"
+			if r.Known {
+				known = "yes"
+			}
+			fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%d\n", r.ID, r.Repo, r.Name, known, r.Count)
+		}
+		_ = w.Flush()
+
+	case "answer":
+		if len(args) != 2 || (args[1] != "allow" && args[1] != "deny") {
+			return usage("answer [--for LIFE] REQUEST allow|deny")
+		}
+		in := map[string]any{"allow": args[1] == "allow", "for": *life}
+		var g *secret.Grant
+		if err := c.do("POST", "/v1/secrets/requests/"+args[0], in, &g); err != nil {
+			return fail("%v", err)
+		}
+		if g != nil {
+			fmt.Printf("grant %s: %s until %s\n", g.ID, g.Name, until(*g))
+		}
 
 	default:
 		fmt.Fprintln(os.Stderr, "usage: aditor "+form)

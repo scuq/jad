@@ -168,3 +168,24 @@ type SessionSignal struct {
 	ID     uint32 `json:"id"`
 	Signal int    `json:"signal"`
 }
+
+// The calls on req.sock: the container sends one SecretCall as a JSON line,
+// and the daemon answers with one SecretReply as a JSON line.
+const (
+	OpSecretGet     = "secret.get"     // the value, if a grant is in force
+	OpSecretRequest = "secret.request" // ask the user for a grant and wait
+)
+
+// SecretCall is one call on req.sock.
+type SecretCall struct {
+	Op   string `json:"op"`
+	Name string `json:"name"`
+}
+
+// SecretReply answers a SecretCall. Error is empty on success.
+type SecretReply struct {
+	Value     []byte `json:"value,omitempty"`
+	Until     int64  `json:"until,omitempty"` // Unix seconds, 0 for no time limit
+	UntilStop bool   `json:"until_stop,omitempty"`
+	Error     string `json:"error,omitempty"`
+}

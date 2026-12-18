@@ -65,8 +65,11 @@ type Options struct {
 	StorePath  string // the encrypted secrets
 	GrantsPath string // the grants
 	Audit      func(actor, action, repo string, detail map[string]any, err error)
-	// OnChange is called after a change of the secrets or the grants.
+	// OnChange is called after a change of the secrets, the grants, or the
+	// requests.
 	OnChange func()
+	// AskTimeout is the wait for the answer to a request, 30 s if zero.
+	AskTimeout time.Duration
 }
 
 // entry is a secret as the store file holds it. encoding/json writes the
@@ -94,7 +97,9 @@ type Manager struct {
 
 	mu      sync.Mutex
 	secrets map[string]entry
-	grants  map[string]Grant // by ID
+	grants  map[string]Grant    // by ID
+	pending map[string]*Request // by ID
+	denied  map[string]time.Time
 	timer   *time.Timer
 }
 
@@ -125,7 +130,11 @@ func New(opt Options) (*Manager, error) {
 	if opt.Audit == nil {
 		opt.Audit = func(string, string, string, map[string]any, error) {}
 	}
-	m := &Manager{opt: opt, secrets: map[string]entry{}, grants: map[string]Grant{}}
+	opt.AskTimeout = cmp.Or(opt.AskTimeout, askTimeout)
+	m := &Manager{
+		opt: opt, secrets: map[string]entry{}, grants: map[string]Grant{},
+		pending: map[string]*Request{}, denied: map[string]time.Time{},
+	}
 	var sf storeFile
 	if err := readJSON(opt.StorePath, &sf); err != nil {
 		return nil, err

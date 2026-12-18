@@ -7,6 +7,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"sync/atomic"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -127,8 +128,8 @@ func TestBadInput(t *testing.T) {
 func TestGrantExpiry(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		m := open(t, opts(t.TempDir()))
-		changes := 0
-		m.opt.OnChange = func() { changes++ }
+		var changes atomic.Int32
+		m.opt.OnChange = func() { changes.Add(1) }
 		_ = m.Set("tok", []byte("value"))
 		if _, err := m.Read("r1", "tok"); !errors.Is(err, ErrNoGrant) {
 			t.Fatalf("Read with no grant: %v", err)
@@ -151,13 +152,13 @@ func TestGrantExpiry(t *testing.T) {
 		if _, err := m.Read("r1", "tok"); err != nil {
 			t.Fatalf("Read after Extend: %v", err)
 		}
-		before := changes
+		before := changes.Load()
 		time.Sleep(time.Minute + time.Second)
 		synctest.Wait()
 		if _, err := m.Read("r1", "tok"); !errors.Is(err, ErrNoGrant) {
 			t.Fatalf("Read after the end: %v", err)
 		}
-		if len(m.Grants("r1")) != 0 || changes == before {
+		if len(m.Grants("r1")) != 0 || changes.Load() == before {
 			t.Fatalf("the timer did not remove the grant: %+v", m.Grants("r1"))
 		}
 	})

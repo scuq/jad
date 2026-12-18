@@ -26,6 +26,7 @@ import (
 type Config struct {
 	CtlSocket    string // unix socket of the daemon for this instance
 	EgressSocket string // unix socket of the proxy of this instance
+	ReqSocket    string // unix socket for secrets and requests
 	ProxyListen  string // TCP address in the container for the proxy; empty for none
 }
 
@@ -34,6 +35,7 @@ func DefaultConfig() Config {
 	return Config{
 		CtlSocket:    "/run/aditor/ctl.sock",
 		EgressSocket: "/run/aditor/egress.sock",
+		ReqSocket:    "/run/aditor/req.sock",
 		ProxyListen:  "127.0.0.1:3128",
 	}
 }

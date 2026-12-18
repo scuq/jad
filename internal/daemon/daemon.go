@@ -79,6 +79,7 @@ type instance struct {
 	dir       string
 	ln        *net.UnixListener
 	egress    io.Closer // the listener of egress.sock
+	req       io.Closer // the listener of req.sock
 
 	mu     sync.Mutex
 	pid    int // host process ID of process 1 of the container
@@ -205,6 +206,7 @@ func (d *Daemon) Close() {
 	for _, in := range list {
 		_ = in.ln.Close()
 		_ = in.egress.Close()
+		_ = in.req.Close()
 		in.mu.Lock()
 		if in.client != nil {
 			in.client.Close()
@@ -268,7 +270,15 @@ func (d *Daemon) attach(id, container string, pid int) (*instance, error) {
 		_ = ln.Close()
 		return nil, err
 	}
-	in = &instance{repo: id, container: container, dir: dir, ln: ln, egress: eln, pid: pid}
+	rsock := filepath.Join(dir, "req.sock")
+	_ = os.Remove(rsock)
+	rln, err := d.secrets.Serve(id, rsock)
+	if err != nil {
+		_ = ln.Close()
+		_ = eln.Close()
+		return nil, err
+	}
+	in = &instance{repo: id, container: container, dir: dir, ln: ln, egress: eln, req: rln, pid: pid}
 	d.mu.Lock()
 	d.inst[id] = in
 	d.mu.Unlock()
@@ -288,6 +298,7 @@ func (d *Daemon) detach(id string) {
 	}
 	_ = in.ln.Close()
 	_ = in.egress.Close()
+	_ = in.req.Close()
 	in.mu.Lock()
 	c := in.client
 	in.client = nil

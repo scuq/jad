@@ -15,6 +15,8 @@ import (
 const (
 	WorkDir    = "/work"
 	GuestBin   = "/usr/local/bin/aditor-guest"
+	CredsBin   = "/usr/local/bin/creds"
+	RequestBin = "/usr/local/bin/request"
 	RunDir     = "/run/aditor"
 	ScratchDir = "/scratch"
 	// ProxyURL is the listener of the guest that leads to the egress socket.
@@ -40,6 +42,9 @@ func (d *Daemon) spec(r registry.Repo, name, image, home string) (podman.Spec, e
 	mounts := []podman.Mount{
 		{Source: r.Path, Dest: WorkDir},
 		{Source: d.guestPath, Dest: GuestBin, ReadOnly: true},
+		// The guest picks the command from the name it runs under.
+		{Source: d.guestPath, Dest: CredsBin, ReadOnly: true},
+		{Source: d.guestPath, Dest: RequestBin, ReadOnly: true},
 		// Read-only, so a process in the container cannot replace a socket
 		// with a link to a different socket of the host.
 		{Source: d.opt.Paths.Instance(r.ID), Dest: RunDir, ReadOnly: true},

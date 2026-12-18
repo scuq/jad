@@ -57,6 +57,9 @@ secrets (the daemon must run):
   secret revoke REPO GRANT   end a grant now
   secret extend [--for LIFE] REPO GRANT
                              give a grant a new lifetime, counted from now
+  secret requests            the secrets that the containers ask for
+  secret answer [--for LIFE] REQUEST allow|deny
+                             answer a request within 30 seconds
 
 LIFE is 5m, 15m, 1h, stop (until the container stops), or permanent.
 

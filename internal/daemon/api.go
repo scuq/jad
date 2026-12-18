@@ -46,6 +46,8 @@ func (d *Daemon) Handler() http.Handler {
 	mux.HandleFunc("POST /v1/repos/{id}/secrets/{grant}/extend", d.hExtendGrant)
 	mux.HandleFunc("GET /v1/secrets", d.hSecrets)
 	mux.HandleFunc("GET /v1/secrets/grants", d.hAllGrants)
+	mux.HandleFunc("GET /v1/secrets/requests", d.hSecretRequests)
+	mux.HandleFunc("POST /v1/secrets/requests/{req}", d.hSecretAnswer)
 	mux.HandleFunc("PUT /v1/secrets/{name}", d.hSetSecret)
 	mux.HandleFunc("DELETE /v1/secrets/{name}", d.hRemoveSecret)
 	mux.HandleFunc("GET /v1/fs", d.hFS)
@@ -77,7 +79,8 @@ func writeErr(w http.ResponseWriter, err error) {
 		errors.Is(err, secret.ErrBadInput):
 		code = http.StatusBadRequest
 	case errors.Is(err, egress.ErrNoRule), errors.Is(err, egress.ErrNoRequest),
-		errors.Is(err, secret.ErrNoSecret), errors.Is(err, secret.ErrNoGrant):
+		errors.Is(err, secret.ErrNoSecret), errors.Is(err, secret.ErrNoGrant),
+		errors.Is(err, secret.ErrNoRequest):
 		code = http.StatusNotFound
 	case errors.Is(err, ErrRunning), errors.Is(err, ErrNoGuest), errors.Is(err, ErrNoImage):
 		code = http.StatusConflict
@@ -390,6 +393,27 @@ func (d *Daemon) hExtendGrant(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	g, err := d.secrets.Extend(id, r.PathValue("grant"), in.For)
+	if err != nil {
+		writeErr(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, g)
+}
+
+func (d *Daemon) hSecretRequests(w http.ResponseWriter, _ *http.Request) {
+	writeJSON(w, http.StatusOK, d.secrets.Requests())
+}
+
+func (d *Daemon) hSecretAnswer(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		Allow bool   `json:"allow"`
+		For   string `json:"for"`
+	}
+	if err := readJSON(r, &in); err != nil {
+		writeErr(w, err)
+		return
+	}
+	g, err := d.secrets.Answer(r.PathValue("req"), in.Allow, in.For)
 	if err != nil {
 		writeErr(w, err)
 		return
