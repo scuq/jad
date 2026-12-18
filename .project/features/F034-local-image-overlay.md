@@ -5,7 +5,7 @@ status: done
 phase:
 tags: [image]
 decisions: [ADR-007]
-files: [assets/embed.go, cmd/aditor/host.go, cmd/aditor/image.go, cmd/aditor/image_test.go, cmd/aditor/main.go, internal/podman/, internal/paths/paths.go, internal/daemon/daemon_test.go, README.md, docs/operator.md]
+files: [assets/embed.go, cmd/jad/host.go, cmd/jad/image.go, cmd/jad/image_test.go, cmd/jad/main.go, internal/podman/, internal/paths/paths.go, internal/daemon/daemon_test.go, README.md, docs/operator.md]
 ---
 
 ## Goal

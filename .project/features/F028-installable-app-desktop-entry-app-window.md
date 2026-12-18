@@ -5,7 +5,7 @@ status: done
 phase: P07
 tags: [web, install]
 decisions: []
-files: [cmd/aditor/host.go, cmd/aditor/open.go, cmd/aditor/open_test.go, internal/web/server.go, internal/web/server_test.go, web/public/, web/index.html, web/src/main.ts, web/sw.js, web/vite.config.ts, web/package.json, README.md]
+files: [cmd/jad/host.go, cmd/jad/open.go, cmd/jad/open_test.go, internal/web/server.go, internal/web/server_test.go, web/public/, web/index.html, web/src/main.ts, web/sw.js, web/vite.config.ts, web/package.json, README.md]
 ---
 
 ## Goal

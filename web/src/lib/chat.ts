@@ -116,7 +116,7 @@ export function newChat(): ChatState {
   };
 }
 
-/** The settings of a chat, as an aditor_state line or GET .../chat gives them. */
+/** The settings of a chat, as a jad_state line or GET .../chat gives them. */
 export interface ChatSettings {
   mode?: unknown;
   model?: unknown;
@@ -168,7 +168,7 @@ function contentText(c: unknown): string {
         if (o?.type === "text") {
           return str(o.text);
         }
-        if (o?.type === "aditor_attachment") {
+        if (o?.type === "jad_attachment") {
           return `[${str(o.name) || str(o.kind) || "file"}]`;
         }
         return o?.type === "image" || o?.type === "document" ? `[${o.type}]` : "";
@@ -183,7 +183,7 @@ function num(v: unknown): number {
   return typeof v === "number" && Number.isFinite(v) ? v : 0;
 }
 
-/** The labels of the ops in an aditor_error line. */
+/** The labels of the ops in a jad_error line. */
 const opLabels: Record<string, string> = {
   mode: "Mode",
   model: "Model",
@@ -197,7 +197,7 @@ const opLabels: Record<string, string> = {
 /** Returns the chip of an attachment block. A raw image or document block,
  * which the guest strips, also gives a chip: its data is never shown. */
 function chip(o: Obj | null): FileChip | null {
-  if (o?.type === "aditor_attachment") {
+  if (o?.type === "jad_attachment") {
     const kind = o.kind === "image" ? "image" : "document";
     return {
       kind,
@@ -506,7 +506,7 @@ export function applyLine(st: ChatState, line: string): void {
               a.agentType ||= str(inp.subagent_type);
               a.asked = str(inp.model);
               a.background = inp.run_in_background === true;
-              if (m.aditor_history === true) {
+              if (m.jad_history === true) {
                 // A past chat has no task lines: its agents ended long ago.
                 a.status = "ended";
               }
@@ -527,7 +527,7 @@ export function applyLine(st: ChatState, line: string): void {
     case "user": {
       const msg = obj(m.message);
       const c = msg?.content;
-      const past = m.aditor_history === true;
+      const past = m.jad_history === true;
       if (systemTurn(st, m, past)) {
         return;
       }
@@ -618,21 +618,21 @@ export function applyLine(st: ChatState, line: string): void {
       }
       return;
     }
-    case "aditor_state":
+    case "jad_state":
       applySettings(st, m);
       return;
-    case "aditor_error": {
+    case "jad_error": {
       const op = str(m.op);
       st.items.push({ kind: "note", text: `${opLabels[op] ?? op}: ${str(m.error)}`, error: true });
       return;
     }
-    case "aditor_skipped":
+    case "jad_skipped":
       st.items.push({
         kind: "note",
         text: `A line of ${num(m.bytes)} bytes was too long to show.`,
       });
       return;
-    case "aditor_history": {
+    case "jad_history": {
       if (m.phase === "begin") {
         st.items.push({ kind: "note", text: `Resumed chat: ${str(m.title) || "Past chat"}` });
         const n = num(m.dropped);

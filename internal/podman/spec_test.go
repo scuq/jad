@@ -8,11 +8,11 @@ import (
 
 func TestArgvHardening(t *testing.T) {
 	s := Spec{
-		Name: "aditor-x-0123456789ab", Image: "img", Entrypoint: "/g", Command: []string{"run"},
+		Name: "jad-x-0123456789ab", Image: "img", Entrypoint: "/g", Command: []string{"run"},
 		Mounts: []Mount{
 			{Source: "/home/u/x", Dest: "/work"},
-			{Source: "/run/user/1/aditor/i/x", Dest: "/run/aditor", ReadOnly: true},
-			{Volume: true, Source: "aditor-home-x", Dest: "/home/aditor"},
+			{Source: "/run/user/1/jad/i/x", Dest: "/run/jad", ReadOnly: true},
+			{Volume: true, Source: "jad-home-x", Dest: "/home/jad"},
 		},
 		Labels: map[string]string{LabelManaged: "true", LabelRepo: "x"},
 		Env:    []string{"A=1"},
@@ -24,9 +24,9 @@ func TestArgvHardening(t *testing.T) {
 	joined := strings.Join(argv, " ")
 	for _, want := range []string{
 		"--network=none", "--cap-drop=ALL", "--security-opt=no-new-privileges", "--userns=" + UserNS,
-		"type=bind,src=/run/user/1/aditor/i/x,dst=/run/aditor,ro",
-		"type=volume,src=aditor-home-x,dst=/home/aditor",
-		"--label io.aditor.managed=true", "--entrypoint /g img run",
+		"type=bind,src=/run/user/1/jad/i/x,dst=/run/jad,ro",
+		"type=volume,src=jad-home-x,dst=/home/jad",
+		"--label io.jad.managed=true", "--entrypoint /g img run",
 	} {
 		if !strings.Contains(joined, want) {
 			t.Errorf("argv has no %q:\n%s", want, joined)

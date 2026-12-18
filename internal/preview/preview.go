@@ -22,7 +22,7 @@ import (
 	"github.com/yuin/goldmark"
 	"github.com/yuin/goldmark/extension"
 
-	"github.com/scuq/aditor/internal/proto"
+	"github.com/scuq/jad/internal/proto"
 )
 
 // TTL is the lifetime of a token.

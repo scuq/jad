@@ -9,16 +9,16 @@ import (
 	"time"
 )
 
-// The labels on each container of aditor.
+// The labels on each container of jad.
 const (
-	LabelManaged = "io.aditor.managed" // always "true"
-	LabelRepo    = "io.aditor.repo"    // the repo ID
-	LabelPath    = "io.aditor.path"    // the repo path, for a human who reads podman ps
-	LabelGuest   = "io.aditor.guest"   // the hash of the guest binary
-	LabelGitMode = "io.aditor.gitmode" // the git mode at the creation of the container
-	LabelSkills  = "io.aditor.skills"  // on or off: the host skills at the creation
-	LabelRecipe  = "io.aditor.recipe"  // on the image: the hash of the image recipe
-	LabelOverlay = "io.aditor.overlay" // on the image: the hash of the local overlay, if any
+	LabelManaged = "io.jad.managed" // always "true"
+	LabelRepo    = "io.jad.repo"    // the repo ID
+	LabelPath    = "io.jad.path"    // the repo path, for a human who reads podman ps
+	LabelGuest   = "io.jad.guest"   // the hash of the guest binary
+	LabelGitMode = "io.jad.gitmode" // the git mode at the creation of the container
+	LabelSkills  = "io.jad.skills"  // on or off: the host skills at the creation
+	LabelRecipe  = "io.jad.recipe"  // on the image: the hash of the image recipe
+	LabelOverlay = "io.jad.overlay" // on the image: the hash of the local overlay, if any
 )
 
 // ErrNotFound reports a container that does not exist.
@@ -53,10 +53,13 @@ type Runtime interface {
 	// Remove removes a container. A missing container is not an error.
 	Remove(ctx context.Context, name string) error
 	ImageExists(ctx context.Context, ref string) (bool, error)
-	// ImageHome returns the HOME of the image, or /home/aditor if it sets
+	// ImageHome returns the HOME of the image, or /home/jad if it sets
 	// none.
 	ImageHome(ctx context.Context, ref string) (string, error)
 	// VolumeRemove removes a named volume. A missing volume is not an
 	// error.
 	VolumeRemove(ctx context.Context, name string) error
+	// VolumeCopy makes the volume dst with the content of src. It copies
+	// nothing and returns false if src does not exist or dst exists.
+	VolumeCopy(ctx context.Context, src, dst string) (bool, error)
 }

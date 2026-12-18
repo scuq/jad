@@ -5,7 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"github.com/scuq/aditor/internal/folder"
+	"github.com/scuq/jad/internal/folder"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -15,11 +15,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/scuq/aditor/internal/guest"
-	"github.com/scuq/aditor/internal/paths"
-	"github.com/scuq/aditor/internal/podman"
-	"github.com/scuq/aditor/internal/proto"
-	"github.com/scuq/aditor/internal/registry"
+	"github.com/scuq/jad/internal/guest"
+	"github.com/scuq/jad/internal/paths"
+	"github.com/scuq/jad/internal/podman"
+	"github.com/scuq/jad/internal/proto"
+	"github.com/scuq/jad/internal/registry"
 )
 
 type env struct {
@@ -97,9 +97,9 @@ func TestStartConnectsGuestAndStops(t *testing.T) {
 	argv := strings.Join(e.rt.Created[0], " ")
 	for _, want := range []string{
 		"--network=none", "--cap-drop=ALL",
-		"dst=/run/aditor,ro", "dst=/usr/local/bin/aditor-guest,ro",
+		"dst=/run/jad,ro", "dst=/usr/local/bin/jad-guest,ro",
 		"dst=/work/.git/hooks,ro", "dst=/work/.git/config,ro",
-		"type=volume,src=aditor-home-" + r.ID + ",dst=/home/aditor",
+		"type=volume,src=jad-home-" + r.ID + ",dst=/home/jad",
 	} {
 		if !strings.Contains(argv, want) {
 			t.Errorf("argv has no %q:\n%s", want, argv)
@@ -179,7 +179,7 @@ func TestStartWithoutImage(t *testing.T) {
 	e.rt.NoImage = true
 	r, _, _ := e.d.AddRepo(e.repo)
 	err := e.d.Start(context.Background(), r.ID)
-	if err == nil || !strings.Contains(err.Error(), "aditor image build") {
+	if err == nil || !strings.Contains(err.Error(), "jad image build") {
 		t.Fatalf("Start = %v", err)
 	}
 	if _, err := os.Stat(e.p.Instance(r.ID)); !os.IsNotExist(err) {
@@ -690,7 +690,7 @@ func TestChatComposeOptions(t *testing.T) {
 	out := filepath.Join(dir, "out")
 	fake := filepath.Join(dir, "claude")
 	// The fake answers initialize with one model, then keeps stdin.
-	init := `{"type":"control_response","response":{"subtype":"success","request_id":"aditor-1","response":{"models":[{"value":"sonnet","resolvedModel":"claude-sonnet-5-5","displayName":"Sonnet 5.5","supportsEffort":true,"supportedEffortLevels":["low","high"],"supportsAutoMode":true}],"current_permission_mode":"default"}}}`
+	init := `{"type":"control_response","response":{"subtype":"success","request_id":"jad-1","response":{"models":[{"value":"sonnet","resolvedModel":"claude-sonnet-5-5","displayName":"Sonnet 5.5","supportsEffort":true,"supportedEffortLevels":["low","high"],"supportsAutoMode":true}],"current_permission_mode":"default"}}}`
 	script := "#!/bin/sh\nprintf 'args=%s\\n' \"$*\" >> " + out + "\necho '" + init + "'\nexec cat >> " + out + "\n"
 	if err := os.WriteFile(fake, []byte(script), 0o700); err != nil {
 		t.Fatal(err)

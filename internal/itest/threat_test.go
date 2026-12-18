@@ -1,9 +1,9 @@
 //go:build integration
 
-// Package itest proves the threat model of aditor from inside a real
+// Package itest proves the threat model of jad from inside a real
 // rootless podman container. Each check attacks a boundary from the
 // container, as an agent can. Run it with "make integration". It needs
-// podman and the image localhost/aditor:latest, and skips without them.
+// podman and the image localhost/jad:latest, and skips without them.
 package itest
 
 import (
@@ -22,9 +22,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/scuq/aditor/internal/daemon"
-	"github.com/scuq/aditor/internal/paths"
-	"github.com/scuq/aditor/internal/podman"
+	"github.com/scuq/jad/internal/daemon"
+	"github.com/scuq/jad/internal/paths"
+	"github.com/scuq/jad/internal/podman"
 )
 
 type env struct {
@@ -59,10 +59,10 @@ func git(t *testing.T, dir string, args ...string) {
 func setup(t *testing.T) *env {
 	t.Helper()
 	if exec.Command("podman", "image", "exists", daemon.DefaultImage).Run() != nil {
-		t.Skip("no podman or no image " + daemon.DefaultImage + " (run aditor image build)")
+		t.Skip("no podman or no image " + daemon.DefaultImage + " (run jad image build)")
 	}
 	// A short base: a unix socket path has at most 107 bytes.
-	base, err := os.MkdirTemp("/tmp", "aditor-it-")
+	base, err := os.MkdirTemp("/tmp", "jad-it-")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -202,7 +202,7 @@ func TestThreatModel(t *testing.T) {
 	})
 
 	t.Run("the socket directory is read-only", func(t *testing.T) {
-		for _, cmd := range [][]string{{"touch", "/run/aditor/x"}, {"ln", "-sf", "/etc/passwd", "/run/aditor/ctl.sock"}} {
+		for _, cmd := range [][]string{{"touch", "/run/jad/x"}, {"ln", "-sf", "/etc/passwd", "/run/jad/ctl.sock"}} {
 			if out, err := e.exec(t, 10*time.Second, cmd...); err == nil {
 				t.Errorf("%v worked: %s", cmd, out)
 			}
@@ -211,11 +211,11 @@ func TestThreatModel(t *testing.T) {
 
 	t.Run("an unknown target waits for an answer, and a refusal holds", func(t *testing.T) {
 		done := make(chan error, 1)
-		go func() { _, err := e.curl(t, "https://aditor-it.example/", 25); done <- err }()
+		go func() { _, err := e.curl(t, "https://jad-it.example/", 25); done <- err }()
 		var reqID string
 		waitFor(t, "the request shows", 15*time.Second, func() bool {
 			for _, r := range e.d.Egress().Requests() {
-				if r.Repo == e.id && r.Host == "aditor-it.example" {
+				if r.Repo == e.id && r.Host == "jad-it.example" {
 					reqID = r.ID
 					return true
 				}
@@ -331,7 +331,7 @@ except Exception as e:
 		if out, err := e.exec(t, 15*time.Second, "creds", "get", "itoken"); err == nil || strings.Contains(out, "s3cret") {
 			t.Fatalf("after the revoke: %q", out)
 		}
-		if out, _ := e.exec(t, 10*time.Second, "sh", "-c", "grep -rl s3cret-value /run/aditor /home /tmp /work 2>/dev/null; env | grep -c s3cret"); strings.Contains(out, "/") || strings.TrimSpace(out) != "0" {
+		if out, _ := e.exec(t, 10*time.Second, "sh", "-c", "grep -rl s3cret-value /run/jad /home /tmp /work 2>/dev/null; env | grep -c s3cret"); strings.Contains(out, "/") || strings.TrimSpace(out) != "0" {
 			t.Fatalf("the value rests in the container: %q", out)
 		}
 	})
@@ -345,7 +345,7 @@ except Exception as e:
 		if _, err := e.d.ListFiles(ctx, e.id, "out"); err == nil {
 			t.Error("ListFiles followed the link out")
 		}
-		if _, err := e.d.WriteFile(ctx, e.id, "out/aditor-it", "x", ""); err == nil {
+		if _, err := e.d.WriteFile(ctx, e.id, "out/jad-it", "x", ""); err == nil {
 			t.Error("WriteFile wrote through the link out")
 		}
 		if _, err := e.d.WriteFile(ctx, e.id, ".git/hooks/pre-commit", "#!/bin/sh\n", ""); err == nil {
@@ -371,7 +371,7 @@ except Exception as e:
 	t.Run("a second process on ctl.sock is refused", func(t *testing.T) {
 		script := `import socket,struct,json
 s=socket.socket(socket.AF_UNIX)
-s.connect("/run/aditor/ctl.sock")
+s.connect("/run/jad/ctl.sock")
 b=json.dumps({"proto":1,"version":"fake"}).encode()
 s.sendall(struct.pack(">BI",1,len(b))+b)
 s.settimeout(5)

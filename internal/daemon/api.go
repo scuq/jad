@@ -9,13 +9,13 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/scuq/aditor/internal/egress"
-	"github.com/scuq/aditor/internal/folder"
-	"github.com/scuq/aditor/internal/guestbin"
-	"github.com/scuq/aditor/internal/proto"
-	"github.com/scuq/aditor/internal/registry"
-	"github.com/scuq/aditor/internal/secret"
-	"github.com/scuq/aditor/internal/version"
+	"github.com/scuq/jad/internal/egress"
+	"github.com/scuq/jad/internal/folder"
+	"github.com/scuq/jad/internal/guestbin"
+	"github.com/scuq/jad/internal/proto"
+	"github.com/scuq/jad/internal/registry"
+	"github.com/scuq/jad/internal/secret"
+	"github.com/scuq/jad/internal/version"
 )
 
 // DaemonStatus is the answer of GET /v1/status.

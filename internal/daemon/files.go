@@ -6,9 +6,9 @@ import (
 	"fmt"
 	"maps"
 
-	"github.com/scuq/aditor/internal/guestclient"
-	"github.com/scuq/aditor/internal/preview"
-	"github.com/scuq/aditor/internal/proto"
+	"github.com/scuq/jad/internal/guestclient"
+	"github.com/scuq/jad/internal/preview"
+	"github.com/scuq/jad/internal/proto"
 )
 
 // ErrFile reports a file call that the guest refused, for example a path

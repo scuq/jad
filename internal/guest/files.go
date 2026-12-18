@@ -13,7 +13,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"github.com/scuq/aditor/internal/proto"
+	"github.com/scuq/jad/internal/proto"
 )
 
 // maxEntries bounds one directory listing.
@@ -152,7 +152,7 @@ func (s *Server) fsWrite(w proto.FsWrite) (proto.FsWritten, error) {
 
 	b := make([]byte, 6)
 	_, _ = rand.Read(b)
-	tmp := path.Join(path.Dir(rel), "."+path.Base(rel)+".aditor-"+hex.EncodeToString(b))
+	tmp := path.Join(path.Dir(rel), "."+path.Base(rel)+".jad-"+hex.EncodeToString(b))
 	f, err := root.OpenFile(tmp, os.O_WRONLY|os.O_CREATE|os.O_EXCL, mode)
 	if err != nil {
 		return proto.FsWritten{}, err
@@ -198,7 +198,7 @@ func (s *Server) readFile(p string) (string, []byte, error) {
 		return "", nil, fmt.Errorf("%s is not a regular file", rel)
 	}
 	if st.Size() > proto.MaxFile {
-		return "", nil, fmt.Errorf("%s has %d bytes; aditor reads files up to %d KiB", rel, st.Size(), proto.MaxFile>>10)
+		return "", nil, fmt.Errorf("%s has %d bytes; jad reads files up to %d KiB", rel, st.Size(), proto.MaxFile>>10)
 	}
 	data, err := root.ReadFile(rel)
 	if err != nil {

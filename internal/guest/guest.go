@@ -1,4 +1,4 @@
-// Package guest is the part of aditor that runs in the repo container, as
+// Package guest is the part of jad that runs in the repo container, as
 // process 1. It holds the terminal sessions, so they outlive a connection to
 // the daemon, and it pipes proxy connections to the egress socket.
 package guest
@@ -18,8 +18,8 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/scuq/aditor/internal/proto"
-	"github.com/scuq/aditor/internal/version"
+	"github.com/scuq/jad/internal/proto"
+	"github.com/scuq/jad/internal/version"
 )
 
 // Config says where the guest finds the daemon.
@@ -37,9 +37,9 @@ type Config struct {
 func DefaultConfig() Config {
 	home, _ := os.UserHomeDir()
 	return Config{
-		CtlSocket:    "/run/aditor/ctl.sock",
-		EgressSocket: "/run/aditor/egress.sock",
-		ReqSocket:    "/run/aditor/req.sock",
+		CtlSocket:    "/run/jad/ctl.sock",
+		EgressSocket: "/run/jad/egress.sock",
+		ReqSocket:    "/run/jad/req.sock",
 		ProxyListen:  "127.0.0.1:3128",
 		WorkDir:      "/work",
 		Home:         home,
@@ -81,7 +81,7 @@ func New(cfg Config) *Server {
 // Run serves until SIGTERM or SIGINT. Then it ends all sessions.
 func (s *Server) Run() error {
 	for _, err := range linkSkills(s.cfg.SkillsDir, s.cfg.Home) {
-		fmt.Fprintln(os.Stderr, "aditor-guest:", err)
+		fmt.Fprintln(os.Stderr, "jad-guest:", err)
 	}
 	if s.cfg.ProxyListen != "" {
 		l, err := net.Listen("tcp", s.cfg.ProxyListen)

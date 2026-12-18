@@ -5,7 +5,7 @@ status: done
 phase: P07
 tags: [git, security, web]
 decisions: []
-files: [internal/registry/registry.go, internal/podman/podman.go, internal/daemon/spec.go, internal/daemon/daemon.go, internal/daemon/login.go, internal/daemon/api.go, internal/daemon/daemon_test.go, cmd/aditor/login.go, cmd/aditor/main.go, web/src/RepoSettings.svelte, web/src/Workbench.svelte, web/src/lib/types.ts, README.md]
+files: [internal/registry/registry.go, internal/podman/podman.go, internal/daemon/spec.go, internal/daemon/daemon.go, internal/daemon/login.go, internal/daemon/api.go, internal/daemon/daemon_test.go, cmd/jad/login.go, cmd/jad/main.go, web/src/RepoSettings.svelte, web/src/Workbench.svelte, web/src/lib/types.ts, README.md]
 ---
 
 ## Goal

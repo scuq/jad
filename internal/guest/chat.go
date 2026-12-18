@@ -14,7 +14,7 @@ import (
 	"sync"
 	"unicode/utf8"
 
-	"github.com/scuq/aditor/internal/proto"
+	"github.com/scuq/jad/internal/proto"
 )
 
 // KindChat is the session kind of Claude Code headless over stream-json
@@ -169,7 +169,7 @@ func (c *chat) flush() []byte {
 
 func (c *chat) endLine(out []byte) []byte {
 	if c.long {
-		out = appendJSONLine(out, map[string]any{"type": "aditor_skipped", "bytes": c.longN})
+		out = appendJSONLine(out, map[string]any{"type": "jad_skipped", "bytes": c.longN})
 	} else {
 		out = c.filterLine(out, c.line)
 	}
@@ -306,7 +306,7 @@ func (c *chat) ownResponse(raw json.RawMessage) (bool, []byte) {
 		if msg == "" {
 			msg = "failed"
 		}
-		return true, appendJSONLine(nil, map[string]any{"type": "aditor_error", "op": req.op, "error": cutUTF8(msg, chatErrMax)})
+		return true, appendJSONLine(nil, map[string]any{"type": "jad_error", "op": req.op, "error": cutUTF8(msg, chatErrMax)})
 	}
 	switch req.op {
 	case "init":
@@ -424,7 +424,7 @@ func (c *chat) noteInit(raw json.RawMessage) {
 	}
 }
 
-// appendState appends an aditor_state line with the state.
+// appendState appends a jad_state line with the state.
 func (c *chat) appendState(out []byte) []byte {
 	return appendJSONLine(out, struct {
 		Type               string   `json:"type"`
@@ -436,7 +436,7 @@ func (c *chat) appendState(out []byte) []byte {
 		UltracodeAvailable bool     `json:"ultracode_available"`
 		SpinnerMode        string   `json:"spinner_mode,omitempty"`
 		SpinnerVerbs       []string `json:"spinner_verbs,omitempty"`
-	}{"aditor_state", c.state.Mode, c.state.Model, c.state.ModelID, c.state.Effort, c.state.Ultracode, c.state.UltracodeAvailable, c.state.SpinnerMode, c.state.SpinnerVerbs})
+	}{"jad_state", c.state.Mode, c.state.Model, c.state.ModelID, c.state.Effort, c.state.Ultracode, c.state.UltracodeAvailable, c.state.SpinnerMode, c.state.SpinnerVerbs})
 }
 
 // appendJSONLine appends v as compact JSON and a newline.
@@ -463,7 +463,7 @@ func cutUTF8(s string, n int) string {
 
 // stripAttachments replaces each image and document block in the content
 // of a user or assistant line, and in the content of its tool_result
-// blocks, with an aditor_attachment block. So no file data reaches the
+// blocks, with a jad_attachment block. So no file data reaches the
 // replay buffer or the browser. names gives the names of the images of the
 // line; it is nil if the line has none. It reports false if nothing changed.
 func stripAttachments(line []byte, names func() []string) ([]byte, bool) {
@@ -558,7 +558,7 @@ func attachmentBlock(kind string, b map[string]any, nextName func() string) map[
 	} else {
 		name = nextName()
 	}
-	return map[string]any{"type": "aditor_attachment", "kind": kind, "name": name, "media_type": mt, "size": size}
+	return map[string]any{"type": "jad_attachment", "kind": kind, "name": name, "media_type": mt, "size": size}
 }
 
 // Errors of the chat commands.
@@ -752,7 +752,7 @@ func (c *chat) control(r ownReq, req map[string]any) ([]byte, string, error) {
 		return nil, "", fmt.Errorf("%w: too many open requests", ErrChatCmd)
 	}
 	c.nextReq++
-	id := "aditor-" + strconv.Itoa(c.nextReq)
+	id := "jad-" + strconv.Itoa(c.nextReq)
 	c.own[id] = r
 	c.mu.Unlock()
 	line, err := json.Marshal(map[string]any{"type": "control_request", "request_id": id, "request": req})

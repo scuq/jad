@@ -6,7 +6,7 @@ import (
 	"errors"
 	"net"
 
-	"github.com/scuq/aditor/internal/proto"
+	"github.com/scuq/jad/internal/proto"
 )
 
 // SecretCall sends one call to req.sock and returns the reply. A reply with

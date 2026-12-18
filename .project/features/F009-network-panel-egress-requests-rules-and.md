@@ -5,7 +5,7 @@ status: done
 phase: P04
 tags: [web, egress]
 decisions: [ADR-001]
-files: [internal/egress/, internal/daemon/api.go, cmd/aditor/egress.go, cmd/aditor/main.go, web/src/, README.md]
+files: [internal/egress/, internal/daemon/api.go, cmd/jad/egress.go, cmd/jad/main.go, web/src/, README.md]
 ---
 
 ## Goal

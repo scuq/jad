@@ -1,4 +1,4 @@
-// Package assets holds the recipe of the container image. The aditor binary
+// Package assets holds the recipe of the container image. The jad binary
 // builds the image with no other files.
 package assets
 
@@ -17,7 +17,7 @@ var fs embed.FS
 var files = []string{"Containerfile", "gitconfig"}
 
 // RecipeHash is the first 16 hex characters of the SHA-256 of the build
-// context. The build puts it on the image as io.aditor.recipe.
+// context. The build puts it on the image as io.jad.recipe.
 func RecipeHash() string {
 	h := sha256.New()
 	for _, name := range files {

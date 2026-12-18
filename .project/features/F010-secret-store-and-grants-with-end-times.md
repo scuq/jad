@@ -5,7 +5,7 @@ status: done
 phase: P05
 tags: [secrets, security]
 decisions: [ADR-004]
-files: [internal/secret/, internal/lifetime/, internal/egress/rule.go, internal/paths/paths.go, internal/daemon/, cmd/aditor/, README.md, go.mod, go.sum]
+files: [internal/secret/, internal/lifetime/, internal/egress/rule.go, internal/paths/paths.go, internal/daemon/, cmd/jad/, README.md, go.mod, go.sum]
 ---
 
 ## Goal

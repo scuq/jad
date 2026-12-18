@@ -5,7 +5,7 @@ status: done
 phase: P03
 tags: []
 decisions: [ADR-001, ADR-003]
-files: [internal/egress/, internal/daemon/, internal/guest/connect.go, cmd/aditor/egress.go, cmd/aditor-guest/, assets/Containerfile, internal/paths/, README.md]
+files: [internal/egress/, internal/daemon/, internal/guest/connect.go, cmd/jad/egress.go, cmd/jad-guest/, assets/Containerfile, internal/paths/, README.md]
 ---
 
 ## Goal

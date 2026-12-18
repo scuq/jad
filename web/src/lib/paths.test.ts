@@ -34,6 +34,6 @@ describe("splitTyped", () => {
     expect(splitTyped(home, "/home/alice//x")).toEqual({ dir: home, rest: "x" });
   });
   it("gives null for a search", () => {
-    expect(splitTyped(home, "aditor")).toBeNull();
+    expect(splitTyped(home, "jad")).toBeNull();
   });
 });

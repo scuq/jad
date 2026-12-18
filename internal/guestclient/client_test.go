@@ -9,9 +9,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/scuq/aditor/internal/guest"
-	"github.com/scuq/aditor/internal/guestclient"
-	"github.com/scuq/aditor/internal/proto"
+	"github.com/scuq/jad/internal/guest"
+	"github.com/scuq/jad/internal/guestclient"
+	"github.com/scuq/jad/internal/proto"
 )
 
 type sink struct {

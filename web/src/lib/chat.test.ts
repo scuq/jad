@@ -145,7 +145,7 @@ describe("chat", () => {
       st,
       JSON.stringify({
         type: "control_response",
-        response: { subtype: "success", request_id: "aditor-1", response: { mode: "plan" } },
+        response: { subtype: "success", request_id: "jad-1", response: { mode: "plan" } },
       }),
     );
     expect(st.mode).toBe("plan");
@@ -240,13 +240,13 @@ describe("chat", () => {
     ]);
   });
 
-  it("takes the settings of aditor_state and system/status", () => {
+  it("takes the settings of jad_state and system/status", () => {
     const st = newChat();
     st.model = "claude-haiku-5-5";
     applyLine(
       st,
       line({
-        type: "aditor_state",
+        type: "jad_state",
         mode: "auto",
         model: "sonnet",
         model_id: "claude-sonnet-5-5",
@@ -266,7 +266,7 @@ describe("chat", () => {
     applyLine(
       st,
       line({
-        type: "aditor_state",
+        type: "jad_state",
         mode: "",
         model: "",
         model_id: "",
@@ -293,11 +293,11 @@ describe("chat", () => {
     expect(st.items).toEqual([]);
   });
 
-  it("shows aditor_error and aditor_skipped as notes", () => {
+  it("shows jad_error and jad_skipped as notes", () => {
     const st = newChat();
-    applyLine(st, line({ type: "aditor_error", op: "model", error: "Model 'x' not found" }));
-    applyLine(st, line({ type: "aditor_error", op: "settings", error: "<b>no</b>" }));
-    applyLine(st, line({ type: "aditor_skipped", bytes: 1234567 }));
+    applyLine(st, line({ type: "jad_error", op: "model", error: "Model 'x' not found" }));
+    applyLine(st, line({ type: "jad_error", op: "settings", error: "<b>no</b>" }));
+    applyLine(st, line({ type: "jad_skipped", bytes: 1234567 }));
     expect(st.items).toEqual([
       { kind: "note", text: "Model: Model 'x' not found", error: true },
       { kind: "note", text: "Chat setup: <b>no</b>", error: true },
@@ -309,7 +309,7 @@ describe("chat", () => {
     const st = newChat();
     applyLine(
       st,
-      line({ type: "aditor_history", phase: "begin", id: "u", title: "Kiwi", dropped: 3 }),
+      line({ type: "jad_history", phase: "begin", id: "u", title: "Kiwi", dropped: 3 }),
     );
     expect(st.items).toEqual([
       { kind: "note", text: "Resumed chat: Kiwi" },
@@ -320,7 +320,7 @@ describe("chat", () => {
       line({
         type: "user",
         message: { role: "user", content: "Remember kiwi" },
-        aditor_history: true,
+        jad_history: true,
       }),
     );
     applyLine(
@@ -328,7 +328,7 @@ describe("chat", () => {
       line({
         type: "assistant",
         message: { id: "m", role: "assistant", content: [{ type: "text", text: "ok" }] },
-        aditor_history: true,
+        jad_history: true,
       }),
     );
     expect(st.busy).toBe(false);
@@ -337,9 +337,9 @@ describe("chat", () => {
       { kind: "text", text: "ok" },
     ]);
     st.busy = true;
-    applyLine(st, line({ type: "aditor_history", phase: "end", id: "u" }));
+    applyLine(st, line({ type: "jad_history", phase: "end", id: "u" }));
     expect(st.busy).toBe(false);
-    applyLine(st, line({ type: "aditor_history", phase: "begin", id: "u", title: "", dropped: 0 }));
+    applyLine(st, line({ type: "jad_history", phase: "begin", id: "u", title: "", dropped: 0 }));
     expect(st.items.at(-1)).toEqual({ kind: "note", text: "Resumed chat: Past chat" });
   });
 
@@ -354,14 +354,14 @@ describe("chat", () => {
           content: [
             { type: "text", text: "Look <img src=x>" },
             {
-              type: "aditor_attachment",
+              type: "jad_attachment",
               kind: "image",
               name: "",
               media_type: "image/png",
               size: 70,
             },
             {
-              type: "aditor_attachment",
+              type: "jad_attachment",
               kind: "document",
               name: "s.pdf",
               media_type: "application/pdf",
@@ -405,7 +405,7 @@ describe("chat", () => {
               tool_use_id: "t",
               content: [
                 { type: "text", text: "read" },
-                { type: "aditor_attachment", kind: "image", name: "", media_type: "image/png" },
+                { type: "jad_attachment", kind: "image", name: "", media_type: "image/png" },
               ],
             },
           ],
@@ -613,7 +613,7 @@ describe("agent ends", () => {
   const call = (id: string, bg: boolean, past = false) =>
     JSON.stringify({
       type: "assistant",
-      ...(past ? { aditor_history: true } : {}),
+      ...(past ? { jad_history: true } : {}),
       message: {
         id: `m${id}`,
         content: [{ type: "tool_use", id, name: "Agent", input: { run_in_background: bg } }],
@@ -622,9 +622,9 @@ describe("agent ends", () => {
 
   it("ends the agents of a past chat, foreground agents with the turn, and all on exit", () => {
     const st = newChat();
-    applyLine(st, JSON.stringify({ type: "aditor_history", phase: "begin", title: "t" }));
+    applyLine(st, JSON.stringify({ type: "jad_history", phase: "begin", title: "t" }));
     applyLine(st, call("old", true, true));
-    applyLine(st, JSON.stringify({ type: "aditor_history", phase: "end" }));
+    applyLine(st, JSON.stringify({ type: "jad_history", phase: "end" }));
     expect(st.agents[0]?.status).toBe("ended");
     applyLine(st, call("fg", false));
     applyLine(st, call("bg", true));
@@ -773,18 +773,18 @@ describe("workVerb", () => {
     expect(workVerb(0.999, { mode: "append", words: ["Zorping"] })).toBe("Zorping");
     expect(workVerb(0, { mode: "append", words: ["Zorping"] })).toBe(workVerbs[0]);
   });
-  it("reads the setting from an aditor_state line", () => {
+  it("reads the setting from a jad_state line", () => {
     const st = newChat();
     applyLine(
       st,
       JSON.stringify({
-        type: "aditor_state",
+        type: "jad_state",
         spinner_mode: "replace",
         spinner_verbs: ["Zorping", 3, ""],
       }),
     );
     expect(st.verbs).toEqual({ mode: "replace", words: ["Zorping"] });
-    applyLine(st, JSON.stringify({ type: "aditor_state" }));
+    applyLine(st, JSON.stringify({ type: "jad_state" }));
     expect(st.verbs).toBeNull();
   });
 });

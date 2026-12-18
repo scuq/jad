@@ -5,7 +5,7 @@ status: done
 phase: P02
 tags: []
 decisions: [ADR-002, ADR-003]
-files: [cmd/aditor/, internal/daemon/, internal/registry/, internal/podman/, internal/audit/, internal/paths/, internal/fsutil/, internal/peercred/, assets/, README.md]
+files: [cmd/jad/, internal/daemon/, internal/registry/, internal/podman/, internal/audit/, internal/paths/, internal/fsutil/, internal/peercred/, assets/, README.md]
 ---
 
 ## Goal

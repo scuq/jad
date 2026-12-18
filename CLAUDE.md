@@ -1,4 +1,4 @@
-# aditor
+# jad
 
 ## Project memory
 

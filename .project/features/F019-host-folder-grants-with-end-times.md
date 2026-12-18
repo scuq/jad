@@ -5,7 +5,7 @@ status: done
 phase: P07
 tags: [folders, security, web]
 decisions: []
-files: [internal/folder/, internal/paths/paths.go, internal/podman/spec.go, internal/daemon/folders.go, internal/daemon/daemon.go, internal/daemon/spec.go, internal/daemon/api.go, internal/daemon/topics.go, internal/daemon/daemon_test.go, cmd/aditor/folder.go, cmd/aditor/main.go, web/src/FoldersPanel.svelte, web/src/AddRepo.svelte, web/src/Workbench.svelte, web/src/lib/types.ts, README.md]
+files: [internal/folder/, internal/paths/paths.go, internal/podman/spec.go, internal/daemon/folders.go, internal/daemon/daemon.go, internal/daemon/spec.go, internal/daemon/api.go, internal/daemon/topics.go, internal/daemon/daemon_test.go, cmd/jad/folder.go, cmd/jad/main.go, web/src/FoldersPanel.svelte, web/src/AddRepo.svelte, web/src/Workbench.svelte, web/src/lib/types.ts, README.md]
 ---
 
 ## Goal

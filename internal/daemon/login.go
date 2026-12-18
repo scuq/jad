@@ -16,11 +16,11 @@ import (
 	"strings"
 	"time"
 
-	"github.com/scuq/aditor/internal/fsutil"
-	"github.com/scuq/aditor/internal/guestclient"
-	"github.com/scuq/aditor/internal/proto"
-	"github.com/scuq/aditor/internal/registry"
-	"github.com/scuq/aditor/internal/secret"
+	"github.com/scuq/jad/internal/fsutil"
+	"github.com/scuq/jad/internal/guestclient"
+	"github.com/scuq/jad/internal/proto"
+	"github.com/scuq/jad/internal/registry"
+	"github.com/scuq/jad/internal/secret"
 )
 
 // LoginKind is one way to give an agent its login: a variable in the

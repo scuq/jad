@@ -19,7 +19,7 @@
   });
 
   onMount(() => {
-    document.title = `aditor: session ${session}`;
+    document.title = `jad: session ${session}`;
     ts.connect();
     void fetch(`/api/v1/repos/${repo}/sessions`)
       .then((r) => (r.ok ? (r.json() as Promise<SessionInfo[]>) : []))

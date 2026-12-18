@@ -13,7 +13,7 @@ import (
 
 	"github.com/creack/pty"
 
-	"github.com/scuq/aditor/internal/proto"
+	"github.com/scuq/jad/internal/proto"
 )
 
 // replaySize is the terminal output that a session keeps for a daemon or a

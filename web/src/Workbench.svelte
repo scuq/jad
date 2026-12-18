@@ -53,7 +53,7 @@
 
   let repos = $state<Repo[]>([]);
   let sessions = $state<Record<string, SessionInfo[]>>({});
-  let selected = $state(localStorage.getItem("aditor.repo") ?? "");
+  let selected = $state(localStorage.getItem("jad.repo") ?? "");
   let activeSession = $state<Record<string, number>>({});
   // The terminals that exist. A terminal stays when its tab or repo is not
   // shown, so a switch keeps its screen and its scrollback.
@@ -70,10 +70,10 @@
   let secretRequests = $state<SecretRequest[]>([]);
   const views = ["workspace", "terminals", "editor", "network", "secrets", "folders", "settings"] as const;
   type View = (typeof views)[number];
-  const savedView = localStorage.getItem("aditor.view");
+  const savedView = localStorage.getItem("jad.view");
   let view = $state<View>(views.find((v) => v === savedView) ?? "workspace");
   $effect(() => {
-    localStorage.setItem("aditor.view", view);
+    localStorage.setItem("jad.view", view);
   });
   // The workspace view shows the editor and, at its right, the sessions.
   let withEditor = $derived(view === "editor" || view === "workspace");
@@ -82,12 +82,12 @@
 
   // Each repo has its own layout, kept in localStorage.
   let layouts = $state<Record<string, Layout>>({});
-  let lay = $derived(layouts[selected] ?? parseLayout(localStorage.getItem(`aditor.layout.${selected}`)));
+  let lay = $derived(layouts[selected] ?? parseLayout(localStorage.getItem(`jad.layout.${selected}`)));
   function setLayout(patch: Partial<Layout>, keep = true): void {
     const next = { ...lay, ...patch };
     layouts[selected] = next;
     if (keep) {
-      localStorage.setItem(`aditor.layout.${selected}`, JSON.stringify(next));
+      localStorage.setItem(`jad.layout.${selected}`, JSON.stringify(next));
     }
   }
   function usePreset(p: Preset): void {
@@ -118,14 +118,14 @@
     bar.addEventListener("pointerup", up);
   }
 
-  let railMin = $state(localStorage.getItem("aditor.rail") === "min");
+  let railMin = $state(localStorage.getItem("jad.rail") === "min");
   function toggleRail(): void {
     railMin = !railMin;
-    localStorage.setItem("aditor.rail", railMin ? "min" : "full");
+    localStorage.setItem("jad.rail", railMin ? "min" : "full");
   }
 
   // The splitter keeps the repo list between 180 px and 480 px wide.
-  let railWidth = $state(clamp(Number.parseInt(localStorage.getItem("aditor.railWidth") ?? "", 10), 180, 480, 232));
+  let railWidth = $state(clamp(Number.parseInt(localStorage.getItem("jad.railWidth") ?? "", 10), 180, 480, 232));
   function dragRail(e: PointerEvent): void {
     const bar = e.currentTarget as HTMLElement;
     bar.setPointerCapture(e.pointerId);
@@ -135,7 +135,7 @@
     const up = (): void => {
       bar.removeEventListener("pointermove", move);
       bar.removeEventListener("pointerup", up);
-      localStorage.setItem("aditor.railWidth", String(railWidth));
+      localStorage.setItem("jad.railWidth", String(railWidth));
     };
     bar.addEventListener("pointermove", move);
     bar.addEventListener("pointerup", up);
@@ -146,13 +146,13 @@
   let lastPending = 0;
 
   // The names that the user gave to sessions, as "REPO/SESSION": name.
-  let names = $state(parseNames(localStorage.getItem("aditor.names")));
+  let names = $state(parseNames(localStorage.getItem("jad.names")));
 
   // What + claude starts: the chat of ADR-010 or the terminal UI.
-  let claudeChat = $state(localStorage.getItem("aditor.claudeView") === "chat");
+  let claudeChat = $state(localStorage.getItem("jad.claudeView") === "chat");
   function setClaudeChat(on: boolean): void {
     claudeChat = on;
-    localStorage.setItem("aditor.claudeView", on ? "chat" : "tui");
+    localStorage.setItem("jad.claudeView", on ? "chat" : "tui");
   }
   let renaming = $state<number | null>(null);
   let renameText = $state("");
@@ -173,7 +173,7 @@
       } else {
         delete names[key];
       }
-      localStorage.setItem("aditor.names", JSON.stringify(names));
+      localStorage.setItem("jad.names", JSON.stringify(names));
     }
     renaming = null;
   }
@@ -191,7 +191,7 @@
 
   function detach(): void {
     if (current !== undefined) {
-      window.open(`/#detach=${selected}/${current}`, `aditor-${selected}-${current}`, "popup,width=960,height=640");
+      window.open(`/#detach=${selected}/${current}`, `jad-${selected}-${current}`, "popup,width=960,height=640");
     }
   }
   // The repos with an editor. An editor stays while its repo runs, so its
@@ -284,7 +284,7 @@
 
   function select(id: string): void {
     selected = id;
-    localStorage.setItem("aditor.repo", id);
+    localStorage.setItem("jad.repo", id);
   }
 
   function show(repo: string, session: number): void {
@@ -614,7 +614,7 @@
 <div class="shell" class:railmin={railMin} style:--rail-width="{railWidth}px">
   <header class="top">
     <img class="logo" src="/favicon.svg" alt="" width="22" height="22" />
-    <strong class="brand">aditor</strong>
+    <strong class="brand">jad</strong>
     <span class="muted sub">Workbench</span>
     <span class="spacer"></span>
     <button class="find" onclick={commands}>
@@ -676,7 +676,7 @@
             <button class="icon" disabled={busy !== ""} title="Stop the container of {r.name}" aria-label="Stop {r.name}" onclick={() => (confirmStop = r)}><Square size={14} /></button>
           {:else}
             <button class="icon" disabled={busy !== ""} title="Start the container of {r.name}" aria-label="Start {r.name}" onclick={() => start(r)}><Play size={14} /></button>
-            <button class="icon danger" disabled={busy !== ""} title="Remove {r.name} from aditor" aria-label="Remove {r.name}" onclick={() => (confirmRemove = r)}><Trash2 size={14} /></button>
+            <button class="icon danger" disabled={busy !== ""} title="Remove {r.name} from jad" aria-label="Remove {r.name}" onclick={() => (confirmRemove = r)}><Trash2 size={14} /></button>
           {/if}
         </span>
       {/if}
@@ -689,7 +689,7 @@
     {/if}
   </nav>
   {#if !railMin}
-    <div class="railsplit" role="separator" aria-orientation="vertical" aria-label="Width of the repo list" title="Drag to resize, double-click for the default width" onpointerdown={dragRail} ondblclick={() => { railWidth = 232; localStorage.removeItem("aditor.railWidth"); }}></div>
+    <div class="railsplit" role="separator" aria-orientation="vertical" aria-label="Width of the repo list" title="Drag to resize, double-click for the default width" onpointerdown={dragRail} ondblclick={() => { railWidth = 232; localStorage.removeItem("jad.railWidth"); }}></div>
   {/if}
 
   <section class="work">
@@ -718,7 +718,7 @@
       {#each editors as id (id)}
         {@const er = repos.find((x) => x.id === id)}
         {#if er}
-          {@const el = layouts[id] ?? parseLayout(localStorage.getItem(`aditor.layout.${id}`))}
+          {@const el = layouts[id] ?? parseLayout(localStorage.getItem(`jad.layout.${id}`))}
           <div class="network" class:hidden={!editorShown || id !== selected}>
             <Editor
               bind:this={editorRefs[id]}
@@ -899,8 +899,8 @@
 {#if confirmRemove}
   {@const r = confirmRemove}
   <Confirm
-    title="Remove {r.name} from aditor?"
-    text="The directory {r.path} and its files stay. aditor forgets the repo, its egress rules, its secret grants, and its agent logins."
+    title="Remove {r.name} from jad?"
+    text="The directory {r.path} and its files stay. jad forgets the repo, its egress rules, its secret grants, and its agent logins."
     action={removeVolumes ? "Remove and delete data" : "Remove repo"}
     onconfirm={() => remove(r, removeVolumes)}
     oncancel={() => {
@@ -910,7 +910,7 @@
   >
     <label class="check">
       <input type="checkbox" bind:checked={removeVolumes} />
-      Also delete the home volume aditor-home-{r.id} (the agent logins, shell history, and caches) and the scratch directory.
+      Also delete the home volume jad-home-{r.id} (the agent logins, shell history, and caches) and the scratch directory.
     </label>
   </Confirm>
 {/if}

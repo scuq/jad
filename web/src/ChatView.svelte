@@ -138,8 +138,8 @@
     let effortRefused = false;
     for (const l of queue) {
       applyLine(chat, l);
-      state ||= l.includes('"aditor_state"');
-      effortRefused ||= l.includes('"aditor_error"') && l.includes('"effort"');
+      state ||= l.includes('"jad_state"');
+      effortRefused ||= l.includes('"jad_error"') && l.includes('"effort"');
     }
     if (effortRefused) {
       syncEffort();
@@ -169,7 +169,7 @@
         applySettings(chat, v);
       }
     } catch {
-      // The next aditor_state line tries again.
+      // The next jad_state line tries again.
     } finally {
       loading = false;
     }

@@ -26,29 +26,29 @@ describe("fuzzy match", () => {
 
 describe("positions and marks", () => {
   it("gives the matched characters in order", () => {
-    expect(positions("adr", "aditor")).toEqual([0, 1, 5]);
-    expect(positions("zz", "aditor")).toEqual([]);
+    expect(positions("edr", "editor")).toEqual([0, 1, 5]);
+    expect(positions("zz", "editor")).toEqual([]);
   });
   it("splits a text at the matches", () => {
-    expect(marks("aditor", [0, 1, 5])).toEqual([
-      { text: "ad", hit: true },
+    expect(marks("editor", [0, 1, 5])).toEqual([
+      { text: "ed", hit: true },
       { text: "ito", hit: false },
       { text: "r", hit: true },
     ]);
   });
   it("adds the bonus to the rank", () => {
     const items = [
-      { p: "repos/aditor", g: false },
-      { p: "repos/aditorx", g: true },
+      { p: "repos/jad", g: false },
+      { p: "repos/jadx", g: true },
     ];
     expect(
       rank(
-        "aditor",
+        "jad",
         items,
         (i) => i.p,
         2,
         (i) => (i.g ? 1 : 0),
       )[0]?.p,
-    ).toBe("repos/aditorx");
+    ).toBe("repos/jadx");
   });
 });

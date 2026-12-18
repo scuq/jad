@@ -65,7 +65,7 @@ let themed = false;
 /** Makes an editor in host, with the Noir colors of the page. */
 export function create(host: HTMLElement): monaco.editor.IStandaloneCodeEditor {
   if (!themed) {
-    monaco.editor.defineTheme("aditor-noir", {
+    monaco.editor.defineTheme("jad-noir", {
       base: "vs-dark",
       inherit: true,
       // Monaco wants token colors without the "#".
@@ -107,7 +107,7 @@ export function create(host: HTMLElement): monaco.editor.IStandaloneCodeEditor {
     themed = true;
   }
   return monaco.editor.create(host, {
-    theme: "aditor-noir",
+    theme: "jad-noir",
     model: null,
     automaticLayout: true,
     fontFamily: token("--font-code"),
@@ -124,7 +124,7 @@ export function createModel(repo: string, path: string, text: string): monaco.ed
   return monaco.editor.createModel(
     text,
     undefined,
-    monaco.Uri.from({ scheme: "aditor", authority: repo, path: `/${path}` }),
+    monaco.Uri.from({ scheme: "jad", authority: repo, path: `/${path}` }),
   );
 }
 
@@ -137,14 +137,14 @@ export function createHeadModel(
   return monaco.editor.createModel(
     text,
     undefined,
-    monaco.Uri.from({ scheme: "aditor-head", authority: repo, path: `/${path}` }),
+    monaco.Uri.from({ scheme: "jad-head", authority: repo, path: `/${path}` }),
   );
 }
 
 /** Makes a side-by-side diff editor in host. */
 export function createDiff(host: HTMLElement): monaco.editor.IStandaloneDiffEditor {
   return monaco.editor.createDiffEditor(host, {
-    theme: "aditor-noir",
+    theme: "jad-noir",
     automaticLayout: true,
     fontFamily: token("--font-code"),
     fontSize: Number.parseInt(token("--font-size-code"), 10) || 14,

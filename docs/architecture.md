@@ -1,8 +1,8 @@
-# Architecture - how the parts of aditor work together
+# Architecture - how the parts of jad work together
 
 ## BLUF
 
-aditor is one daemon on the host and one guest process in each repo container.
+jad is one daemon on the host and one guest process in each repo container.
 The daemon holds all policy and state, and the guest only executes what the daemon asks for.
 The container has no network and no secret of its own: it reaches both only through sockets that the daemon owns.
 The browser talks only to the daemon, and the content of a repo renders only on a second origin.
@@ -12,19 +12,19 @@ Read the threat model in `docs/threat-model.md` next.
 
 | Part | Runs as | Job |
 |---|---|---|
-| `aditor daemon` | The systemd user unit `aditor.service` | Registry, containers, egress proxy, secrets, folder grants, audit log, web interface |
-| `aditor-guest` | Process 1 of each container | Terminal sessions, files, file watch, search, git, language servers, proxy port |
+| `jad daemon` | The systemd user unit `jad.service` | Registry, containers, egress proxy, secrets, folder grants, audit log, web interface |
+| `jad-guest` | Process 1 of each container | Terminal sessions, files, file watch, search, git, language servers, proxy port |
 | `creds`, `request` | The same guest binary, under another name | Secret requests of a process in the container |
 | The web client | A Svelte page in the browser | Repos, terminals, editor, network, secrets, folders, settings |
-| `aditor` commands | The user in a shell | The same actions as the page, through the control socket |
+| `jad` commands | The user in a shell | The same actions as the page, through the control socket |
 
 The daemon is the only trusted part.
 It treats all data from a guest as untrusted input: paths, file names, terminal bytes, and language server messages.
 
 ## Sockets
 
-The daemon makes a directory for each running repo below `$XDG_RUNTIME_DIR/aditor/i/ID`.
-The container mounts it read-only at `/run/aditor`, so a process in the container cannot replace a socket.
+The daemon makes a directory for each running repo below `$XDG_RUNTIME_DIR/jad/i/ID`.
+The container mounts it read-only at `/run/jad`, so a process in the container cannot replace a socket.
 The daemon listens on each socket, and the guest connects.
 
 | Socket | Peer | Content |
@@ -87,7 +87,7 @@ The page answers the requests of a server itself and changes no file for a serve
 ## Folder grants
 
 The daemon mounts a host folder into a running container with no restart.
-The directory `~/.local/state/aditor/repos/ID/folders` is a shared mount in the mount namespace of rootless podman.
+The directory `~/.local/state/jad/repos/ID/folders` is a shared mount in the mount namespace of rootless podman.
 The container mounts it at `/folders` with `rslave` propagation.
 A grant is a bind mount below that directory through `podman unshare`, read-only before it attaches.
 The host namespace does not see the mounts.
@@ -114,13 +114,13 @@ A container and its terminal sessions continue through a restart of the daemon.
 
 | File | Content |
 |---|---|
-| `~/.local/state/aditor/repos.json` | The repos, their git mode, and the logins of their agents |
-| `~/.local/state/aditor/logins.json` | The logins of the agents for all repos |
-| `~/.local/state/aditor/egress.json` | The egress rules |
-| `~/.local/state/aditor/secret-grants.json` | The secret grants |
-| `~/.local/state/aditor/folder-grants.json` | The folder grants |
-| `~/.local/state/aditor/audit.jsonl` | The audit log, append only |
-| `~/.config/aditor/secret.key`, `secrets.json` | The key and the encrypted secrets |
+| `~/.local/state/jad/repos.json` | The repos, their git mode, and the logins of their agents |
+| `~/.local/state/jad/logins.json` | The logins of the agents for all repos |
+| `~/.local/state/jad/egress.json` | The egress rules |
+| `~/.local/state/jad/secret-grants.json` | The secret grants |
+| `~/.local/state/jad/folder-grants.json` | The folder grants |
+| `~/.local/state/jad/audit.jsonl` | The audit log, append only |
+| `~/.config/jad/secret.key`, `secrets.json` | The key and the encrypted secrets |
 
 ## Decisions
 

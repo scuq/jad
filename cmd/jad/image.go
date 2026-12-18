@@ -14,23 +14,23 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/scuq/aditor/assets"
-	"github.com/scuq/aditor/internal/daemon"
-	"github.com/scuq/aditor/internal/paths"
-	"github.com/scuq/aditor/internal/podman"
+	"github.com/scuq/jad/assets"
+	"github.com/scuq/jad/internal/daemon"
+	"github.com/scuq/jad/internal/paths"
+	"github.com/scuq/jad/internal/podman"
 )
 
 // baseImage is the image of the embedded recipe. The overlay builds on it
 // (ADR-007).
-const baseImage = "localhost/aditor-base:latest"
+const baseImage = "localhost/jad-base:latest"
 
-// overlayExample is what "aditor image init" writes.
-const overlayExample = `# The local layer of the aditor image (ADR-007). "aditor image build" builds
+// overlayExample is what "jad image init" writes.
+const overlayExample = `# The local layer of the jad image (ADR-007). "jad image build" builds
 # the base from the recipe of the binary, then this file on top of it, with
 # this directory as the build context. An upgrade builds both again.
 #
 # The last stage must come FROM ${BASE}, and the image must end as the user
-# aditor, so the guest, the user and the hardening of the base stay.
+# jad, so the guest, the user and the hardening of the base stay.
 ARG BASE
 FROM ${BASE}
 
@@ -38,11 +38,11 @@ USER root
 # RUN apt-get update && apt-get install -y --no-install-recommends \
 #         postgresql-client \
 #     && rm -rf /var/lib/apt/lists/*
-USER aditor
+USER jad
 `
 
 func cmdImage(args []string) int {
-	usage := "usage: aditor image build [--no-cache] [--tag REF] | aditor image init"
+	usage := "usage: jad image build [--no-cache] [--tag REF] | jad image init"
 	if len(args) == 0 {
 		fmt.Fprintln(os.Stderr, usage)
 		return 2
@@ -81,7 +81,7 @@ func cmdImageInit() int {
 	if err := os.WriteFile(path, []byte(overlayExample), 0o644); err != nil {
 		return fail("%v", err)
 	}
-	fmt.Printf("wrote %s: edit it, then run: aditor image build\n", path)
+	fmt.Printf("wrote %s: edit it, then run: jad image build\n", path)
 	return 0
 }
 
@@ -96,7 +96,7 @@ func overlayDir() string {
 		home, _ := os.UserHomeDir()
 		cfg = filepath.Join(home, ".config")
 	}
-	return paths.Paths{Config: filepath.Join(cfg, "aditor")}.ImageOverlay()
+	return paths.Paths{Config: filepath.Join(cfg, "jad")}.ImageOverlay()
 }
 
 // overlayHash is the hash of the overlay directory, or "" if it has no
@@ -137,7 +137,7 @@ func overlayHash(dir string) (string, error) {
 
 // checkOverlay checks a Containerfile of the overlay: the last stage must
 // come from the base, directly or through stages that do, and the last USER
-// of that stage, if any, must be aditor.
+// of that stage, if any, must be jad.
 func checkOverlay(text string) error {
 	isBase := func(ref string) bool {
 		return ref == "$BASE" || ref == "${BASE}" || ref == baseImage
@@ -171,10 +171,10 @@ func checkOverlay(text string) error {
 		return errors.New("no FROM: the overlay must start with ARG BASE and FROM ${BASE}")
 	}
 	if !last {
-		return errors.New("the last stage must come FROM ${BASE}, the base image of aditor")
+		return errors.New("the last stage must come FROM ${BASE}, the base image of jad")
 	}
-	if u, _, _ := strings.Cut(user, ":"); user != "" && u != "aditor" && u != "1000" {
-		return fmt.Errorf("the image ends as the user %q: end with USER aditor", user)
+	if u, _, _ := strings.Cut(user, ":"); user != "" && u != "jad" && u != "1000" {
+		return fmt.Errorf("the image ends as the user %q: end with USER jad", user)
 	}
 	return nil
 }
@@ -222,7 +222,7 @@ func buildImage(ctx context.Context, noCache bool, tag string) error {
 			return fmt.Errorf("%s: %w", filepath.Join(dir, "Containerfile"), err)
 		}
 	}
-	ctxDir, err := os.MkdirTemp("", "aditor-image-")
+	ctxDir, err := os.MkdirTemp("", "jad-image-")
 	if err != nil {
 		return err
 	}

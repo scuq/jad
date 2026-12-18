@@ -1,4 +1,4 @@
-// Package guestbin holds the embedded aditor-guest binary. The daemon writes
+// Package guestbin holds the embedded jad-guest binary. The daemon writes
 // it to the state directory and mounts it read-only into each container.
 package guestbin
 
@@ -8,9 +8,9 @@ import (
 	"encoding/hex"
 )
 
-// Binary is aditor-guest, built for the architecture of the host.
+// Binary is jad-guest, built for the architecture of the host.
 //
-//go:embed bin/aditor-guest
+//go:embed bin/jad-guest
 var Binary []byte
 
 // Hash returns the first 16 hex characters of the SHA-256 of Binary. The

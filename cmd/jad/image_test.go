@@ -42,10 +42,10 @@ func TestCheckOverlay(t *testing.T) {
 	good := []string{
 		overlayExample,
 		"ARG BASE\nFROM $BASE\nRUN true\n",
-		"FROM localhost/aditor-base:latest\n",
+		"FROM localhost/jad-base:latest\n",
 		"ARG BASE\nFROM --platform=linux/arm64 ${BASE} AS b\nFROM b\nUSER 1000:1000\n",
 		"ARG BASE\nFROM golang AS build\nRUN go build\nFROM ${BASE}\nCOPY --from=build /x /usr/local/bin/x\n",
-		"ARG BASE\nFROM ${BASE}\nUSER root\nRUN apt-get install -y \\\n  jq \\\n  # a comment\n  yq\nUSER aditor\n",
+		"ARG BASE\nFROM ${BASE}\nUSER root\nRUN apt-get install -y \\\n  jq \\\n  # a comment\n  yq\nUSER jad\n",
 	}
 	for _, s := range good {
 		if err := checkOverlay(s); err != nil {

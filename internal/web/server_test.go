@@ -20,13 +20,13 @@ import (
 	"github.com/coder/websocket"
 	"github.com/coder/websocket/wsjson"
 
-	"github.com/scuq/aditor/internal/auth"
-	"github.com/scuq/aditor/internal/daemon"
-	"github.com/scuq/aditor/internal/folder"
-	"github.com/scuq/aditor/internal/guest"
-	"github.com/scuq/aditor/internal/paths"
-	"github.com/scuq/aditor/internal/podman"
-	"github.com/scuq/aditor/internal/realtime"
+	"github.com/scuq/jad/internal/auth"
+	"github.com/scuq/jad/internal/daemon"
+	"github.com/scuq/jad/internal/folder"
+	"github.com/scuq/jad/internal/guest"
+	"github.com/scuq/jad/internal/paths"
+	"github.com/scuq/jad/internal/podman"
+	"github.com/scuq/jad/internal/realtime"
 )
 
 type refused struct{ account bool }
@@ -75,7 +75,7 @@ func newTest(t *testing.T) *tenv {
 	files := fstest.MapFS{
 		"index.html":           {Data: []byte("<!doctype html><title>t</title>")},
 		"assets/app-1.js":      {Data: []byte("x")},
-		"manifest.webmanifest": {Data: []byte(`{"name":"aditor"}`)},
+		"manifest.webmanifest": {Data: []byte(`{"name":"jad"}`)},
 		"sw.js":                {Data: []byte("// worker")},
 	}
 	srv.Config.Handler = New(Options{

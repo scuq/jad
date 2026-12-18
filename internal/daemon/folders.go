@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/scuq/aditor/internal/folder"
+	"github.com/scuq/jad/internal/folder"
 )
 
 // TopicFolders is the topic of the folder grants of a repo.

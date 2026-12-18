@@ -1,4 +1,4 @@
-/** Returns the ticket of an `aditor open` link, or null. */
+/** Returns the ticket of an `jad open` link, or null. */
 export function ticketFromHash(hash: string): string | null {
   const m = /^#ticket=([0-9a-f]{64})$/.exec(hash);
   return m?.[1] ?? null;

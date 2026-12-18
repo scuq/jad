@@ -6,19 +6,19 @@ import (
 	"os"
 	"path/filepath"
 
-	"github.com/scuq/aditor/internal/folder"
-	"github.com/scuq/aditor/internal/guestbin"
-	"github.com/scuq/aditor/internal/podman"
-	"github.com/scuq/aditor/internal/registry"
+	"github.com/scuq/jad/internal/folder"
+	"github.com/scuq/jad/internal/guestbin"
+	"github.com/scuq/jad/internal/podman"
+	"github.com/scuq/jad/internal/registry"
 )
 
 // Paths in the container.
 const (
 	WorkDir    = "/work"
-	GuestBin   = "/usr/local/bin/aditor-guest"
+	GuestBin   = "/usr/local/bin/jad-guest"
 	CredsBin   = "/usr/local/bin/creds"
 	RequestBin = "/usr/local/bin/request"
-	RunDir     = "/run/aditor"
+	RunDir     = "/run/jad"
 	ScratchDir = "/scratch"
 	// SkillsDir holds the host skills, read-only (ADR-009). The guest
 	// links the agent directories to it.
@@ -28,19 +28,19 @@ const (
 )
 
 // ContainerName is the container of a repo, for example
-// "aditor-chalk-0123456789ab". The labels, not the name, decide ownership.
+// "jad-chalk-0123456789ab". The labels, not the name, decide ownership.
 // The name lets a human read podman ps.
 func ContainerName(r registry.Repo) string {
 	if s := registry.Slug(r.Name); s != "" {
-		return "aditor-" + s + "-" + r.ID
+		return "jad-" + s + "-" + r.ID
 	}
-	return "aditor-" + r.ID
+	return "jad-" + r.ID
 }
 
 // HomeVolume is the volume of the home directory of a repo container. Each
 // repo has its own: an agent in one repo cannot change the settings, the
 // login, or the history of an agent in a different repo.
-func HomeVolume(id string) string { return "aditor-home-" + id }
+func HomeVolume(id string) string { return "jad-home-" + id }
 
 func (d *Daemon) spec(r registry.Repo, name, image, home string) (podman.Spec, error) {
 	mounts := []podman.Mount{
@@ -70,7 +70,7 @@ func (d *Daemon) spec(r registry.Repo, name, image, home string) (podman.Spec, e
 	}
 	host := registry.Slug(r.Name)
 	if host == "" {
-		host = "aditor"
+		host = "jad"
 	}
 	return podman.Spec{
 		Name: name, Hostname: host, Image: image,
@@ -86,7 +86,7 @@ func (d *Daemon) spec(r registry.Repo, name, image, home string) (podman.Spec, e
 			// No telemetry, error reports, or update checks: each is one
 			// more host that the user must allow.
 			"CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1",
-			"ADITOR_REPO=" + r.ID,
+			"JAD_REPO=" + r.ID,
 		},
 		Labels: map[string]string{
 			podman.LabelManaged: "true",

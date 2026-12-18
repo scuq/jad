@@ -1,8 +1,8 @@
-# Threat model - what aditor protects, from whom, and how
+# Threat model - what jad protects, from whom, and how
 
 ## BLUF
 
-aditor assumes that the agent in a repo container is hostile, for example after a prompt injection.
+jad assumes that the agent in a repo container is hostile, for example after a prompt injection.
 Such an agent can change its repo.
 It reaches the network, secrets, host files, or another repo only through a grant of the user that ends.
 `make integration` proves the main claims from inside a real container.
@@ -21,7 +21,7 @@ Some risks stay: an agent keeps what it read, and the daemon trusts the processe
 
 | Attacker | Can do | Cannot do |
 |---|---|---|
-| An agent in a container | Run each program in the image, read and write its repo, call each socket in `/run/aditor` | Run as root on the host, change the image, see the host file system |
+| An agent in a container | Run each program in the image, read and write its repo, call each socket in `/run/jad` | Run as root on the host, change the image, see the host file system |
 | Content of a repo | Bring Markdown, images, and configuration of a language server or of git | Run in the origin of the web interface |
 | A web site in the browser of the user | Send requests to `127.0.0.1` | Read the answers of another origin, send the session cookie |
 | A program of another user on the host | Connect to `127.0.0.1:7433` | Read the files of the user or connect to `daemon.sock` |
@@ -45,7 +45,7 @@ It can read the key file, the state, and the audit log, and it can use `daemon.s
 
 | Threat | Control | Test |
 |---|---|---|
-| The agent replaces a socket with a link to a socket of the host | `/run/aditor` is a read-only mount, and the daemon is the listener | `the socket directory is read-only` |
+| The agent replaces a socket with a link to a socket of the host | `/run/jad` is a read-only mount, and the daemon is the listener | `the socket directory is read-only` |
 | The agent poses as the guest on `ctl.sock` | The daemon accepts only process 1 of the container, through `SO_PEERCRED`, and records each refusal | `a second process on ctl.sock is refused` |
 | The guest sends bad data | Frames of at most 1 MiB, and all data is untrusted input of the daemon | Unit tests of `internal/proto` and `internal/daemon` |
 
@@ -66,7 +66,7 @@ It can read the key file, the state, and the audit log, and it can use `daemon.s
 |---|---|---|
 | The file API leaves `/work` | `os.Root` refuses `..`, absolute paths, and symlinks that lead out | `the file API refuses paths out of the work directory` |
 | The agent plants a git hook that git on the host runs | The `guarded` git mode mounts `.git/hooks` and `.git/config` read-only. The file API never writes in `.git` | `guarded git mode keeps hooks and config read-only` |
-| A folder grant reaches keys or the state of aditor | The daemon resolves symlinks and refuses each folder that is, is in, or holds a denied directory or a repo | `TestCheck` in `internal/folder` |
+| A folder grant reaches keys or the state of jad | The daemon resolves symlinks and refuses each folder that is, is in, or holds a denied directory or a repo | `TestCheck` in `internal/folder` |
 | A read-only folder grant becomes writable | The mount is read-only before it attaches, and the daemon checks the flag after each mount | `a read-only folder grant cannot be changed` |
 
 ### Web interface

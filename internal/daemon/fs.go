@@ -9,7 +9,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/scuq/aditor/internal/registry"
+	"github.com/scuq/jad/internal/registry"
 )
 
 // maxDirs limits the entries of one listing. A larger directory gives the

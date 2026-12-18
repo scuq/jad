@@ -15,7 +15,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/scuq/aditor/internal/proto"
+	"github.com/scuq/jad/internal/proto"
 )
 
 // The fixture is the output of claude -p in the spike of F038 (docs/spikes.md):
@@ -116,9 +116,9 @@ func TestChatInputLines(t *testing.T) {
 	jsonEqual(t, l, `{"type":"control_response","response":{"subtype":"success","request_id":"8b15013f-0329-4677-ab49-eadf1e2a79e3","response":{"behavior":"deny","message":"The user declined."}}}`)
 
 	l, _ = c.inputLine(proto.ChatCmd{Op: proto.ChatInterrupt})
-	jsonEqual(t, l, `{"type":"control_request","request_id":"aditor-1","request":{"subtype":"interrupt"}}`)
+	jsonEqual(t, l, `{"type":"control_request","request_id":"jad-1","request":{"subtype":"interrupt"}}`)
 	l, _ = c.inputLine(proto.ChatCmd{Op: proto.ChatMode, Mode: "plan"})
-	jsonEqual(t, l, `{"type":"control_request","request_id":"aditor-2","request":{"subtype":"set_permission_mode","mode":"plan"}}`)
+	jsonEqual(t, l, `{"type":"control_request","request_id":"jad-2","request":{"subtype":"set_permission_mode","mode":"plan"}}`)
 
 	for _, bad := range []proto.ChatCmd{
 		{Op: proto.ChatSend},
@@ -238,7 +238,7 @@ func initChat(t *testing.T) (*chat, *nopWriter) {
 	c := newChat(w)
 	c.start()
 	lines := spike2(t)
-	if out := c.output(ownLine(t, lines[0], "aditor-1")); len(out) != 0 {
+	if out := c.output(ownLine(t, lines[0], "jad-1")); len(out) != 0 {
 		t.Fatalf("the initialize answer passed: %.200s", out)
 	}
 	return c, w
@@ -252,8 +252,8 @@ func TestChatStartLines(t *testing.T) {
 	if len(got) != 2 {
 		t.Fatalf("start wrote %q", w.String())
 	}
-	jsonEqual(t, []byte(got[0]), `{"type":"control_request","request_id":"aditor-1","request":{"subtype":"initialize"}}`)
-	jsonEqual(t, []byte(got[1]), `{"type":"control_request","request_id":"aditor-2","request":{"subtype":"get_settings"}}`)
+	jsonEqual(t, []byte(got[0]), `{"type":"control_request","request_id":"jad-1","request":{"subtype":"initialize"}}`)
+	jsonEqual(t, []byte(got[1]), `{"type":"control_request","request_id":"jad-2","request":{"subtype":"get_settings"}}`)
 }
 
 func TestChatControlLines(t *testing.T) {
@@ -262,11 +262,11 @@ func TestChatControlLines(t *testing.T) {
 		cmd  proto.ChatCmd
 		want string
 	}{
-		{proto.ChatCmd{Op: proto.ChatMode, Mode: "auto"}, `{"type":"control_request","request_id":"aditor-3","request":{"subtype":"set_permission_mode","mode":"auto"}}`},
-		{proto.ChatCmd{Op: proto.ChatModel, Model: "sonnet"}, `{"type":"control_request","request_id":"aditor-4","request":{"subtype":"set_model","model":"sonnet"}}`},
-		{proto.ChatCmd{Op: proto.ChatEffort, Effort: "xhigh"}, `{"type":"control_request","request_id":"aditor-5","request":{"subtype":"apply_flag_settings","settings":{"effortLevel":"xhigh"}}}`},
-		{proto.ChatCmd{Op: proto.ChatUltracode, On: true}, `{"type":"control_request","request_id":"aditor-6","request":{"subtype":"apply_flag_settings","settings":{"ultracode":true}}}`},
-		{proto.ChatCmd{Op: proto.ChatUltracode}, `{"type":"control_request","request_id":"aditor-7","request":{"subtype":"apply_flag_settings","settings":{"ultracode":false}}}`},
+		{proto.ChatCmd{Op: proto.ChatMode, Mode: "auto"}, `{"type":"control_request","request_id":"jad-3","request":{"subtype":"set_permission_mode","mode":"auto"}}`},
+		{proto.ChatCmd{Op: proto.ChatModel, Model: "sonnet"}, `{"type":"control_request","request_id":"jad-4","request":{"subtype":"set_model","model":"sonnet"}}`},
+		{proto.ChatCmd{Op: proto.ChatEffort, Effort: "xhigh"}, `{"type":"control_request","request_id":"jad-5","request":{"subtype":"apply_flag_settings","settings":{"effortLevel":"xhigh"}}}`},
+		{proto.ChatCmd{Op: proto.ChatUltracode, On: true}, `{"type":"control_request","request_id":"jad-6","request":{"subtype":"apply_flag_settings","settings":{"ultracode":true}}}`},
+		{proto.ChatCmd{Op: proto.ChatUltracode}, `{"type":"control_request","request_id":"jad-7","request":{"subtype":"apply_flag_settings","settings":{"ultracode":false}}}`},
 	} {
 		l, err := c.inputLine(tc.cmd)
 		if err != nil {
@@ -326,15 +326,15 @@ func TestChatInitAndSettings(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	out := outLines(t, c.output(ownLine(t, spike2(t)[1], "aditor-2")))
+	out := outLines(t, c.output(ownLine(t, spike2(t)[1], "jad-2")))
 	if len(out) != 1 {
 		t.Fatalf("settings answer gave %q", out)
 	}
-	jsonEqual(t, []byte(out[0]), `{"type":"aditor_state","mode":"default","model":"","model_id":"claude-haiku-5-5","effort":"medium","ultracode":false,"ultracode_available":true}`)
+	jsonEqual(t, []byte(out[0]), `{"type":"jad_state","mode":"default","model":"","model_id":"claude-haiku-5-5","effort":"medium","ultracode":false,"ultracode_available":true}`)
 
 	// The answer to set_model: the value and the resolved id.
-	out = outLines(t, c.output(ownLine(t, spike2(t)[3], "aditor-3")))
-	jsonEqual(t, []byte(out[0]), `{"type":"aditor_state","mode":"default","model":"sonnet","model_id":"claude-sonnet-5-5","effort":"medium","ultracode":false,"ultracode_available":true}`)
+	out = outLines(t, c.output(ownLine(t, spike2(t)[3], "jad-3")))
+	jsonEqual(t, []byte(out[0]), `{"type":"jad_state","mode":"default","model":"sonnet","model_id":"claude-sonnet-5-5","effort":"medium","ultracode":false,"ultracode_available":true}`)
 
 	// The models of a copy are not the ones of the chat.
 	st = c.stateCopy()
@@ -350,15 +350,15 @@ func TestChatOwnErrorAndForeignResponse(t *testing.T) {
 		t.Fatal(err)
 	}
 	lines := spike2(t)
-	out := outLines(t, c.output(ownLine(t, lines[7], "aditor-3")))
+	out := outLines(t, c.output(ownLine(t, lines[7], "jad-3")))
 	if len(out) != 1 {
 		t.Fatalf("error answer gave %q", out)
 	}
-	jsonEqual(t, []byte(out[0]), `{"type":"aditor_error","op":"model","error":"Model 'nonsense-model-x' not found"}`)
+	jsonEqual(t, []byte(out[0]), `{"type":"jad_error","op":"model","error":"Model 'nonsense-model-x' not found"}`)
 	if st := c.stateCopy(); st.ModelID != "claude-haiku-4-5" {
 		t.Fatalf("model id after the error: %q", st.ModelID)
 	}
-	if _, ok := c.own["aditor-3"]; ok {
+	if _, ok := c.own["jad-3"]; ok {
 		t.Fatal("the answered request is still open")
 	}
 	// The answer of a request the guest did not write passes as it is.
@@ -445,7 +445,7 @@ func TestChatFilterLines(t *testing.T) {
 	if len(out) != 1 {
 		t.Fatalf("long line gave %q", out)
 	}
-	jsonEqual(t, []byte(out[0]), `{"type":"aditor_skipped","bytes":`+strconv.Itoa(len(long))+`}`)
+	jsonEqual(t, []byte(out[0]), `{"type":"jad_skipped","bytes":`+strconv.Itoa(len(long))+`}`)
 
 	// A sent image gets its name back in the replay.
 	png := []byte("\x89PNG\r\n\x1a\nabcd")
@@ -454,14 +454,14 @@ func TestChatFilterLines(t *testing.T) {
 	}
 	data := base64.StdEncoding.EncodeToString(png)
 	out = outLines(t, c.output([]byte(`{"type":"user","message":{"role":"user","content":[{"type":"text","text":"x"},{"type":"image","source":{"type":"base64","media_type":"image/png","data":"`+data+`"}}]},"isReplay":true}`+"\n")))
-	jsonEqual(t, []byte(out[0]), `{"type":"user","message":{"role":"user","content":[{"type":"text","text":"x"},{"type":"aditor_attachment","kind":"image","name":"red.png","media_type":"image/png","size":`+strconv.Itoa(len(png))+`}]},"isReplay":true}`)
+	jsonEqual(t, []byte(out[0]), `{"type":"user","message":{"role":"user","content":[{"type":"text","text":"x"},{"type":"jad_attachment","kind":"image","name":"red.png","media_type":"image/png","size":`+strconv.Itoa(len(png))+`}]},"isReplay":true}`)
 	if len(c.names) != 0 {
 		t.Fatalf("names left: %v", c.names)
 	}
 
 	// A document keeps its title; an image in a tool result is stripped.
 	out = outLines(t, c.output([]byte(`{"type":"user","message":{"content":[{"type":"document","source":{"type":"text","media_type":"text/plain","data":"abc"},"title":"n.txt"},{"type":"tool_result","tool_use_id":"t1","content":[{"type":"image","source":{"type":"base64","media_type":"image/gif","data":"R0lGODlh"}}]}]}}`+"\n")))
-	jsonEqual(t, []byte(out[0]), `{"type":"user","message":{"content":[{"type":"aditor_attachment","kind":"document","name":"n.txt","media_type":"text/plain","size":3},{"type":"tool_result","tool_use_id":"t1","content":[{"type":"aditor_attachment","kind":"image","name":"","media_type":"image/gif","size":6}]}]}}`)
+	jsonEqual(t, []byte(out[0]), `{"type":"user","message":{"content":[{"type":"jad_attachment","kind":"document","name":"n.txt","media_type":"text/plain","size":3},{"type":"tool_result","tool_use_id":"t1","content":[{"type":"jad_attachment","kind":"image","name":"","media_type":"image/gif","size":6}]}]}}`)
 
 	// The rest of the output at its end gets a newline.
 	c.output([]byte("partial"))
@@ -471,7 +471,7 @@ func TestChatFilterLines(t *testing.T) {
 }
 
 // The fixture passes the filter: replayed files lose their data, a result
-// line gets an aditor_state line, and the other lines pass as they are.
+// line gets a jad_state line, and the other lines pass as they are.
 func TestChatFilterFixture(t *testing.T) {
 	lines := spike2(t)
 	c := newChat(&nopWriter{})
@@ -498,7 +498,7 @@ func TestChatFilterFixture(t *testing.T) {
 		g := got[j]
 		j++
 		if h.Type == "user" && h.IsReplay && (bytes.Contains(l, []byte(`"type":"image"`)) || bytes.Contains(l, []byte(`"type":"document"`))) {
-			if strings.Contains(g, `"data"`) || !strings.Contains(g, `"aditor_attachment"`) {
+			if strings.Contains(g, `"data"`) || !strings.Contains(g, `"jad_attachment"`) {
 				t.Fatalf("replay line kept its data: %.300s", g)
 			}
 			stripped++
@@ -506,7 +506,7 @@ func TestChatFilterFixture(t *testing.T) {
 			t.Fatalf("line changed:\n%.300s\n%.300s", l, g)
 		}
 		if h.Type == "result" {
-			if !strings.HasPrefix(got[j], `{"type":"aditor_state"`) {
+			if !strings.HasPrefix(got[j], `{"type":"jad_state"`) {
 				t.Fatalf("after a result: %.200s", got[j])
 			}
 			j++
@@ -584,11 +584,11 @@ func TestChatStateMethod(t *testing.T) {
 func TestChatSpinnerVerbs(t *testing.T) {
 	c, _ := initChat(t)
 	line := []byte(`{"type":"control_response","response":{"subtype":"success","request_id":"x","response":{"applied":{"model":"claude-haiku-5-5","effort":"medium"},"effective":{"spinnerVerbs":{"mode":"replace","verbs":["Zorping"," Blipping ","","Zorping"]}}}}}`)
-	out := outLines(t, c.output(ownLine(t, line, "aditor-2")))
+	out := outLines(t, c.output(ownLine(t, line, "jad-2")))
 	if len(out) != 1 {
 		t.Fatalf("settings answer gave %q", out)
 	}
-	jsonEqual(t, []byte(out[0]), `{"type":"aditor_state","mode":"default","model":"","model_id":"claude-haiku-5-5","effort":"medium","ultracode":false,"ultracode_available":false,"spinner_mode":"replace","spinner_verbs":["Zorping","Blipping"]}`)
+	jsonEqual(t, []byte(out[0]), `{"type":"jad_state","mode":"default","model":"","model_id":"claude-haiku-5-5","effort":"medium","ultracode":false,"ultracode_available":false,"spinner_mode":"replace","spinner_verbs":["Zorping","Blipping"]}`)
 	st := c.stateCopy()
 	st.SpinnerVerbs[0] = "x"
 	if c.stateCopy().SpinnerVerbs[0] == "x" {

@@ -5,7 +5,7 @@ status: done
 phase: P02
 tags: []
 decisions: [ADR-002]
-files: [internal/proto/, internal/guest/, internal/guestclient/, cmd/aditor-guest/]
+files: [internal/proto/, internal/guest/, internal/guestclient/, cmd/jad-guest/]
 ---
 
 ## Goal

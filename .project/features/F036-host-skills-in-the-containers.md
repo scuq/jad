@@ -5,7 +5,7 @@ status: done
 phase:
 tags: [skills, security]
 decisions: [ADR-009]
-files: [internal/registry/registry.go, internal/daemon/spec.go, internal/daemon/daemon.go, internal/daemon/login.go, internal/daemon/api.go, internal/daemon/daemon_test.go, internal/podman/podman.go, internal/guest/, internal/folder/folder.go, cmd/aditor/login.go, cmd/aditor/main.go, web/src/RepoSettings.svelte, web/src/lib/types.ts, README.md, CHANGELOG.md]
+files: [internal/registry/registry.go, internal/daemon/spec.go, internal/daemon/daemon.go, internal/daemon/login.go, internal/daemon/api.go, internal/daemon/daemon_test.go, internal/podman/podman.go, internal/guest/, internal/folder/folder.go, cmd/jad/login.go, cmd/jad/main.go, web/src/RepoSettings.svelte, web/src/lib/types.ts, README.md, CHANGELOG.md]
 ---
 
 ## Goal

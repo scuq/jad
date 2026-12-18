@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/scuq/aditor/internal/proto"
+	"github.com/scuq/jad/internal/proto"
 )
 
 func workServer(t *testing.T) (*Server, string) {
@@ -126,7 +126,7 @@ func TestWrite(t *testing.T) {
 	}
 	des, _ := os.ReadDir(dir)
 	for _, de := range des {
-		if strings.Contains(de.Name(), ".aditor-") {
+		if strings.Contains(de.Name(), ".jad-") {
 			t.Errorf("temporary file left: %s", de.Name())
 		}
 	}

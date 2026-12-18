@@ -1,7 +1,7 @@
 {
   "id": "/",
-  "name": "aditor",
-  "short_name": "aditor",
+  "name": "jad",
+  "short_name": "jad",
   "description": "Workbench for AI agents in isolated repo containers",
   "start_url": "/",
   "scope": "/",

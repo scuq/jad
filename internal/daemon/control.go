@@ -8,7 +8,7 @@ import (
 	"path/filepath"
 	"time"
 
-	"github.com/scuq/aditor/internal/peercred"
+	"github.com/scuq/jad/internal/peercred"
 )
 
 // ListenControl opens the control socket of the daemon. If a daemon answers
@@ -20,7 +20,7 @@ func ListenControl(path string) (net.Listener, error) {
 	}
 	if c, err := net.DialTimeout("unix", path, time.Second); err == nil {
 		_ = c.Close()
-		return nil, fmt.Errorf("an aditor daemon listens on %s already", path)
+		return nil, fmt.Errorf("a jad daemon listens on %s already", path)
 	}
 	_ = os.Remove(path)
 	ln, err := net.Listen("unix", path)

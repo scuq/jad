@@ -12,7 +12,7 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/scuq/aditor/internal/proto"
+	"github.com/scuq/jad/internal/proto"
 )
 
 // lspCommands are the language servers that the guest knows, each with its

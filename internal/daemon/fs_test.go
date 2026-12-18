@@ -10,7 +10,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/scuq/aditor/internal/registry"
+	"github.com/scuq/jad/internal/registry"
 )
 
 func TestListDir(t *testing.T) {

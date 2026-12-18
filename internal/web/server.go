@@ -15,9 +15,9 @@ import (
 
 	"github.com/coder/websocket"
 
-	"github.com/scuq/aditor/internal/auth"
-	"github.com/scuq/aditor/internal/daemon"
-	"github.com/scuq/aditor/internal/realtime"
+	"github.com/scuq/jad/internal/auth"
+	"github.com/scuq/jad/internal/daemon"
+	"github.com/scuq/jad/internal/realtime"
 )
 
 // Options configure the web server.
@@ -220,7 +220,7 @@ func (s *server) login(w http.ResponseWriter, r *http.Request) {
 		// A fault of the host refuses the login and does not count.
 		s.opt.Log.Error("security", "event", "login", "result", "refused", "reason", "fault", "err", err)
 		s.opt.Audit("login", map[string]any{"result": "refused", "reason": "fault"}, err)
-		writeErr(w, http.StatusInternalServerError, "the password check failed: see the daemon log, or use aditor open")
+		writeErr(w, http.StatusInternalServerError, "the password check failed: see the daemon log, or use jad open")
 		return
 	}
 	s.opt.Limiter.Succeeded()
@@ -229,7 +229,7 @@ func (s *server) login(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
-// redeem turns a ticket from aditor open into a session.
+// redeem turns a ticket from jad open into a session.
 func (s *server) redeem(w http.ResponseWriter, r *http.Request) {
 	var in struct {
 		Ticket string `json:"ticket"`

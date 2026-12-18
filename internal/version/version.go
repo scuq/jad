@@ -1,4 +1,4 @@
-// Package version holds the build version of aditor.
+// Package version holds the build version of jad.
 package version
 
 // Version is the release of this build. The Makefile sets it with -ldflags.

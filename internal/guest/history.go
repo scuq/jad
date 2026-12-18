@@ -18,7 +18,7 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/scuq/aditor/internal/proto"
+	"github.com/scuq/jad/internal/proto"
 )
 
 // Claude Code keeps each conversation as a transcript,
@@ -356,7 +356,7 @@ func splitLines(b []byte, cutFirst, cutLast bool) [][]byte {
 }
 
 // resumeHistory checks a resume of a past chat and returns the old messages
-// to show, between the aditor_history lines. Nothing has started yet.
+// to show, between the jad_history lines. Nothing has started yet.
 func (s *Server) resumeHistory(p proto.SessionStart) ([]byte, error) {
 	if p.Kind != KindChat {
 		return nil, errors.New("resume needs kind chat")
@@ -383,11 +383,11 @@ func (s *Server) resumeHistory(p proto.SessionStart) ([]byte, error) {
 	if title == "" {
 		title = "Past chat"
 	}
-	out := appendJSONLine(nil, map[string]any{"type": "aditor_history", "phase": "begin", "id": p.Resume, "title": title, "dropped": dropped})
+	out := appendJSONLine(nil, map[string]any{"type": "jad_history", "phase": "begin", "id": p.Resume, "title": title, "dropped": dropped})
 	for _, l := range lines {
 		out = append(append(out, l...), '\n')
 	}
-	return appendJSONLine(out, map[string]any{"type": "aditor_history", "phase": "end", "id": p.Resume}), nil
+	return appendJSONLine(out, map[string]any{"type": "jad_history", "phase": "end", "id": p.Resume}), nil
 }
 
 // readHistory converts the user and assistant lines of a transcript. It
@@ -487,7 +487,7 @@ func convertLine(l *tLine) []byte {
 			m.Content = cutToolResults(m.Content)
 		}
 		out = marshalLine(map[string]any{
-			"type": "user", "message": map[string]any{"role": "user", "content": m.Content}, "aditor_history": true,
+			"type": "user", "message": map[string]any{"role": "user", "content": m.Content}, "jad_history": true,
 		})
 	} else {
 		var m struct {
@@ -500,9 +500,9 @@ func convertLine(l *tLine) []byte {
 			return nil
 		}
 		out = marshalLine(map[string]any{
-			"type":           "assistant",
-			"message":        map[string]any{"id": m.ID, "role": cmp.Or(m.Role, "assistant"), "model": m.Model, "content": m.Content},
-			"aditor_history": true,
+			"type":        "assistant",
+			"message":     map[string]any{"id": m.ID, "role": cmp.Or(m.Role, "assistant"), "model": m.Model, "content": m.Content},
+			"jad_history": true,
 		})
 	}
 	if out == nil {

@@ -10,8 +10,8 @@ import (
 	"path/filepath"
 	"syscall"
 
-	"github.com/scuq/aditor/internal/fsutil"
-	"github.com/scuq/aditor/internal/paths"
+	"github.com/scuq/jad/internal/fsutil"
+	"github.com/scuq/jad/internal/paths"
 )
 
 // appBrowsers are Chromium-based browsers, in the order open tries them.
@@ -57,7 +57,7 @@ func cmdOpen(args []string) int {
 	// Each local user can read the argv of each process. So the ticket goes
 	// into a page in the runtime directory, and the browser gets its path.
 	page := `<!doctype html><meta charset="utf-8"><meta name="referrer" content="no-referrer">` +
-		`<meta http-equiv="refresh" content="0;url=` + html.EscapeString(out.URL) + `"><title>aditor</title>`
+		`<meta http-equiv="refresh" content="0;url=` + html.EscapeString(out.URL) + `"><title>jad</title>`
 	if err := fsutil.WriteAtomic(p.OpenPage(), []byte(page), 0o600); err != nil {
 		return fail("%v", err)
 	}
@@ -79,7 +79,7 @@ func cmdOpen(args []string) int {
 func browserCommand(name string, tab bool, page string) ([]string, error) {
 	app := func(path string) []string {
 		u := (&url.URL{Scheme: "file", Path: page}).String()
-		return []string{path, "--app=" + u, "--class=aditor"}
+		return []string{path, "--app=" + u, "--class=jad"}
 	}
 	if name != "" {
 		path, err := exec.LookPath(name)

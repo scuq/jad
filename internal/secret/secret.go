@@ -19,8 +19,8 @@ import (
 
 	"golang.org/x/crypto/chacha20poly1305"
 
-	"github.com/scuq/aditor/internal/fsutil"
-	"github.com/scuq/aditor/internal/lifetime"
+	"github.com/scuq/jad/internal/fsutil"
+	"github.com/scuq/jad/internal/lifetime"
 )
 
 const (
@@ -120,7 +120,7 @@ func ValidName(name string) error {
 
 // aad binds a ciphertext to its name, so that a ciphertext copied to
 // another name does not decrypt.
-func aad(name string) []byte { return []byte("aditor/secret/v1\x00" + name) }
+func aad(name string) []byte { return []byte("jad/secret/v1\x00" + name) }
 
 // New reads the key, the store, and the grants. It makes a key if there is
 // none and the store is empty. It decrypts each secret once, so that a wrong
@@ -140,7 +140,7 @@ func New(opt Options) (*Manager, error) {
 		return nil, err
 	}
 	if sf.Version != 0 && sf.Version != fileVersion {
-		return nil, fmt.Errorf("%s: version %d, this aditor reads version %d", opt.StorePath, sf.Version, fileVersion)
+		return nil, fmt.Errorf("%s: version %d, this jad reads version %d", opt.StorePath, sf.Version, fileVersion)
 	}
 	key, err := loadKey(opt.KeyPath, len(sf.Secrets) == 0)
 	if err != nil {

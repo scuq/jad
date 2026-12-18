@@ -20,10 +20,10 @@ func fakePath(t *testing.T, names ...string) string {
 }
 
 func TestBrowserCommand(t *testing.T) {
-	const page = "/run/user/1000/aditor/open.html"
+	const page = "/run/user/1000/jad/open.html"
 	dir := fakePath(t, "firefox", "xdg-open", "brave-browser", "vivaldi")
 	got, err := browserCommand("", false, page)
-	want := []string{filepath.Join(dir, "brave-browser"), "--app=file://" + page, "--class=aditor"}
+	want := []string{filepath.Join(dir, "brave-browser"), "--app=file://" + page, "--class=jad"}
 	if err != nil || !slices.Equal(got, want) {
 		t.Errorf("app window: %q, %v", got, err)
 	}

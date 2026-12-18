@@ -13,8 +13,8 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/scuq/aditor/internal/guestclient"
-	"github.com/scuq/aditor/internal/proto"
+	"github.com/scuq/jad/internal/guestclient"
+	"github.com/scuq/jad/internal/proto"
 )
 
 // A login run is a terminal session in a repo container that runs the login
@@ -51,8 +51,8 @@ var loginHosts = map[string][]string{
 
 // The markers around the Codex login file in the output of a run.
 const (
-	codexBegin = "@@aditor-codex-login@@"
-	codexEnd   = "@@aditor-codex-end@@"
+	codexBegin = "@@jad-codex-login@@"
+	codexEnd   = "@@jad-codex-end@@"
 )
 
 // loginScripts are the shell scripts of the login runs, by agent.

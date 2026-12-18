@@ -5,7 +5,7 @@ status: done
 phase: P05
 tags: [secrets, guest]
 decisions: [ADR-004]
-files: [internal/secret/, internal/proto/proto.go, internal/guest/, cmd/aditor-guest/main.go, internal/daemon/, cmd/aditor/, README.md]
+files: [internal/secret/, internal/proto/proto.go, internal/guest/, cmd/jad-guest/main.go, internal/daemon/, cmd/jad/, README.md]
 ---
 
 ## Goal

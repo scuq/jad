@@ -1,4 +1,4 @@
-// Package daemon is aditord: it knows all repos, starts and stops their
+// Package daemon is the jad daemon: it knows all repos, starts and stops their
 // containers, and holds the connection to the guest of each container.
 package daemon
 
@@ -17,24 +17,24 @@ import (
 	"sync"
 	"time"
 
-	"github.com/scuq/aditor/internal/audit"
-	"github.com/scuq/aditor/internal/egress"
-	"github.com/scuq/aditor/internal/folder"
-	"github.com/scuq/aditor/internal/fsutil"
-	"github.com/scuq/aditor/internal/guestbin"
-	"github.com/scuq/aditor/internal/guestclient"
-	"github.com/scuq/aditor/internal/paths"
-	"github.com/scuq/aditor/internal/peercred"
-	"github.com/scuq/aditor/internal/podman"
-	"github.com/scuq/aditor/internal/preview"
-	"github.com/scuq/aditor/internal/proto"
-	"github.com/scuq/aditor/internal/registry"
-	"github.com/scuq/aditor/internal/secret"
-	"github.com/scuq/aditor/internal/version"
+	"github.com/scuq/jad/internal/audit"
+	"github.com/scuq/jad/internal/egress"
+	"github.com/scuq/jad/internal/folder"
+	"github.com/scuq/jad/internal/fsutil"
+	"github.com/scuq/jad/internal/guestbin"
+	"github.com/scuq/jad/internal/guestclient"
+	"github.com/scuq/jad/internal/paths"
+	"github.com/scuq/jad/internal/peercred"
+	"github.com/scuq/jad/internal/podman"
+	"github.com/scuq/jad/internal/preview"
+	"github.com/scuq/jad/internal/proto"
+	"github.com/scuq/jad/internal/registry"
+	"github.com/scuq/jad/internal/secret"
+	"github.com/scuq/jad/internal/version"
 )
 
-// DefaultImage is the image that "aditor image build" makes.
-const DefaultImage = "localhost/aditor:latest"
+// DefaultImage is the image that "jad image build" makes.
+const DefaultImage = "localhost/jad:latest"
 
 // Errors of the daemon.
 var (
@@ -59,7 +59,7 @@ type Options struct {
 	Mounter folder.Mounter
 }
 
-// Daemon is the state of aditord.
+// Daemon is the state of the jad daemon.
 type Daemon struct {
 	opt       Options
 	log       *slog.Logger
@@ -541,7 +541,7 @@ type RepoStatus struct {
 	// differs from GitMode after a change until the next start.
 	RunGitMode registry.GitMode `json:"run_git_mode,omitempty"`
 	// RunSkills is on or off for a container, as it started; empty for a
-	// container of an older aditor.
+	// container of an older jad.
 	RunSkills string `json:"run_skills,omitempty"`
 }
 
@@ -677,7 +677,7 @@ func (d *Daemon) Start(ctx context.Context, id string) error {
 		return err
 	}
 	if !exists {
-		return fmt.Errorf("%w: %s (run 'aditor image build')", ErrNoImage, image)
+		return fmt.Errorf("%w: %s (run 'jad image build')", ErrNoImage, image)
 	}
 	home, err := rt.ImageHome(ctx, image)
 	if err != nil {

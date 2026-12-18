@@ -17,7 +17,7 @@ import (
 const (
 	// CookieName has the prefix __Host-: the browser refuses the cookie
 	// unless it is Secure, has the path /, and has no domain.
-	CookieName = "__Host-aditor"
+	CookieName = "__Host-jad"
 	// TicketLifetime is the time in which the browser must redeem a ticket.
 	TicketLifetime = 60 * time.Second
 	// SessionLifetime is the time for which a session is valid.

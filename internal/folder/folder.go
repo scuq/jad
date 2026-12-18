@@ -20,8 +20,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/scuq/aditor/internal/fsutil"
-	"github.com/scuq/aditor/internal/lifetime"
+	"github.com/scuq/jad/internal/fsutil"
+	"github.com/scuq/jad/internal/lifetime"
 )
 
 // Dir is the directory of the folders in a container.
@@ -58,7 +58,7 @@ type Options struct {
 	Path string // the grants file
 	Home string // a folder must be below it
 	// Deny are directories that a folder must not be, be in, or hold, as
-	// the key store and the state of aditor, and the storage of podman.
+	// the key store and the state of jad, and the storage of podman.
 	Deny  []string
 	Audit func(actor, action, repo string, detail map[string]any, err error)
 	// OnEnd is called, without a lock, for each repo with a grant that

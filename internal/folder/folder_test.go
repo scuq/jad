@@ -15,7 +15,7 @@ func newManager(t *testing.T, home string, onEnd func(string)) *Manager {
 	t.Helper()
 	m, err := New(Options{
 		Path: filepath.Join(t.TempDir(), "folders.json"), Home: home,
-		Deny: append(DefaultDeny(home), filepath.Join(home, ".config/aditor")), OnEnd: onEnd,
+		Deny: append(DefaultDeny(home), filepath.Join(home, ".config/jad")), OnEnd: onEnd,
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -26,7 +26,7 @@ func newManager(t *testing.T, home string, onEnd func(string)) *Manager {
 
 func TestCheck(t *testing.T) {
 	home := t.TempDir()
-	for _, d := range []string{"data/sub", ".ssh", ".config/aditor", "repo/inner", "other"} {
+	for _, d := range []string{"data/sub", ".ssh", ".config/jad", "repo/inner", "other"} {
 		_ = os.MkdirAll(filepath.Join(home, d), 0o700)
 	}
 	_ = os.WriteFile(filepath.Join(home, "file"), nil, 0o600)

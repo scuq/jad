@@ -9,7 +9,7 @@ import { defineConfig } from "vitest/config";
 // new build gives a new version, and the worker deletes the old cache.
 function serviceWorker(): Plugin {
   return {
-    name: "aditor-service-worker",
+    name: "jad-service-worker",
     apply: "build",
     generateBundle(_options, bundle) {
       const names = Object.keys(bundle).sort().join("\n");
@@ -18,7 +18,7 @@ function serviceWorker(): Plugin {
       this.emitFile({
         type: "asset",
         fileName: "sw.js",
-        source: source.replace("__ADITOR_BUILD__", version),
+        source: source.replace("__JAD_BUILD__", version),
       });
     },
   };

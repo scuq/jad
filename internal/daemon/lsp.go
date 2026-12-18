@@ -8,8 +8,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/scuq/aditor/internal/guestclient"
-	"github.com/scuq/aditor/internal/proto"
+	"github.com/scuq/jad/internal/guestclient"
+	"github.com/scuq/jad/internal/proto"
 )
 
 // ErrLSP reports a language server that cannot start, for example because

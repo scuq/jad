@@ -60,12 +60,12 @@ func (m *Manager) handle(repo string, c net.Conn) {
 			host, err = normalizeHost(h, false)
 		}
 		if err != nil {
-			reply(c, http.StatusBadRequest, "aditor: CONNECT needs HOST:PORT")
+			reply(c, http.StatusBadRequest, "jad: CONNECT needs HOST:PORT")
 			return
 		}
 	} else {
 		if req.URL.Scheme != "http" || req.URL.Host == "" {
-			reply(c, http.StatusBadRequest, "aditor: the proxy takes CONNECT, or a request for an http:// URL")
+			reply(c, http.StatusBadRequest, "jad: the proxy takes CONNECT, or a request for an http:// URL")
 			return
 		}
 		h, p := req.URL.Hostname(), cmpStr(req.URL.Port(), "80")
@@ -73,7 +73,7 @@ func (m *Manager) handle(repo string, c net.Conn) {
 			host, err = normalizeHost(h, false)
 		}
 		if err != nil {
-			reply(c, http.StatusBadRequest, "aditor: the URL has no valid host and port")
+			reply(c, http.StatusBadRequest, "jad: the URL has no valid host and port")
 			return
 		}
 	}
@@ -85,17 +85,17 @@ func (m *Manager) handle(repo string, c net.Conn) {
 		var ref refusal
 		if errors.As(err, &ref) {
 			m.logConn(repo, LogEntry{Host: host, Port: port, Reason: ref.reason})
-			reply(c, http.StatusForbidden, fmt.Sprintf("aditor: %s:%d refused: %s", host, port, ref.reason))
+			reply(c, http.StatusForbidden, fmt.Sprintf("jad: %s:%d refused: %s", host, port, ref.reason))
 		} else {
 			m.logConn(repo, LogEntry{Host: host, Port: port, Rule: rule, Reason: err.Error()})
-			reply(c, http.StatusBadGateway, "aditor: "+err.Error())
+			reply(c, http.StatusBadGateway, "jad: "+err.Error())
 		}
 		return
 	}
 	defer up.Close()
 	t := m.track(repo, rule, c, up)
 	if t == nil {
-		reply(c, http.StatusForbidden, fmt.Sprintf("aditor: %s:%d refused: the rule ended", host, port))
+		reply(c, http.StatusForbidden, fmt.Sprintf("jad: %s:%d refused: the rule ended", host, port))
 		return
 	}
 	defer m.untrack(rule, t)

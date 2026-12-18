@@ -1,7 +1,7 @@
 // The view preferences that all open chats share, kept in localStorage.
 import type { UsageShow } from "./chat";
 
-const KEY = "aditor.chatUsage";
+const KEY = "jad.chatUsage";
 
 export const prefs = $state<{ usage: UsageShow }>({
   usage: localStorage.getItem(KEY) === "cost" ? "cost" : "tokens",

@@ -5,7 +5,7 @@ status: done
 phase: P04
 tags: [web]
 decisions: []
-files: [internal/daemon/fs.go, internal/daemon/fs_test.go, internal/daemon/api.go, cmd/aditor/client.go, cmd/aditor/main.go, web/src/, README.md]
+files: [internal/daemon/fs.go, internal/daemon/fs_test.go, internal/daemon/api.go, cmd/jad/client.go, cmd/jad/main.go, web/src/, README.md]
 ---
 
 ## Goal

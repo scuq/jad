@@ -1,12 +1,12 @@
-// Service worker of the aditor workbench. It makes the page installable as
+// Service worker of the jad workbench. It makes the page installable as
 // an app, and it keeps the client files in a cache, so the window opens
 // without a download. The cache holds only the page, the icons, and the
 // files under /assets/, whose names carry a content hash. The API, the
 // sockets, and the login never go through the cache. The build puts a
 // hash of all file names into VERSION, so each new build gets a new cache
 // and deletes the old one.
-const VERSION = "__ADITOR_BUILD__";
-const CACHE = `aditor-${VERSION}`;
+const VERSION = "__JAD_BUILD__";
+const CACHE = `jad-${VERSION}`;
 const SHELL = [
   "/",
   "/favicon.svg",
@@ -31,7 +31,7 @@ self.addEventListener("activate", (event) => {
       .keys()
       .then((keys) =>
         Promise.all(
-          keys.filter((k) => k.startsWith("aditor-") && k !== CACHE).map((k) => caches.delete(k)),
+          keys.filter((k) => (k.startsWith("jad-") || k.startsWith("aditor-")) && k !== CACHE).map((k) => caches.delete(k)),
         ),
       )
       .then(() => self.clients.claim()),

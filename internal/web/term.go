@@ -11,8 +11,8 @@ import (
 
 	"github.com/coder/websocket"
 
-	"github.com/scuq/aditor/internal/daemon"
-	"github.com/scuq/aditor/internal/realtime"
+	"github.com/scuq/jad/internal/daemon"
+	"github.com/scuq/jad/internal/realtime"
 )
 
 // The terminal socket carries all terminals of one tab. Each terminal has

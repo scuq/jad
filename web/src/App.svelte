@@ -61,7 +61,7 @@
     const r = await send("/api/session", "POST", { ticket });
     if (!r.ok) {
       error =
-        "The link of aditor open expired or was used. Log in with your password, or run aditor open again.";
+        "The link of jad open expired or was used. Log in with your password, or run jad open again.";
     }
     await check();
     return true;
@@ -84,7 +84,7 @@
 {:else if phase === "login"}
   <main class="center">
     <form class="login" onsubmit={login}>
-      <h1>aditor</h1>
+      <h1>jad</h1>
       <label for="password">Password of your user account</label>
       <input
         id="password"
@@ -97,7 +97,7 @@
         {busy ? "Checking" : "Log in"}
       </button>
       {#if error}<p class="error" role="alert">{error}</p>{/if}
-      <p class="muted">Or run <code>aditor open</code> in a terminal.</p>
+      <p class="muted">Or run <code>jad open</code> in a terminal.</p>
     </form>
   </main>
 {:else if detached}

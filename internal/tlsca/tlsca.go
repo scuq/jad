@@ -27,7 +27,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/scuq/aditor/internal/fsutil"
+	"github.com/scuq/jad/internal/fsutil"
 )
 
 const (
@@ -92,7 +92,7 @@ func create(dir string) (*CA, error) {
 	now := time.Now()
 	tmpl := &x509.Certificate{
 		SerialNumber:                serial(),
-		Subject:                     pkix.Name{CommonName: "aditor local CA", Organization: []string{"aditor"}},
+		Subject:                     pkix.Name{CommonName: "jad local CA", Organization: []string{"jad"}},
 		NotBefore:                   now.Add(-time.Hour),
 		NotAfter:                    now.Add(caValidity),
 		IsCA:                        true,

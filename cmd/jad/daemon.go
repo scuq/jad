@@ -14,15 +14,15 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/scuq/aditor/internal/auth"
-	"github.com/scuq/aditor/internal/daemon"
-	"github.com/scuq/aditor/internal/pam"
-	"github.com/scuq/aditor/internal/paths"
-	"github.com/scuq/aditor/internal/podman"
-	"github.com/scuq/aditor/internal/preview"
-	"github.com/scuq/aditor/internal/realtime"
-	"github.com/scuq/aditor/internal/tlsca"
-	"github.com/scuq/aditor/internal/web"
+	"github.com/scuq/jad/internal/auth"
+	"github.com/scuq/jad/internal/daemon"
+	"github.com/scuq/jad/internal/pam"
+	"github.com/scuq/jad/internal/paths"
+	"github.com/scuq/jad/internal/podman"
+	"github.com/scuq/jad/internal/preview"
+	"github.com/scuq/jad/internal/realtime"
+	"github.com/scuq/jad/internal/tlsca"
+	"github.com/scuq/jad/internal/web"
 )
 
 const defaultListen = "127.0.0.1:7433"
@@ -34,7 +34,7 @@ const refreshInterval = 5 * time.Second
 func cmdDaemon(args []string) int {
 	fs := flag.NewFlagSet("daemon", flag.ContinueOnError)
 	listen := fs.String("listen", defaultListen, "the loopback address and port of the web interface")
-	service := fs.String("pam-service", "aditor", "the PAM service of the password login")
+	service := fs.String("pam-service", "jad", "the PAM service of the password login")
 	if fs.Parse(args) != nil || fs.NArg() != 0 {
 		return 2
 	}
@@ -46,6 +46,18 @@ func cmdDaemon(args []string) int {
 	p, err := paths.Resolve()
 	if err != nil {
 		return fail("%v", err)
+	}
+	// The state of aditor, the name of jad before ADR-012, moves first:
+	// the local CA and the registry are in it.
+	moved, err := paths.MigrateLegacy(p)
+	for _, dir := range moved {
+		log.Info("moved the directory of aditor", "from", dir)
+	}
+	if err != nil {
+		return fail("move the directories of aditor: %v", err)
+	}
+	if !flagSet(fs, "pam-service") {
+		*service = pamService(*service)
 	}
 	me, err := user.Current()
 	if err != nil {
@@ -69,6 +81,9 @@ func cmdDaemon(args []string) int {
 	if err != nil {
 		_ = ln.Close()
 		return fail("%v", err)
+	}
+	if err := d.MigrateLegacy(ctx); err != nil {
+		log.Error("move the containers and volumes of aditor", "err", err)
 	}
 	if err := d.Reconcile(ctx); err != nil {
 		log.Error("reconcile", "err", err)
@@ -152,7 +167,7 @@ func cmdDaemon(args []string) int {
 		}
 	}()
 	_ = daemon.Notify("READY=1")
-	log.Info("aditor daemon runs", "socket", p.DaemonSocket(), "web", "https://"+addr.String(),
+	log.Info("jad daemon runs", "socket", p.DaemonSocket(), "web", "https://"+addr.String(),
 		"ca", ca.CertPath(), "ca_sha256", ca.Fingerprint())
 
 	<-ctx.Done()
@@ -166,6 +181,25 @@ func cmdDaemon(args []string) int {
 	_ = srv.Shutdown(sctx)
 	// The containers keep running. Their guests connect to the next daemon.
 	d.Close()
-	log.Info("aditor daemon stopped")
+	log.Info("jad daemon stopped")
 	return 0
+}
+
+// flagSet reports whether the command line set the flag name.
+func flagSet(fs *flag.FlagSet, name string) bool {
+	set := false
+	fs.Visit(func(f *flag.Flag) { set = set || f.Name == name })
+	return set
+}
+
+// pamService returns the PAM service of the password login. A host of
+// aditor has /etc/pam.d/aditor: without /etc/pam.d/jad, that one stays in
+// use (ADR-012).
+func pamService(def string) string {
+	if _, err := os.Stat("/etc/pam.d/" + def); err != nil {
+		if _, err := os.Stat("/etc/pam.d/" + paths.LegacyName); err == nil {
+			return paths.LegacyName
+		}
+	}
+	return def
 }

@@ -7,8 +7,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/scuq/aditor/internal/guest"
-	"github.com/scuq/aditor/internal/proto"
+	"github.com/scuq/jad/internal/guest"
+	"github.com/scuq/jad/internal/proto"
 )
 
 func serve(t *testing.T) (*Manager, string) {

@@ -108,7 +108,7 @@ class Client {
     }).then(async () => {
       await this.request("initialize", {
         processId: null,
-        clientInfo: { name: "aditor" },
+        clientInfo: { name: "jad" },
         rootUri: root,
         workspaceFolders: [{ uri: root, name: "work" }],
         capabilities: {
@@ -252,7 +252,7 @@ class Client {
       case "workspace/applyEdit":
         this.send({
           id,
-          result: { applied: false, failureReason: "aditor changes files only through the editor" },
+          result: { applied: false, failureReason: "jad changes files only through the editor" },
         });
         return;
     }
@@ -274,7 +274,7 @@ class Client {
       return;
     }
     const model = this.m.editor.getModel(
-      this.m.Uri.from({ scheme: "aditor", authority: this.repo, path: `/${path}` }),
+      this.m.Uri.from({ scheme: "jad", authority: this.repo, path: `/${path}` }),
     );
     if (!model) {
       return;
@@ -450,7 +450,7 @@ class Client {
       const rg = l.range ?? l.targetSelectionRange;
       if (p !== null && rg) {
         out.push({
-          uri: this.m.Uri.from({ scheme: "aditor", authority: this.repo, path: `/${p}` }),
+          uri: this.m.Uri.from({ scheme: "jad", authority: this.repo, path: `/${p}` }),
           range: range(rg),
         });
       }
@@ -484,7 +484,7 @@ export function bind(
     m.editor.registerEditorOpener({
       openCodeEditor(_source, resource, sel) {
         const f = openers.get(resource.authority);
-        if (resource.scheme !== "aditor" || !f) {
+        if (resource.scheme !== "jad" || !f) {
           return false;
         }
         const pos =
@@ -508,7 +508,7 @@ function pathOfModel(model: Model): string {
 
 function clientFor(m: M, model: Model, create: boolean): Client | null {
   const server = serverOf[model.getLanguageId()];
-  if (!server || model.uri.scheme !== "aditor") {
+  if (!server || model.uri.scheme !== "jad") {
     return null;
   }
   const key = `${model.uri.authority}/${server}`;
@@ -535,7 +535,7 @@ function clientFor(m: M, model: Model, create: boolean): Client | null {
       other !== model &&
       other.uri.authority === repo &&
       serverOf[other.getLanguageId()] === server &&
-      other.uri.scheme === "aditor"
+      other.uri.scheme === "jad"
     ) {
       n.open(other, pathOfModel(other));
     }

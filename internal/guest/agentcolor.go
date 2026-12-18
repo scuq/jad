@@ -10,7 +10,7 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/scuq/aditor/internal/proto"
+	"github.com/scuq/jad/internal/proto"
 )
 
 // agentColors are the colors that /color of Claude Code sets. "default"

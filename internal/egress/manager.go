@@ -21,7 +21,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/scuq/aditor/internal/fsutil"
+	"github.com/scuq/jad/internal/fsutil"
 )
 
 //go:embed default.txt
@@ -149,7 +149,7 @@ func New(opt Options) (*Manager, error) {
 			return nil, fmt.Errorf("%s: %w", opt.StatePath, err)
 		}
 		if f.Version != fileVersion {
-			return nil, fmt.Errorf("%s: version %d, this aditor reads version %d", opt.StatePath, f.Version, fileVersion)
+			return nil, fmt.Errorf("%s: version %d, this jad reads version %d", opt.StatePath, f.Version, fileVersion)
 		}
 		now := time.Now()
 		for _, r := range f.Rules {

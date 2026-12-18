@@ -11,15 +11,15 @@ import (
 
 	"golang.org/x/term"
 
-	"github.com/scuq/aditor/internal/lifetime"
-	"github.com/scuq/aditor/internal/paths"
-	"github.com/scuq/aditor/internal/secret"
+	"github.com/scuq/jad/internal/lifetime"
+	"github.com/scuq/jad/internal/paths"
+	"github.com/scuq/jad/internal/secret"
 )
 
 func cmdSecret(args []string) int {
 	const form = "secret ls|set|rm|grants|grant|revoke|extend|requests|answer ..."
 	if len(args) == 0 {
-		fmt.Fprintln(os.Stderr, "usage: aditor "+form)
+		fmt.Fprintln(os.Stderr, "usage: jad "+form)
 		return 2
 	}
 	p, err := paths.Resolve()
@@ -35,7 +35,7 @@ func cmdSecret(args []string) int {
 	}
 	args = fs.Args()
 	usage := func(f string) int {
-		fmt.Fprintln(os.Stderr, "usage: aditor secret "+f)
+		fmt.Fprintln(os.Stderr, "usage: jad secret "+f)
 		return 2
 	}
 
@@ -155,7 +155,7 @@ func cmdSecret(args []string) int {
 		}
 
 	default:
-		fmt.Fprintln(os.Stderr, "usage: aditor "+form)
+		fmt.Fprintln(os.Stderr, "usage: jad "+form)
 		return 2
 	}
 	return 0

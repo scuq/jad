@@ -13,18 +13,18 @@ package pam
 #include <stdlib.h>
 #include <string.h>
 
-struct aditor_conv {
+struct jad_conv {
 	const char *password;
 	int used;
 };
 
-static void aditor_wipe(char *s, size_t n) {
+static void jad_wipe(char *s, size_t n) {
 	if (s != NULL) {
 		explicit_bzero(s, n);
 	}
 }
 
-static void aditor_free(struct pam_response *out, int n) {
+static void jad_free(struct pam_response *out, int n) {
 	for (int i = 0; i < n; i++) {
 		if (out[i].resp != NULL) {
 			explicit_bzero(out[i].resp, strlen(out[i].resp));
@@ -34,9 +34,9 @@ static void aditor_free(struct pam_response *out, int n) {
 	free(out);
 }
 
-static int aditor_converse(int n, const struct pam_message **msg,
+static int jad_converse(int n, const struct pam_message **msg,
 		struct pam_response **resp, void *appdata) {
-	struct aditor_conv *c = appdata;
+	struct jad_conv *c = appdata;
 	if (n <= 0 || n > PAM_MAX_NUM_MSG || msg == NULL || resp == NULL || c == NULL) {
 		return PAM_CONV_ERR;
 	}
@@ -48,13 +48,13 @@ static int aditor_converse(int n, const struct pam_message **msg,
 		switch (msg[i]->msg_style) {
 		case PAM_PROMPT_ECHO_OFF:
 			if (c->used) {
-				aditor_free(out, n);
+				jad_free(out, n);
 				return PAM_CONV_ERR;
 			}
 			c->used = 1;
 			out[i].resp = strdup(c->password);
 			if (out[i].resp == NULL) {
-				aditor_free(out, n);
+				jad_free(out, n);
 				return PAM_BUF_ERR;
 			}
 			break;
@@ -62,7 +62,7 @@ static int aditor_converse(int n, const struct pam_message **msg,
 		case PAM_TEXT_INFO:
 			break;
 		default:
-			aditor_free(out, n);
+			jad_free(out, n);
 			return PAM_CONV_ERR;
 		}
 	}
@@ -70,13 +70,13 @@ static int aditor_converse(int n, const struct pam_message **msg,
 	return PAM_SUCCESS;
 }
 
-// aditor_login returns PAM_SUCCESS or the PAM code of the failure. On a
+// jad_login returns PAM_SUCCESS or the PAM code of the failure. On a
 // failure, *stage is 1 for pam_start, 2 for pam_authenticate, and 3 for
 // pam_acct_mgmt, and *reason is the static text of the code.
-static int aditor_login(const char *service, const char *confdir, const char *user,
+static int jad_login(const char *service, const char *confdir, const char *user,
 		const char *password, int *stage, const char **reason) {
-	struct aditor_conv c = { password, 0 };
-	struct pam_conv conv = { aditor_converse, &c };
+	struct jad_conv c = { password, 0 };
+	struct pam_conv conv = { jad_converse, &c };
 	pam_handle_t *h = NULL;
 	int rc = pam_start_confdir(service, user, &conv, confdir, &h);
 	if (rc != PAM_SUCCESS || h == NULL) {
@@ -87,7 +87,7 @@ static int aditor_login(const char *service, const char *confdir, const char *us
 		*reason = pam_strerror(NULL, rc);
 		return rc;
 	}
-	pam_set_item(h, PAM_TTY, "aditor");
+	pam_set_item(h, PAM_TTY, "jad");
 	pam_set_item(h, PAM_RHOST, "localhost");
 	rc = pam_authenticate(h, PAM_DISALLOW_NULL_AUTHTOK);
 	if (rc != PAM_SUCCESS) {
@@ -115,7 +115,7 @@ import (
 )
 
 // ErrUnavailable reports a build without PAM.
-var ErrUnavailable = errors.New("this build has no PAM support: use aditor open")
+var ErrUnavailable = errors.New("this build has no PAM support: use jad open")
 
 // ErrFault reports that PAM could not start. It is a fault of the host,
 // not a refusal, and it refuses the login.
@@ -160,13 +160,13 @@ func Authenticate(service, confdir, user string, password []byte) error {
 	cPass := (*C.char)(C.CBytes(buf))
 	clear(buf)
 	defer func() {
-		C.aditor_wipe(cPass, C.size_t(len(password)))
+		C.jad_wipe(cPass, C.size_t(len(password)))
 		C.free(unsafe.Pointer(cPass))
 	}()
 
 	var stage C.int
 	var reason *C.char
-	rc := C.aditor_login(cService, cConf, cUser, cPass, &stage, &reason)
+	rc := C.jad_login(cService, cConf, cUser, cPass, &stage, &reason)
 	if rc == C.PAM_SUCCESS {
 		return nil
 	}

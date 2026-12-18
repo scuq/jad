@@ -5,7 +5,7 @@ status: done
 phase:
 tags: [release]
 decisions: [ADR-007]
-files: [.github/workflows/, install.sh, Makefile, cmd/aditor/host.go, cmd/aditor/image.go, cmd/aditor/image_test.go, cmd/aditor/main.go, internal/podman/cli.go, internal/web/server_test.go, README.md, docs/operator.md]
+files: [.github/workflows/, install.sh, Makefile, cmd/jad/host.go, cmd/jad/image.go, cmd/jad/image_test.go, cmd/jad/main.go, internal/podman/cli.go, internal/web/server_test.go, README.md, docs/operator.md]
 ---
 
 ## Goal

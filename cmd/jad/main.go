@@ -1,15 +1,15 @@
-// Command aditor is the daemon and the command-line client of aditor.
+// Command jad is the daemon and the command-line client of jad.
 package main
 
 import (
 	"fmt"
 	"os"
 
-	"github.com/scuq/aditor/internal/guestbin"
-	"github.com/scuq/aditor/internal/version"
+	"github.com/scuq/jad/internal/guestbin"
+	"github.com/scuq/jad/internal/version"
 )
 
-const usage = `usage: aditor COMMAND [ARGS]
+const usage = `usage: jad COMMAND [ARGS]
 
 daemon and host:
   daemon [--listen ADDR] [--pam-service NAME]
@@ -20,8 +20,8 @@ daemon and host:
   install [--now] [--image MODE] [--linger=false]
                              write the unit, turn on linger, build the image
                              if needed; --now also (re)starts the daemon
-  image build [--no-cache]   build the base image, then ~/.config/aditor/image/
-                             on top of it, as localhost/aditor:latest
+  image build [--no-cache]   build the base image, then ~/.config/jad/image/
+                             on top of it, as localhost/jad:latest
   image init                 write an example overlay Containerfile
   doctor                     check the host
 
@@ -130,17 +130,17 @@ func run(args []string) int {
 	case "status", "ls", "add", "rm", "start", "stop", "sessions", "session":
 		return cmdClient(args[0], args[1:])
 	case "version":
-		fmt.Printf("aditor %s (guest %s, protocol %d)\n", version.Version, guestbin.Hash(), version.Proto)
+		fmt.Printf("jad %s (guest %s, protocol %d)\n", version.Version, guestbin.Hash(), version.Proto)
 		return 0
 	case "-h", "--help", "help":
 		fmt.Print(usage)
 		return 0
 	}
-	fmt.Fprintf(os.Stderr, "aditor: unknown command %q\n%s", args[0], usage)
+	fmt.Fprintf(os.Stderr, "jad: unknown command %q\n%s", args[0], usage)
 	return 2
 }
 
 func fail(format string, a ...any) int {
-	fmt.Fprintf(os.Stderr, "aditor: "+format+"\n", a...)
+	fmt.Fprintf(os.Stderr, "jad: "+format+"\n", a...)
 	return 1
 }

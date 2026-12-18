@@ -1,4 +1,4 @@
-# aditor default egress rules. They apply to every repo container, on every
+# jad default egress rules. They apply to every repo container, on every
 # daemon start. One target for each line: HOST, HOST:PORT, or HOST:* for any
 # port. A leading dot (.example.com) also matches each subdomain. The port is
 # 443 if the line names none. Edit this file and restart the daemon to

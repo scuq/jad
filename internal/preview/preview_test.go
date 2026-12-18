@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/scuq/aditor/internal/proto"
+	"github.com/scuq/jad/internal/proto"
 )
 
 type files map[string]string // "repo/path" -> content

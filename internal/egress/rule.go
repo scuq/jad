@@ -13,7 +13,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/scuq/aditor/internal/lifetime"
+	"github.com/scuq/jad/internal/lifetime"
 )
 
 // ErrBadInput reports a target or a lifetime that is not valid.

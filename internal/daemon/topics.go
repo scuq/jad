@@ -5,8 +5,8 @@ import (
 	"errors"
 	"strings"
 
-	"github.com/scuq/aditor/internal/proto"
-	"github.com/scuq/aditor/internal/registry"
+	"github.com/scuq/jad/internal/proto"
+	"github.com/scuq/jad/internal/registry"
 )
 
 // The topics of the event socket. A topic that ends in /ID belongs to one

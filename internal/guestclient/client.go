@@ -11,7 +11,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/scuq/aditor/internal/proto"
+	"github.com/scuq/jad/internal/proto"
 )
 
 // Handler gets what the guest sends without a call. The client calls it from

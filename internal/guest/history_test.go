@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/scuq/aditor/internal/proto"
+	"github.com/scuq/jad/internal/proto"
 )
 
 const (
@@ -72,11 +72,11 @@ func fakeClaude(t *testing.T) (string, string) {
 }
 
 func TestTranscriptDir(t *testing.T) {
-	s := New(Config{Home: "/home/aditor"})
-	if d, err := s.transcriptDir("/work"); err != nil || d != "/home/aditor/.claude/projects/-work" {
+	s := New(Config{Home: "/home/jad"})
+	if d, err := s.transcriptDir("/work"); err != nil || d != "/home/jad/.claude/projects/-work" {
 		t.Fatalf("dir %q, %v", d, err)
 	}
-	if d, _ := s.transcriptDir("/tmp/claude-1001/s/a_b.c"); d != "/home/aditor/.claude/projects/-tmp-claude-1001-s-a-b-c" {
+	if d, _ := s.transcriptDir("/tmp/claude-1001/s/a_b.c"); d != "/home/jad/.claude/projects/-tmp-claude-1001-s-a-b-c" {
 		t.Fatalf("dir %q", d)
 	}
 	for _, bad := range []string{"work", "/work/../etc", "/work/", "/" + strings.Repeat("a", 200)} {
@@ -238,20 +238,20 @@ func TestResume(t *testing.T) {
 		Type, Phase, ID, Title string
 		Dropped                int
 	}
-	if err := json.Unmarshal([]byte(lines[0]), &begin); err != nil || begin.Type != "aditor_history" || begin.Phase != "begin" ||
+	if err := json.Unmarshal([]byte(lines[0]), &begin); err != nil || begin.Type != "jad_history" || begin.Phase != "begin" ||
 		begin.ID != pastA || begin.Title != "Kiwi memory test" || begin.Dropped != 0 {
 		t.Fatalf("first line %q", lines[0])
 	}
 	end := -1
 	users, assistants, attachments := 0, 0, 0
 	for i, l := range lines[1:] {
-		if strings.HasPrefix(l, `{"type":"aditor_history","phase":"end"`) || strings.Contains(l, `"phase":"end"`) {
+		if strings.HasPrefix(l, `{"type":"jad_history","phase":"end"`) || strings.Contains(l, `"phase":"end"`) {
 			end = i + 1
 			break
 		}
 		var m struct {
 			Type    string `json:"type"`
-			History bool   `json:"aditor_history"`
+			History bool   `json:"jad_history"`
 		}
 		if err := json.Unmarshal([]byte(l), &m); err != nil || !m.History {
 			t.Fatalf("line %q", l)
@@ -267,7 +267,7 @@ func TestResume(t *testing.T) {
 		if strings.Contains(l, `"data"`) || strings.Contains(l, "[Image: source:") || strings.Contains(l, `"requestId"`) {
 			t.Fatalf("line %q", l)
 		}
-		attachments += strings.Count(l, `"aditor_attachment"`)
+		attachments += strings.Count(l, `"jad_attachment"`)
 	}
 	if end < 0 || users != 10-1 || assistants != 12 || attachments != 3 {
 		t.Fatalf("end %d, %d user, %d assistant, %d attachments", end, users, assistants, attachments)

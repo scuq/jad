@@ -1,4 +1,4 @@
-// Package registry holds the repos that the user registered with aditor. It
+// Package registry holds the repos that the user registered with jad. It
 // is the only source of repo settings: a file in a repo never changes them,
 // because the agent can write every file in the repo.
 package registry
@@ -20,7 +20,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/scuq/aditor/internal/fsutil"
+	"github.com/scuq/jad/internal/fsutil"
 )
 
 // GitMode controls the access of the container to the .git directory.
@@ -104,7 +104,7 @@ func Open(path, home string) (*Store, error) {
 		return nil, fmt.Errorf("%s: %w", path, err)
 	}
 	if f.Version != fileVersion {
-		return nil, fmt.Errorf("%s: version %d, this aditor reads version %d", path, f.Version, fileVersion)
+		return nil, fmt.Errorf("%s: version %d, this jad reads version %d", path, f.Version, fileVersion)
 	}
 	for _, r := range f.Repos {
 		s.repos[r.ID] = r

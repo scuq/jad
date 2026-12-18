@@ -12,9 +12,9 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/scuq/aditor/internal/guestclient"
-	"github.com/scuq/aditor/internal/proto"
-	"github.com/scuq/aditor/internal/registry"
+	"github.com/scuq/jad/internal/guestclient"
+	"github.com/scuq/jad/internal/proto"
+	"github.com/scuq/jad/internal/registry"
 )
 
 // ErrNoSession reports a session that the daemon has no output of.

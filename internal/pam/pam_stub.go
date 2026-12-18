@@ -7,7 +7,7 @@ package pam
 import "errors"
 
 // ErrUnavailable reports a build without PAM.
-var ErrUnavailable = errors.New("this build has no PAM support: use aditor open")
+var ErrUnavailable = errors.New("this build has no PAM support: use jad open")
 
 // ErrFault reports that PAM could not start.
 var ErrFault = errors.New("PAM could not start")

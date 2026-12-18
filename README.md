@@ -1,104 +1,104 @@
-# aditor - isolated containers for AI agents, one per repo
+# jad - isolated containers for AI agents, one per repo
 
 ## BLUF
 
-aditor runs Claude Code, Codex, and a shell in one rootless podman container per repo.
+jad runs Claude Code, Codex, and a shell in one rootless podman container per repo.
 A container reaches the network, secrets, and host folders only through the daemon, with grants that end.
 The web interface on `127.0.0.1:7433` shows repos, terminals, an editor, egress, secrets, and folders.
 The command line does the same, and `make integration` tests the isolation.
 `docs/` explains the architecture, threat model, and operation.
 `CHANGELOG.md` lists the changes of each release, and the versions follow Semantic Versioning.
-Install or upgrade the latest release with `curl -fsSL https://github.com/scuq/aditor/releases/latest/download/install.sh | sh`.
+Install or upgrade the latest release with `curl -fsSL https://github.com/scuq/jad/releases/latest/download/install.sh | sh`.
 The installer sets up the unit, linger, and the image, and needs rootless podman, systemd, and glibc 2.31 or newer.
 
 ## Usage
 
-**aditor** **daemon** [**--listen** *addr*] [**--pam-service** *name*]
+**jad** **daemon** [**--listen** *addr*] [**--pam-service** *name*]
 
-**aditor** **open** [**--print**] [**--tab**] [**--browser** *name*]
+**jad** **open** [**--print**] [**--tab**] [**--browser** *name*]
 
-**aditor** **install** [**--now**] [**--desktop=false**] [**--linger=false**] [**--image** *mode*]
+**jad** **install** [**--now**] [**--desktop=false**] [**--linger=false**] [**--image** *mode*]
 
-**aditor** **image build** [**--no-cache**] [**--tag** *ref*]
+**jad** **image build** [**--no-cache**] [**--tag** *ref*]
 
-**aditor** **image init**
+**jad** **image init**
 
-**aditor** **doctor**
+**jad** **doctor**
 
-**aditor** **status** | **ls**
+**jad** **status** | **ls**
 
-**aditor** **add** *dir*
+**jad** **add** *dir*
 
-**aditor** **rm** [**--volumes**] *repo*
+**jad** **rm** [**--volumes**] *repo*
 
-**aditor** **start** | **stop** | **sessions** *repo*
+**jad** **start** | **stop** | **sessions** *repo*
 
-**aditor** **session** *repo* [**shell** | **claude** | **codex**]
+**jad** **session** *repo* [**shell** | **claude** | **codex**]
 
-**aditor** **egress** **ls** | **log** *repo*
+**jad** **egress** **ls** | **log** *repo*
 
-**aditor** **egress** **allow** [**--for** *life*] [**--private**] *repo* *host*[**:***port*]
+**jad** **egress** **allow** [**--for** *life*] [**--private**] *repo* *host*[**:***port*]
 
-**aditor** **egress** **revoke** *repo* *rule*
+**jad** **egress** **revoke** *repo* *rule*
 
-**aditor** **egress** **extend** [**--for** *life*] *repo* *rule*
+**jad** **egress** **extend** [**--for** *life*] *repo* *rule*
 
-**aditor** **egress** **requests**
+**jad** **egress** **requests**
 
-**aditor** **egress** **answer** [**--for** *life*] *request* **allow** | **deny**
+**jad** **egress** **answer** [**--for** *life*] *request* **allow** | **deny**
 
-**aditor** **secret** **ls**
+**jad** **secret** **ls**
 
-**aditor** **secret** **set** *name*
+**jad** **secret** **set** *name*
 
-**aditor** **secret** **rm** *name*
+**jad** **secret** **rm** *name*
 
-**aditor** **secret** **grants** [*repo*]
+**jad** **secret** **grants** [*repo*]
 
-**aditor** **secret** **grant** [**--for** *life*] *repo* *name*
+**jad** **secret** **grant** [**--for** *life*] *repo* *name*
 
-**aditor** **secret** **revoke** *repo* *grant*
+**jad** **secret** **revoke** *repo* *grant*
 
-**aditor** **secret** **extend** [**--for** *life*] *repo* *grant*
+**jad** **secret** **extend** [**--for** *life*] *repo* *grant*
 
-**aditor** **login** **ls** *repo*
+**jad** **login** **ls** *repo*
 
-**aditor** **login** **set** *repo* *agent* *kind* *secret*
+**jad** **login** **set** *repo* *agent* *kind* *secret*
 
-**aditor** **login** **rm** *repo* *agent*
+**jad** **login** **rm** *repo* *agent*
 
-**aditor** **login** **defaults**
+**jad** **login** **defaults**
 
-**aditor** **login** **setup** *agent* *kind*
+**jad** **login** **setup** *agent* *kind*
 
-**aditor** **login** **import-codex**
+**jad** **login** **import-codex**
 
-**aditor** **login** **default** *agent* *kind* *secret*
+**jad** **login** **default** *agent* *kind* *secret*
 
-**aditor** **login** **default rm** *agent*
+**jad** **login** **default rm** *agent*
 
-**aditor** **folder** **ls** *repo*
+**jad** **folder** **ls** *repo*
 
-**aditor** **folder** **grant** [**--for** *life*] [**--write**] *repo* *dir*
+**jad** **folder** **grant** [**--for** *life*] [**--write**] *repo* *dir*
 
-**aditor** **folder** **revoke** | **extend** [**--for** *life*] *repo* *grant*
+**jad** **folder** **revoke** | **extend** [**--for** *life*] *repo* *grant*
 
-**aditor** **git-mode** *repo* **read-only** | **guarded** | **read-write**
+**jad** **git-mode** *repo* **read-only** | **guarded** | **read-write**
 
-**aditor** **skills** *repo* **on** | **off**
+**jad** **skills** *repo* **on** | **off**
 
-**aditor** **secret** **requests**
+**jad** **secret** **requests**
 
-**aditor** **secret** **answer** [**--for** *life*] *request* **allow** | **deny**
+**jad** **secret** **answer** [**--for** *life*] *request* **allow** | **deny**
 
-**aditor** **version**
+**jad** **version**
 
 *repo* is a repo ID, the name of one repo, or the directory of a repo.
 *life* is `5m`, `15m`, `1h`, `stop`, or `permanent`.
 
 ## Description
 
-The daemon runs as the systemd user unit `aditor.service`.
+The daemon runs as the systemd user unit `jad.service`.
 It keeps the list of registered repos and starts one container for each repo.
 Each command except `daemon`, `install`, `image build`, `image init`, `doctor`, and `version` sends a request to the daemon through its control socket.
 
@@ -109,11 +109,11 @@ A repo container gets these mounts:
 | `/work` | The repo directory | Read and write |
 | `/work/.git/hooks`, `/work/.git/config` | The same files on the host | Read-only, in the `guarded` git mode |
 | `/work/.git` | The same directory on the host | Read-only, in the `read-only` git mode |
-| `/home/aditor` | The volume `aditor-home-ID`, one for each repo | Read and write |
-| `/scratch` | `~/.local/state/aditor/repos/ID/scratch` | Read and write |
-| `/run/aditor` | The socket directory of the repo | Read-only |
-| `/folders` | `~/.local/state/aditor/repos/ID/folders`, with a mount for each folder grant | Read-only, a writable grant is writable |
-| `/usr/local/bin/aditor-guest` | The guest binary | Read-only |
+| `/home/jad` | The volume `jad-home-ID`, one for each repo | Read and write |
+| `/scratch` | `~/.local/state/jad/repos/ID/scratch` | Read and write |
+| `/run/jad` | The socket directory of the repo | Read-only |
+| `/folders` | `~/.local/state/jad/repos/ID/folders`, with a mount for each folder grant | Read-only, a writable grant is writable |
+| `/usr/local/bin/jad-guest` | The guest binary | Read-only |
 
 The container runs with `--network=none`, `--cap-drop=ALL`, `no-new-privileges`, and a limit of 4096 processes.
 
@@ -123,9 +123,9 @@ The git mode of a repo sets what the container can change in `.git`:
 - `guarded`: the container commits, but `.git/hooks` and `.git/config` are read-only. So the container cannot plant a hook or a config entry that git on the host runs later. This is the mode of a new repo.
 - `read-write`: the container changes all of `.git`.
 
-`aditor git-mode` and the Settings view change the mode, and the audit log records each change.
+`jad git-mode` and the Settings view change the mode, and the audit log records each change.
 The daemon makes each container again at its start, so the new mode applies at the next start.
-Until then, `aditor git-mode` and the Settings view show the mode of the container that runs.
+Until then, `jad git-mode` and the Settings view show the mode of the container that runs.
 
 ### Skills
 
@@ -144,9 +144,9 @@ A link inside a skill that leads outside the skills directory does not resolve i
 Codex writes its own skills into `~/.codex/skills`, so that directory stays in the home volume of each repo: put the skills for Codex in `~/.agents/skills` on the host.
 
 The mount is on for each repo.
-`aditor skills REPO off` and the Settings view turn it off, at the next start of the container.
+`jad skills REPO off` and the Settings view turn it off, at the next start of the container.
 
-The guest `aditor-guest` is process 1 of the container.
+The guest `jad-guest` is process 1 of the container.
 It holds the terminal sessions, so a session continues when the daemon stops.
 At its next start, the daemon finds the containers that run and opens their sockets again.
 The daemon accepts a guest connection only from process 1 of the container of that repo.
@@ -159,7 +159,7 @@ The proxy variables point at `127.0.0.1:3128` in the container.
 The guest forwards that port to the socket `egress.sock` of the repo, and the daemon serves the proxy on it.
 The socket tells the daemon which repo connects.
 The proxy takes `CONNECT` for any TCP connection and plain HTTP requests for `http://` URLs.
-For ssh, the image sets `ProxyCommand aditor-guest connect %h %p`, so ssh uses the same rules.
+For ssh, the image sets `ProxyCommand jad-guest connect %h %p`, so ssh uses the same rules.
 
 A rule lets one repo reach one host and port:
 
@@ -170,7 +170,7 @@ A rule lets one repo reach one host and port:
 Each rule has a lifetime: 5 minutes, 15 minutes, 1 hour, until the container stops, or permanent.
 At the end, the daemon removes the rule and closes the open connections of that rule.
 `egress extend` gives a rule of a repo a new lifetime, counted from now.
-The default rules in `~/.config/aditor/egress-default.txt` apply to all repos.
+The default rules in `~/.config/jad/egress-default.txt` apply to all repos.
 They allow the API and the login hosts of Claude Code and Codex.
 
 If no rule covers a connection, the connection waits up to 30 seconds for your answer.
@@ -187,8 +187,8 @@ The audit log records each allow, answer, revoke, and expiry.
 
 ### Secrets
 
-The secret store keeps named secrets encrypted on the host, in `~/.config/aditor/secrets.json`.
-The cipher is XChaCha20-Poly1305 with a random 32-byte key in `~/.config/aditor/secret.key`.
+The secret store keeps named secrets encrypted on the host, in `~/.config/jad/secrets.json`.
+The cipher is XChaCha20-Poly1305 with a random 32-byte key in `~/.config/jad/secret.key`.
 The daemon makes the key at its first start.
 The name of each secret is part of the authenticated data, so a ciphertext under another name does not decrypt.
 At start, the daemon decrypts each secret once and stops with an error if the key does not fit.
@@ -213,7 +213,7 @@ Without a grant, it exits with status 1, also for a name that is not in the stor
 An allow adds a grant with the lifetime of `--for`.
 After a refusal, the daemon refuses the same request for one minute without a new request.
 
-Both commands talk to `req.sock`, a socket of the daemon for each container, on the read-only mount `/run/aditor`.
+Both commands talk to `req.sock`, a socket of the daemon for each container, on the read-only mount `/run/jad`.
 No ciphertext and no key goes into the container.
 
 ### Host folders
@@ -222,7 +222,7 @@ A folder grant shows a host directory in the container at `/folders/NAME`, also 
 NAME is the base name of the directory, and a second directory with the same base name gets `-2`.
 The grant is read-only unless you give `--write`.
 It ends like an egress rule: after `5m`, `15m`, or `1h`, at the stop of the container, or never.
-The default of `aditor folder grant` is `1h`.
+The default of `jad folder grant` is `1h`.
 At the end of a grant or a revoke, the daemon removes the folder from the container.
 The audit log records each grant, refusal, revoke, and end.
 
@@ -230,7 +230,7 @@ The daemon refuses a directory that:
 
 - Is not strictly below the home directory.
 - Is, is in, or holds the directory of a registered repo.
-- Is, is in, or holds `~/.ssh`, `~/.gnupg`, `~/.password-store`, `~/.aws`, `~/.kube`, `~/.docker`, `~/.config/containers`, `~/.config/systemd`, `~/.config/autostart`, `~/.local/share/containers`, `~/.local/share/keyrings`, `~/.claude`, `~/.codex`, `~/.agents`, or a directory of aditor.
+- Is, is in, or holds `~/.ssh`, `~/.gnupg`, `~/.password-store`, `~/.aws`, `~/.kube`, `~/.docker`, `~/.config/containers`, `~/.config/systemd`, `~/.config/autostart`, `~/.local/share/containers`, `~/.local/share/keyrings`, `~/.claude`, `~/.codex`, `~/.agents`, or a directory of jad.
 
 The daemon resolves symlinks before the checks.
 It mounts the directory through `podman unshare` in the mount namespace of rootless podman, so the host does not see the mount.
@@ -266,9 +266,9 @@ A process in the container can write into the terminal of the run, so log in fro
 
 Instead of a run, the same section and the command line take a token, a key, or a login file:
 
-- For Claude Code, run `claude setup-token` on the host, then `aditor login setup claude claude-token`, and paste the token.
-- For Codex with a ChatGPT login, run `codex login` on the host, then `aditor login import-codex`. It reads `$CODEX_HOME/auth.json` or `~/.codex/auth.json`.
-- For an API key, run `aditor login setup claude anthropic-key` or `aditor login setup codex openai-key`.
+- For Claude Code, run `claude setup-token` on the host, then `jad login setup claude claude-token`, and paste the token.
+- For Codex with a ChatGPT login, run `codex login` on the host, then `jad login import-codex`. It reads `$CODEX_HOME/auth.json` or `~/.codex/auth.json`.
+- For an API key, run `jad login setup claude anthropic-key` or `jad login setup codex openai-key`.
 
 `login setup` reads the value from a prompt with no echo, or from standard input.
 It stores the value as the secret `login-`*agent* and makes it the login of the agent for all repos.
@@ -296,7 +296,7 @@ It does so at the start and at the end of a codex session, and every 5 minutes.
 It takes a file only if it is newer and names the same account, and the audit log records each refused file.
 A codex session that runs while another container refreshes the login can fail at its own next refresh: start a new session.
 The login file stays in the home volume of each container that ran codex.
-A container that an older build of aditor started has no copy function: restart it once.
+A container that an older build of jad started has no copy function: restart it once.
 
 If the secret of a login is not in the store, the session does not start, and the error names the secret.
 The audit log records the name of the secret for each session start, never the value.
@@ -323,15 +323,15 @@ git runs only in the container, never on the host, with `core.fsmonitor` off and
 ### Web interface
 
 The daemon serves the web interface at `https://127.0.0.1:7433` with TLS 1.3 and HTTP/2.
-A local certificate authority (CA) in `~/.config/aditor/tls` signs the server certificate.
+A local certificate authority (CA) in `~/.config/jad/tls` signs the server certificate.
 The daemon makes the CA at its first start.
 The CA can sign only for `localhost`, `127.0.0.0/8`, and `::1`.
 Trust `ca.pem` one time in the browser, as the Examples show.
 
 There are two ways to log in:
 
-- Type the password of your user account. The daemon checks it through PAM, with the service `aditor`.
-- Run `aditor open`. It gets a one-time link from the daemon and opens it in the browser. The link works one time, within 60 seconds.
+- Type the password of your user account. The daemon checks it through PAM, with the service `jad`.
+- Run `jad open`. It gets a one-time link from the daemon and opens it in the browser. The link works one time, within 60 seconds.
 
 Both give a session cookie that is valid for 12 hours or until you log out.
 A restart of the daemon ends all sessions.
@@ -391,7 +391,7 @@ They show on the selected row, on a row under the mouse pointer, and on keyboard
 Stop asks for a confirmation, because each session in the container ends.
 
 Add repo opens a folder dialog below the home directory.
-It shows only directories and marks each git repo and each repo that aditor knows.
+It shows only directories and marks each git repo and each repo that jad knows.
 It follows a symlink only to a directory below the home directory.
 Type into the field at the top to filter the folder.
 With two or more characters, the dialog also finds folders anywhere below the home directory, and the git repos first.
@@ -461,8 +461,8 @@ The Settings view sets the git mode of the repo.
 
 ### App window
 
-`aditor install` also writes a menu entry, `aditor.desktop`, with the logo as its icon.
-The entry runs `aditor open`.
+`jad install` also writes a menu entry, `jad.desktop`, with the logo as its icon.
+The entry runs `jad open`.
 If a Chromium-based browser is installed, `open` shows the workbench in a window of its own, with no tabs and no address bar.
 `open` tries Chromium, Google Chrome, Brave, Microsoft Edge, and Vivaldi, in that order.
 `--browser` names another browser, and `--tab` uses the default browser through `xdg-open`.
@@ -471,10 +471,10 @@ Firefox has no app window on Linux, so with Firefox only, `open` opens a tab.
 The workbench is also a progressive web app (PWA, a web page that a browser can install as an app).
 To install it in a Chromium-based browser, click the install icon in the address bar.
 The browser must trust the local CA, or it refuses the service worker and the install.
-The installed app opens at the password login, because only `aditor open` gives a one-time link.
+The installed app opens at the password login, because only `jad open` gives a one-time link.
 The service worker keeps the page, the icons, and the files under `/assets/` in the browser cache.
 It never caches the API, the sockets, or the login.
-After an update of aditor, the page loads the new files, and the worker removes the old cache.
+After an update of jad, the page loads the new files, and the worker removes the old cache.
 
 ### Language servers
 
@@ -519,18 +519,18 @@ The CSP `frame-src` of the web interface permits only the preview origin, so a l
 
 ### Customize the image
 
-`aditor image build` builds the base `localhost/aditor-base:latest` from the recipe in the binary.
-If `~/.config/aditor/image/Containerfile` exists, it then builds that file on top of the base as `localhost/aditor:latest`, with that directory as the build context and `--build-arg BASE=localhost/aditor-base:latest`.
-Without the file, the base gets the name `localhost/aditor:latest` too.
+`jad image build` builds the base `localhost/jad-base:latest` from the recipe in the binary.
+If `~/.config/jad/image/Containerfile` exists, it then builds that file on top of the base as `localhost/jad:latest`, with that directory as the build context and `--build-arg BASE=localhost/jad-base:latest`.
+Without the file, the base gets the name `localhost/jad:latest` too.
 
-`aditor image init` writes an example overlay.
-The build refuses an overlay whose last stage does not come `FROM ${BASE}`, or that ends with a `USER` other than `aditor`.
+`jad image init` writes an example overlay.
+The build refuses an overlay whose last stage does not come `FROM ${BASE}`, or that ends with a `USER` other than `jad`.
 So the guest, the user, and the hardening of the base stay, and the run options of the container are the same for each image (ADR-007).
 An earlier stage can come from another image, for a binary to copy.
 
 An upgrade with a new recipe builds the base again, and the overlay on top of it.
-`aditor install` and `aditor doctor` compare the labels `io.aditor.recipe` and `io.aditor.overlay` of the image with the binary and the overlay directory.
-The directory is below `~/.config/aditor`, so no folder grant reaches it, and an agent cannot change the next image.
+`jad install` and `jad doctor` compare the labels `io.jad.recipe` and `io.jad.overlay` of the image with the binary and the overlay directory.
+The directory is below `~/.config/jad`, so no folder grant reaches it, and an agent cannot change the next image.
 
 ### Stop and start
 
@@ -539,14 +539,14 @@ The home volume and the scratch directory keep their content for the next `start
 
 ### Tests of the threat model
 
-`make integration` runs a daemon in the test process with real rootless podman and the image `localhost/aditor:latest`.
+`make integration` runs a daemon in the test process with real rootless podman and the image `localhost/jad:latest`.
 It starts a container for a new repo in a temporary directory and attacks each boundary from inside the container.
 At the end, it removes the container, its volume, and the directory.
 Without podman or the image, the tests skip.
 The tests prove these claims:
 
 - The container has no network interface except loopback, no DNS, and no direct connection out.
-- A process in the container cannot write in `/run/aditor` or replace a socket there.
+- A process in the container cannot write in `/run/jad` or replace a socket there.
 - A connection to an unknown target waits for an answer, and a refusal holds.
 - Loopback, an address of the host, and the port of the web interface stay refused, also with a `--private` rule.
 - A rule lets a public host through, and its revoke closes an open tunnel. This test needs the internet and skips without it.
@@ -563,7 +563,7 @@ The tests prove these claims:
 : With `daemon`, the address and port of the web interface. It must be a loopback address. The default is `127.0.0.1:7433`. The previews use the next port, `7434` by default.
 
 `--pam-service` *name*
-: With `daemon`, the PAM service of the password login. The default is `aditor`.
+: With `daemon`, the PAM service of the password login. The default is `jad`. If `/etc/pam.d/jad` does not exist and `/etc/pam.d/aditor` exists, the default is `aditor`.
 
 `--print`
 : With `open`, print the link and start no browser. Without a graphical session or a browser, `open` prints the link.
@@ -590,7 +590,7 @@ The tests prove these claims:
 : With `image build`, build all layers again.
 
 `--tag` *ref*
-: With `image build`, the final image reference. The default is `localhost/aditor:latest`. The base is always `localhost/aditor-base:latest`.
+: With `image build`, the final image reference. The default is `localhost/jad:latest`. The base is always `localhost/jad-base:latest`.
 
 `--for` *life*
 : With `egress allow`, `egress answer`, and `egress extend`, the lifetime of the rule. With `secret grant` and `secret extend`, the lifetime of the grant. The default is `15m`. With `folder grant` and `folder extend`, the lifetime of the folder grant. The default there is `1h`.
@@ -618,68 +618,68 @@ The tests prove these claims:
 ## Environment
 
 `XDG_RUNTIME_DIR`
-: Necessary. The sockets go into `$XDG_RUNTIME_DIR/aditor`.
+: Necessary. The sockets go into `$XDG_RUNTIME_DIR/jad`.
 
 `XDG_STATE_HOME`, `XDG_CONFIG_HOME`, `XDG_DATA_HOME`
 : The base of the state directory, of the unit directory, and of the menu entry. The defaults are `~/.local/state`, `~/.config`, and `~/.local/share`.
 
 ## Files
 
-`~/.local/state/aditor/repos.json`
+`~/.local/state/jad/repos.json`
 : The registered repos, mode 0600.
 
-`~/.local/state/aditor/logins.json`
+`~/.local/state/jad/logins.json`
 : The logins of the agents for all repos: the names of their secrets, no value. Mode 0600.
 
-`~/.local/state/aditor/audit.jsonl`
+`~/.local/state/jad/audit.jsonl`
 : The audit log, one JSON object for each line.
 
-`~/.local/state/aditor/egress.json`
+`~/.local/state/jad/egress.json`
 : The egress rules of the repos, mode 0600.
 
-`~/.config/aditor/egress-default.txt`
+`~/.config/jad/egress-default.txt`
 : The default egress rules for all repos. The daemon makes it at its first start and reads it at each start.
 
-`~/.config/aditor/secret.key`
+`~/.config/jad/secret.key`
 : The key of the secret store, 32 bytes, mode 0600. Without it, the secrets cannot be decrypted. The daemon refuses a key that other users can read.
 
-`~/.config/aditor/secrets.json`
+`~/.config/jad/secrets.json`
 : The encrypted secrets, mode 0600.
 
-`~/.local/state/aditor/secret-grants.json`
+`~/.local/state/jad/secret-grants.json`
 : The grants of secrets to repos, mode 0600.
 
-`~/.local/state/aditor/folder-grants.json`
+`~/.local/state/jad/folder-grants.json`
 : The folder grants of the repos, mode 0600.
 
-`~/.local/state/aditor/repos/ID/folders/`
+`~/.local/state/jad/repos/ID/folders/`
 : The mount points of the folder grants of one repo. Only the mount namespace of podman has the mounts.
 
-`~/.local/state/aditor/guest/`
+`~/.local/state/jad/guest/`
 : The guest binaries, one file for each build.
 
-`$XDG_RUNTIME_DIR/aditor/daemon.sock`
+`$XDG_RUNTIME_DIR/jad/daemon.sock`
 : The control socket, mode 0600.
 
-`$XDG_RUNTIME_DIR/aditor/i/ID/ctl.sock`, `$XDG_RUNTIME_DIR/aditor/i/ID/egress.sock`, `$XDG_RUNTIME_DIR/aditor/i/ID/req.sock`
+`$XDG_RUNTIME_DIR/jad/i/ID/ctl.sock`, `$XDG_RUNTIME_DIR/jad/i/ID/egress.sock`, `$XDG_RUNTIME_DIR/jad/i/ID/req.sock`
 : The socket of the guest, the proxy socket, and the socket for secrets and requests of one repo.
 
-`~/.config/aditor/tls/ca.pem`, `~/.config/aditor/tls/ca-key.pem`
+`~/.config/jad/tls/ca.pem`, `~/.config/jad/tls/ca-key.pem`
 : The local CA of the web interface. The key has mode 0600.
 
-`~/.config/aditor/image/`
+`~/.config/jad/image/`
 : The local overlay of the image: a `Containerfile` and its build context. Optional.
 
-`/etc/pam.d/aditor`
+`/etc/pam.d/jad`
 : The PAM service of the password login. Without it, PAM uses `/etc/pam.d/other`.
 
-`$XDG_RUNTIME_DIR/aditor/open.html`
+`$XDG_RUNTIME_DIR/jad/open.html`
 : The page that `open` gives the browser. It holds the one-time link, so the link is not in the argument list of the browser.
 
-`~/.config/systemd/user/aditor.service`
+`~/.config/systemd/user/jad.service`
 : The unit that `install` writes.
 
-`~/.local/share/applications/aditor.desktop`, `~/.local/share/icons/hicolor/scalable/apps/aditor.svg`
+`~/.local/share/applications/jad.desktop`, `~/.local/share/icons/hicolor/scalable/apps/jad.svg`
 : The menu entry and the icon that `install` writes.
 
 ## Examples
@@ -687,28 +687,28 @@ The tests prove these claims:
 Install the latest release, and start a shell session in a repo:
 
 ```console
-$ curl -fsSL https://github.com/scuq/aditor/releases/latest/download/install.sh | sh
-$ aditor add ~/src/example
+$ curl -fsSL https://github.com/scuq/jad/releases/latest/download/install.sh | sh
+$ jad add ~/src/example
 0123456789ab /home/alice/src/example
-$ aditor start ~/src/example
+$ jad start ~/src/example
 0123456789ab example running
-$ aditor session ~/src/example shell
+$ jad session ~/src/example shell
 session 1 (shell) started
 ```
 
 Add the PostgreSQL client to the image of all repos:
 
 ```console
-$ aditor image init
-$ sed -i 's/^# RUN /RUN /; s/^#   */    /' ~/.config/aditor/image/Containerfile
-$ aditor image build
+$ jad image init
+$ sed -i 's/^# RUN /RUN /; s/^#   */    /' ~/.config/jad/image/Containerfile
+$ jad image build
 ```
 
 Store an API key from a file and let a repo read it for one hour:
 
 ```console
-$ aditor secret set example-key < ~/example-key.txt
-$ aditor secret grant --for 1h ~/src/example example-key
+$ jad secret set example-key < ~/example-key.txt
+$ jad secret grant --for 1h ~/src/example example-key
 grant 0a1b2c3d4e5f: example-key until 2026-01-01 13:00:00
 ```
 
@@ -716,10 +716,10 @@ Give Claude Code in a repo its own token:
 
 ```console
 $ claude setup-token
-$ aditor secret set example-claude
+$ jad secret set example-claude
 value of example-claude:
-$ aditor login set ~/src/example claude claude-token example-claude
-$ aditor session ~/src/example claude
+$ jad login set ~/src/example claude claude-token example-claude
+$ jad session ~/src/example claude
 session 2 (claude) started
 ```
 
@@ -727,22 +727,22 @@ Trust the local CA in Chromium and Firefox on Debian, then open the web interfac
 
 ```console
 $ sudo apt install libnss3-tools
-$ certutil -d sql:$HOME/.pki/nssdb -A -t C,, -n aditor -i ~/.config/aditor/tls/ca.pem
-$ aditor open
+$ certutil -d sql:$HOME/.pki/nssdb -A -t C,, -n jad -i ~/.config/jad/tls/ca.pem
+$ jad open
 opened the workbench in the browser
 ```
 
 For Firefox, import `ca.pem` in the certificate settings and select the trust for websites.
 
-On a system where `/etc/pam.d/other` refuses all logins, install a PAM service for aditor:
+On a system where `/etc/pam.d/other` refuses all logins, install a PAM service for jad:
 
 ```console
-$ printf 'auth required pam_unix.so\naccount required pam_unix.so\n' | sudo tee /etc/pam.d/aditor
+$ printf 'auth required pam_unix.so\naccount required pam_unix.so\n' | sudo tee /etc/pam.d/jad
 ```
 
 ## Caveats
 
-- The password login answers one password prompt only. A PAM stack that asks for a second factor cannot log in through the page. Use `aditor open`.
+- The password login answers one password prompt only. A PAM stack that asks for a second factor cannot log in through the page. Use `jad open`.
 - A repo directory must be below your home directory, and it cannot be the home directory.
 - A `.git` file of a worktree or a submodule gets no mount, so git does not work in that container.
 - A program that ignores `HTTPS_PROXY` and `HTTP_PROXY` has no network.
@@ -751,13 +751,13 @@ $ printf 'auth required pam_unix.so\naccount required pam_unix.so\n' | sudo tee 
 - A process with an open file or its working directory in a folder keeps that access after the grant ends. The daemon detaches the mount lazily.
 - A preview link works for each program that has it, until its token ends. The page does not show the link, and it sends no referrer.
 - A program that an overlay adds as root, with the setuid bit, does not gain privileges: each container runs with `no-new-privileges`.
-- The servers for TypeScript and Python come with the image of this version. An older image has only `gopls`. Run `aditor image build`, then stop and start the container.
+- The servers for TypeScript and Python come with the image of this version. An older image has only `gopls`. Run `jad image build`, then stop and start the container.
 - A read-only folder grant needs util-linux 2.39 or later on the host. With an older version, each read-only grant fails.
 - A process with a writable grant of a directory can replace a subdirectory with a symlink. If it does so after the check of a grant of that subdirectory, the mount follows the symlink. Give a writable grant only for a directory whose subdirectories you do not grant later.
-- A container keeps the guest of the aditor version that started it. After an update, a new feature of the guest, such as `creds` or the search, fails with "unknown method" until you stop and start the container.
+- A container keeps the guest of the jad version that started it. After an update, a new feature of the guest, such as `creds` or the search, fails with "unknown method" until you stop and start the container.
 - A backup of `secrets.json` without `secret.key` cannot be decrypted.
 - The connection log is in memory. A restart of the daemon clears it.
-- Without linger, a logout stops the containers. `aditor doctor` shows the setting.
+- Without linger, a logout stops the containers. `jad doctor` shows the setting.
 
 ## See also
 

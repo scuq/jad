@@ -5,7 +5,7 @@ status: done
 phase: P07
 tags: [web, security, preview]
 decisions: []
-files: [internal/preview/, internal/proto/proto.go, internal/guest/files.go, internal/guest/guest.go, internal/guest/files_test.go, internal/daemon/files.go, internal/daemon/daemon.go, internal/daemon/api.go, internal/web/server.go, internal/web/server_test.go, cmd/aditor/daemon.go, web/src/lib/preview.ts, web/src/lib/git.test.ts, web/src/Editor.svelte, go.mod, go.sum, README.md]
+files: [internal/preview/, internal/proto/proto.go, internal/guest/files.go, internal/guest/guest.go, internal/guest/files_test.go, internal/daemon/files.go, internal/daemon/daemon.go, internal/daemon/api.go, internal/web/server.go, internal/web/server_test.go, cmd/jad/daemon.go, web/src/lib/preview.ts, web/src/lib/git.test.ts, web/src/Editor.svelte, go.mod, go.sum, README.md]
 ---
 
 ## Goal

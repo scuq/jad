@@ -5,7 +5,7 @@ status: done
 phase: P04
 tags: []
 decisions: [ADR-002]
-files: [internal/web/, internal/auth/, internal/realtime/, internal/pam/, internal/tlsca/, internal/daemon/, internal/egress/manager.go, internal/paths/paths.go, cmd/aditor/, web/src/, Makefile, README.md, go.mod, go.sum]
+files: [internal/web/, internal/auth/, internal/realtime/, internal/pam/, internal/tlsca/, internal/daemon/, internal/egress/manager.go, internal/paths/paths.go, cmd/jad/, web/src/, Makefile, README.md, go.mod, go.sum]
 ---
 
 ## Goal

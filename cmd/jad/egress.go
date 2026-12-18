@@ -7,14 +7,14 @@ import (
 	"text/tabwriter"
 	"time"
 
-	"github.com/scuq/aditor/internal/egress"
-	"github.com/scuq/aditor/internal/paths"
+	"github.com/scuq/jad/internal/egress"
+	"github.com/scuq/jad/internal/paths"
 )
 
 func cmdEgress(args []string) int {
 	const form = "egress ls|allow|revoke|log|requests|answer ..."
 	if len(args) == 0 {
-		fmt.Fprintln(os.Stderr, "usage: aditor "+form)
+		fmt.Fprintln(os.Stderr, "usage: jad "+form)
 		return 2
 	}
 	p, err := paths.Resolve()
@@ -31,7 +31,7 @@ func cmdEgress(args []string) int {
 	}
 	args = fs.Args()
 	usage := func(f string) int {
-		fmt.Fprintln(os.Stderr, "usage: aditor egress "+f)
+		fmt.Fprintln(os.Stderr, "usage: jad egress "+f)
 		return 2
 	}
 
@@ -131,7 +131,7 @@ func cmdEgress(args []string) int {
 		}
 
 	default:
-		fmt.Fprintln(os.Stderr, "usage: aditor "+form)
+		fmt.Fprintln(os.Stderr, "usage: jad "+form)
 		return 2
 	}
 	return 0

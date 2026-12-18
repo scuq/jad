@@ -2,7 +2,7 @@
 
 ## BLUF
 
-This file gives the results of four tests that the design of aditor depends on, and of later tests for the chat of ADR-010.
+This file gives the results of four tests that the design of jad depends on, and of later tests for the chat of ADR-010.
 All four passed on Debian 13 with podman 5.4.2, rootless, cgroups v2, and the systemd cgroup manager.
 Two results changed the design.
 The daemon must start each container in a systemd scope of its own.
@@ -12,7 +12,7 @@ A folder grant needs a shared mount in the user namespace of podman.
 
 The test checks decision ADR-001.
 A container ran with `--network none`, `--cap-drop=ALL`, and `no-new-privileges`.
-The container mounted a host directory with the socket `egress.sock` read-only at `/run/aditor`.
+The container mounted a host directory with the socket `egress.sock` read-only at `/run/jad`.
 The guest listened on `127.0.0.1:3128` in the container and piped each connection to the socket.
 A proxy on the host answered on the socket and let only `example.com:443` through.
 
@@ -21,8 +21,8 @@ A proxy on the host answered on the socket and let only `example.com:443` throug
 | `curl https://example.com` with no proxy | No connection |
 | `curl -x http://127.0.0.1:3128 https://example.com` | HTTP 200 |
 | `curl -x http://127.0.0.1:3128 https://go.dev` | Refused by the proxy |
-| `touch /run/aditor/x` | `Read-only file system` |
-| `ln -sf /etc/passwd /run/aditor/ctl.sock` | `Read-only file system` |
+| `touch /run/jad/x` | `Read-only file system` |
+| `ln -sf /etc/passwd /run/jad/ctl.sock` | `Read-only file system` |
 
 A process in the container can connect to a socket on a read-only mount.
 It cannot replace the socket.

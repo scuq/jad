@@ -8,15 +8,15 @@ import (
 	"text/tabwriter"
 	"time"
 
-	"github.com/scuq/aditor/internal/folder"
-	"github.com/scuq/aditor/internal/lifetime"
-	"github.com/scuq/aditor/internal/paths"
+	"github.com/scuq/jad/internal/folder"
+	"github.com/scuq/jad/internal/lifetime"
+	"github.com/scuq/jad/internal/paths"
 )
 
 func cmdFolder(args []string) int {
 	const form = "folder ls REPO | folder grant [--for LIFE] [--write] REPO DIR | folder revoke REPO GRANT | folder extend [--for LIFE] REPO GRANT"
 	if len(args) == 0 {
-		fmt.Fprintln(os.Stderr, "usage: aditor "+form)
+		fmt.Fprintln(os.Stderr, "usage: jad "+form)
 		return 2
 	}
 	p, err := paths.Resolve()
@@ -75,7 +75,7 @@ func cmdFolder(args []string) int {
 			return fail("%v", err)
 		}
 	default:
-		fmt.Fprintln(os.Stderr, "usage: aditor "+form)
+		fmt.Fprintln(os.Stderr, "usage: jad "+form)
 		return 2
 	}
 	return 0

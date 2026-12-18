@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"flag"
 	"fmt"
 	"io/fs"
@@ -13,15 +14,15 @@ import (
 	"strings"
 	"time"
 
-	"github.com/scuq/aditor/internal/daemon"
-	"github.com/scuq/aditor/internal/paths"
-	"github.com/scuq/aditor/internal/web"
+	"github.com/scuq/jad/internal/daemon"
+	"github.com/scuq/jad/internal/paths"
+	"github.com/scuq/jad/internal/web"
 )
 
 // unit is the systemd user unit. KillMode=process: a stop of the unit kills
 // only the daemon. The containers run in scopes of their own and stay.
 const unit = `[Unit]
-Description=aditor daemon
+Description=jad daemon
 
 [Service]
 Type=notify
@@ -34,20 +35,20 @@ RestartSec=2
 WantedBy=default.target
 `
 
-// desktopEntry puts `aditor open` into the application menu. The class
+// desktopEntry puts `jad open` into the application menu. The class
 // matches the --class that open gives a Chromium-based browser, so the
 // dock shows the app window under this entry.
 const desktopEntry = `[Desktop Entry]
 Type=Application
-Name=aditor
+Name=jad
 GenericName=Agent workbench
-Comment=Open the aditor workbench in its own window
+Comment=Open the jad workbench in its own window
 Exec="%s" open
-Icon=aditor
+Icon=jad
 Terminal=false
 Categories=Development;
 StartupNotify=true
-StartupWMClass=aditor
+StartupWMClass=jad
 `
 
 func cmdInstall(args []string) int {
@@ -69,7 +70,7 @@ func cmdInstall(args []string) int {
 		exe, err = filepath.EvalSymlinks(exe)
 	}
 	if err != nil {
-		return fail("cannot find the aditor binary: %v", err)
+		return fail("cannot find the jad binary: %v", err)
 	}
 	if strings.ContainsAny(exe, "\"\\\n%`$") {
 		return fail("the path %q has a character that a systemd unit or a menu entry cannot hold", exe)
@@ -79,7 +80,8 @@ func cmdInstall(args []string) int {
 		home, _ := os.UserHomeDir()
 		cfg = filepath.Join(home, ".config")
 	}
-	path := filepath.Join(cfg, "systemd", "user", "aditor.service")
+	removeLegacy(cfg)
+	path := filepath.Join(cfg, "systemd", "user", "jad.service")
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		return fail("%v", err)
 	}
@@ -116,20 +118,20 @@ func cmdInstall(args []string) int {
 		// restart also starts a stopped unit, and makes a running daemon
 		// use the new binary after an upgrade.
 		for _, s := range [][]string{
-			{"systemctl", "--user", "enable", "aditor.service"},
-			{"systemctl", "--user", "restart", "aditor.service"},
+			{"systemctl", "--user", "enable", "jad.service"},
+			{"systemctl", "--user", "restart", "jad.service"},
 		} {
 			if err := runCmd(s[0], s[1:]...); err != nil {
 				return fail("%v", err)
 			}
 		}
 	} else {
-		fmt.Println("start it with: systemctl --user enable --now aditor.service")
+		fmt.Println("start it with: systemctl --user enable --now jad.service")
 	}
 	fmt.Println()
 	code := cmdDoctor()
 	if p, err := paths.Resolve(); err == nil {
-		fmt.Printf("\nnext: trust %s in the browser, then run: aditor open\n", p.TLS()+"/ca.pem")
+		fmt.Printf("\nnext: trust %s in the browser, then run: jad open\n", p.TLS()+"/ca.pem")
 	}
 	return code
 }
@@ -150,7 +152,7 @@ func lingerOn() bool {
 	return strings.TrimSpace(string(out)) == "yes"
 }
 
-// installDesktop writes the menu entry and the logo as the icon "aditor".
+// installDesktop writes the menu entry and the logo as the icon "jad".
 func installDesktop(exe string) error {
 	data := os.Getenv("XDG_DATA_HOME")
 	if !filepath.IsAbs(data) {
@@ -161,13 +163,41 @@ func installDesktop(exe string) error {
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "this build has no client files, so no icon: run make build")
 	} else {
-		path := filepath.Join(data, "icons", "hicolor", "scalable", "apps", "aditor.svg")
+		path := filepath.Join(data, "icons", "hicolor", "scalable", "apps", "jad.svg")
 		if err := writeFile(path, icon); err != nil {
 			return err
 		}
 	}
-	path := filepath.Join(data, "applications", "aditor.desktop")
+	path := filepath.Join(data, "applications", "jad.desktop")
 	return writeFile(path, []byte(fmt.Sprintf(desktopEntry, exe)))
+}
+
+// removeLegacy stops the user service of aditor, the name of jad before
+// ADR-012, and removes its unit, menu entry and icon. A file that does
+// not exist is no error.
+func removeLegacy(cfg string) {
+	unitPath := filepath.Join(cfg, "systemd", "user", paths.LegacyName+".service")
+	if _, err := os.Stat(unitPath); err == nil {
+		if err := runCmd("systemctl", "--user", "disable", "--now", paths.LegacyName+".service"); err != nil {
+			fmt.Fprintf(os.Stderr, "warn: %v\n", err)
+		}
+	}
+	data := os.Getenv("XDG_DATA_HOME")
+	if !filepath.IsAbs(data) {
+		home, _ := os.UserHomeDir()
+		data = filepath.Join(home, ".local", "share")
+	}
+	for _, f := range []string{
+		unitPath,
+		filepath.Join(data, "applications", paths.LegacyName+".desktop"),
+		filepath.Join(data, "icons", "hicolor", "scalable", "apps", paths.LegacyName+".svg"),
+	} {
+		if err := os.Remove(f); err == nil {
+			fmt.Printf("removed %s\n", f)
+		} else if !errors.Is(err, fs.ErrNotExist) {
+			fmt.Fprintf(os.Stderr, "warn: %v\n", err)
+		}
+	}
 }
 
 func writeFile(path string, b []byte) error {
@@ -198,7 +228,7 @@ func cmdDoctor() int {
 	report(err == nil, false, "podman", "the podman command is on PATH")
 	_, err = exec.LookPath("systemd-run")
 	report(err == nil, false, "systemd-run", "starts each container in a scope of its own")
-	report(os.Geteuid() != 0, false, "rootless", "aditor runs as a normal user, not as root")
+	report(os.Geteuid() != 0, false, "rootless", "jad runs as a normal user, not as root")
 	_, err = os.Stat("/sys/fs/cgroup/cgroup.controllers")
 	report(err == nil, false, "cgroups v2", "/sys/fs/cgroup/cgroup.controllers exists")
 	p, err := paths.Resolve()
@@ -210,9 +240,9 @@ func cmdDoctor() int {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	exists, current, _ := imageState(ctx, daemon.DefaultImage)
-	report(exists, true, "image", daemon.DefaultImage+" exists (fix: aditor image build)")
+	report(exists, true, "image", daemon.DefaultImage+" exists (fix: jad image build)")
 	if exists {
-		report(current, true, "image current", "the image has the recipe of this binary and the overlay on disk (fix: aditor image build)")
+		report(current, true, "image current", "the image has the recipe of this binary and the overlay on disk (fix: jad image build)")
 	}
 	if h, err := overlayHash(overlayDir()); err == nil && h != "" {
 		report(true, true, "image overlay", overlayDir()+"/Containerfile builds on the base")
@@ -229,8 +259,12 @@ func cmdDoctor() int {
 		_, cerr := os.Stat(p.TLS() + "/ca.pem")
 		report(cerr == nil, true, "tls ca", p.TLS()+"/ca.pem exists: trust it in the browser one time (the daemon makes it at its first start)")
 	}
-	_, perr := os.Stat("/etc/pam.d/aditor")
-	report(perr == nil, true, "pam", "/etc/pam.d/aditor exists (without it, the password login uses /etc/pam.d/other)")
+	_, perr := os.Stat("/etc/pam.d/jad")
+	if _, lerr := os.Stat("/etc/pam.d/" + paths.LegacyName); perr != nil && lerr == nil {
+		report(false, true, "pam", "/etc/pam.d/jad exists (the daemon uses /etc/pam.d/"+paths.LegacyName+" now: rename it to jad)")
+	} else {
+		report(perr == nil, true, "pam", "/etc/pam.d/jad exists (without it, the password login uses /etc/pam.d/other)")
+	}
 	if failed {
 		return 1
 	}

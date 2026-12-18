@@ -1,4 +1,4 @@
-// Command aditor-guest is process 1 of each repo container. Under the names
+// Command jad-guest is process 1 of each repo container. Under the names
 // creds and request, it is the client of req.sock for the processes in the
 // container.
 package main
@@ -9,12 +9,12 @@ import (
 	"path/filepath"
 	"time"
 
-	"github.com/scuq/aditor/internal/guest"
-	"github.com/scuq/aditor/internal/proto"
-	"github.com/scuq/aditor/internal/version"
+	"github.com/scuq/jad/internal/guest"
+	"github.com/scuq/jad/internal/proto"
+	"github.com/scuq/jad/internal/version"
 )
 
-const usage = `usage: aditor-guest COMMAND
+const usage = `usage: jad-guest COMMAND
 
 commands:
   run                serve as process 1 of a repo container
@@ -48,7 +48,7 @@ func run(args []string) int {
 	switch args[0] {
 	case "run":
 		if err := guest.New(cfg).Run(); err != nil {
-			fmt.Fprintf(os.Stderr, "aditor-guest: %v\n", err)
+			fmt.Fprintf(os.Stderr, "jad-guest: %v\n", err)
 			return 1
 		}
 	case "connect":
@@ -57,7 +57,7 @@ func run(args []string) int {
 			return 2
 		}
 		if err := guest.Connect(cfg.EgressSocket, args[1], args[2], os.Stdin, os.Stdout); err != nil {
-			fmt.Fprintf(os.Stderr, "aditor-guest: %v\n", err)
+			fmt.Fprintf(os.Stderr, "jad-guest: %v\n", err)
 			return 1
 		}
 	case "creds":
@@ -95,11 +95,11 @@ func run(args []string) int {
 			fmt.Fprintf(os.Stderr, "request: %s is granted until %s; read it with: creds get %s\n", args[2], time.Unix(rep.Until, 0).Format(time.TimeOnly), args[2])
 		}
 	case "version":
-		fmt.Printf("aditor-guest %s (protocol %d)\n", version.Version, version.Proto)
+		fmt.Printf("jad-guest %s (protocol %d)\n", version.Version, version.Proto)
 	case "-h", "--help", "help":
 		fmt.Print(usage)
 	default:
-		fmt.Fprintf(os.Stderr, "aditor-guest: unknown command %q\n%s", args[0], usage)
+		fmt.Fprintf(os.Stderr, "jad-guest: unknown command %q\n%s", args[0], usage)
 		return 2
 	}
 	return 0

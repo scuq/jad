@@ -5,7 +5,7 @@ status: done
 phase: P05
 tags: [secrets, ai]
 decisions: [ADR-004]
-files: [internal/registry/registry.go, internal/daemon/, cmd/aditor/login.go, cmd/aditor/main.go, README.md]
+files: [internal/registry/registry.go, internal/daemon/, cmd/jad/login.go, cmd/jad/main.go, README.md]
 ---
 
 ## Goal

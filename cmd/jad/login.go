@@ -7,23 +7,23 @@ import (
 	"slices"
 	"text/tabwriter"
 
-	"github.com/scuq/aditor/internal/daemon"
-	"github.com/scuq/aditor/internal/paths"
-	"github.com/scuq/aditor/internal/registry"
-	"github.com/scuq/aditor/internal/secret"
+	"github.com/scuq/jad/internal/daemon"
+	"github.com/scuq/jad/internal/paths"
+	"github.com/scuq/jad/internal/registry"
+	"github.com/scuq/jad/internal/secret"
 )
 
 func cmdLogin(args []string) int {
 	const form = "login ls REPO | login set REPO AGENT KIND SECRET | login rm REPO AGENT\n" +
-		"       aditor login defaults | login setup AGENT KIND | login import-codex\n" +
-		"       aditor login default AGENT KIND SECRET | login default rm AGENT"
+		"       jad login defaults | login setup AGENT KIND | login import-codex\n" +
+		"       jad login default AGENT KIND SECRET | login default rm AGENT"
 	p, err := paths.Resolve()
 	if err != nil {
 		return fail("%v", err)
 	}
 	c := newClient(p.DaemonSocket())
 	if len(args) == 0 {
-		fmt.Fprintln(os.Stderr, "usage: aditor "+form)
+		fmt.Fprintln(os.Stderr, "usage: jad "+form)
 		return 2
 	}
 	switch {
@@ -115,7 +115,7 @@ func cmdLogin(args []string) int {
 			return fail("%v", err)
 		}
 	default:
-		fmt.Fprintln(os.Stderr, "usage: aditor "+form)
+		fmt.Fprintln(os.Stderr, "usage: jad "+form)
 		return 2
 	}
 	return 0
@@ -132,7 +132,7 @@ func givenAs(kind string) string {
 
 func cmdSkills(args []string) int {
 	if len(args) != 2 || (args[1] != "on" && args[1] != "off") {
-		fmt.Fprintln(os.Stderr, "usage: aditor skills REPO on|off")
+		fmt.Fprintln(os.Stderr, "usage: jad skills REPO on|off")
 		return 2
 	}
 	p, err := paths.Resolve()
@@ -158,7 +158,7 @@ func cmdSkills(args []string) int {
 
 func cmdGitMode(args []string) int {
 	if len(args) != 2 {
-		fmt.Fprintln(os.Stderr, "usage: aditor git-mode REPO read-only|guarded|read-write")
+		fmt.Fprintln(os.Stderr, "usage: jad git-mode REPO read-only|guarded|read-write")
 		return 2
 	}
 	p, err := paths.Resolve()
@@ -176,7 +176,7 @@ func cmdGitMode(args []string) int {
 	}
 	for _, st := range list {
 		if st.ID == id && st.Container != "" && st.RunGitMode != st.GitMode {
-			fmt.Printf("The container runs with %s. Stop and start it to use %s.\n", cmp.Or(string(st.RunGitMode), "an older aditor"), st.GitMode)
+			fmt.Printf("The container runs with %s. Stop and start it to use %s.\n", cmp.Or(string(st.RunGitMode), "an older jad"), st.GitMode)
 		}
 	}
 	return 0

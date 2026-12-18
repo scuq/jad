@@ -1,6 +1,6 @@
 # Changelog
 
-All notable changes to aditor are in this file.
+All notable changes to jad are in this file.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html) (ADR-008).
 Before 1.0.0, a minor version may break the command line, the state files, or the guest protocol, and a patch version never does.
 
@@ -19,6 +19,9 @@ Before 1.0.0, a minor version may break the command line, the state files, or th
 
 ### Changed
 
+- Breaking: the project is now jad. Run the install script, then start each repo again. docs/operator.md, section Update from aditor, gives the steps and the removal of the old volumes and images.
+- At its first start, the daemon moves `~/.config/aditor` and `~/.local/state/aditor` to the jad names, removes the containers of aditor, and copies each home volume `aditor-home-ID` to `jad-home-ID`.
+- The module path is `github.com/scuq/jad`, and the release files are `jad-linux-amd64` and `jad-linux-arm64`.
 - The guest protocol is version 3: restart each container once after the update.
 - The chat route takes bodies of up to 2 MiB. The default limit of 64 KiB no longer caps the chat, file, and secret routes.
 
@@ -42,5 +45,5 @@ The first release.
 - `aditor install --image` and `--linger`, and a doctor check for an image of an older recipe.
 - A local layer of the image in `~/.config/aditor/image/Containerfile`, and `aditor image init` for an example.
 
-[Unreleased]: https://github.com/scuq/aditor/compare/v0.1.0...HEAD
-[0.1.0]: https://github.com/scuq/aditor/releases/tag/v0.1.0
+[Unreleased]: https://github.com/scuq/jad/compare/v0.1.0...HEAD
+[0.1.0]: https://github.com/scuq/jad/releases/tag/v0.1.0

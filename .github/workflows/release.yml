@@ -55,11 +55,11 @@ jobs:
       - name: Build
         run: |
           make build VERSION="$GITHUB_REF_NAME"
-          mv aditor "aditor-linux-${{ matrix.arch }}"
+          mv jad "jad-linux-${{ matrix.arch }}"
       - name: Check the links
         # Only libc and libpam, and no glibc symbol newer than 2.31.
         run: |
-          bin="aditor-linux-${{ matrix.arch }}"
+          bin="jad-linux-${{ matrix.arch }}"
           readelf -d "$bin" | sed -n 's/.*(NEEDED).*\[\(.*\)\]/\1/p' | tee needed.txt
           bad=$(grep -v -x -e libc.so.6 -e libpam.so.0 -e libpthread.so.0 -e libdl.so.2 needed.txt || true)
           if [ -n "$bad" ]; then echo "unexpected libraries: $bad"; exit 1; fi
@@ -69,8 +69,8 @@ jobs:
           "./$bin" version
       - uses: actions/upload-artifact@v4
         with:
-          name: aditor-linux-${{ matrix.arch }}
-          path: aditor-linux-${{ matrix.arch }}
+          name: jad-linux-${{ matrix.arch }}
+          path: jad-linux-${{ matrix.arch }}
           if-no-files-found: error
 
   release:
@@ -90,8 +90,8 @@ jobs:
         run: |
           cp install.sh dist/
           cd dist
-          chmod 0755 aditor-linux-*
-          sha256sum aditor-linux-* install.sh > SHA256SUMS
+          chmod 0755 jad-linux-*
+          sha256sum jad-linux-* install.sh > SHA256SUMS
           cat SHA256SUMS
           # A tag with a pre-release suffix, such as v0.2.0-rc.1, is a
           # pre-release, and releases/latest skips it.
@@ -99,4 +99,4 @@ jobs:
           case "$GITHUB_REF_NAME" in *-*) pre=--prerelease ;; esac
           gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" \
             --title "$GITHUB_REF_NAME" --notes-file notes.md $pre \
-            aditor-linux-amd64 aditor-linux-arm64 install.sh SHA256SUMS
+            jad-linux-amd64 jad-linux-arm64 install.sh SHA256SUMS

@@ -18,11 +18,13 @@ type Fake struct {
 	Containers map[string]*Info
 	Created    [][]string // the argv of each Create
 	Volumes    []string   // the names given to VolumeRemove
+	// Named are the volumes that exist, for VolumeCopy.
+	Named map[string]bool
 }
 
 // NewFake returns a Fake with no containers.
 func NewFake() *Fake {
-	return &Fake{Pid: 4242, HomeDir: "/home/aditor", Containers: map[string]*Info{}}
+	return &Fake{Pid: 4242, HomeDir: "/home/jad", Containers: map[string]*Info{}, Named: map[string]bool{}}
 }
 
 // Create implements Runtime. It reads the name and the labels from argv.
@@ -112,4 +114,15 @@ func (f *Fake) VolumeRemove(_ context.Context, name string) error {
 	defer f.mu.Unlock()
 	f.Volumes = append(f.Volumes, name)
 	return nil
+}
+
+// VolumeCopy implements Runtime.
+func (f *Fake) VolumeCopy(_ context.Context, src, dst string) (bool, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if !f.Named[src] || f.Named[dst] {
+		return false, nil
+	}
+	f.Named[dst] = true
+	return true, nil
 }

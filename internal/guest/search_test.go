@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/scuq/aditor/internal/proto"
+	"github.com/scuq/jad/internal/proto"
 )
 
 func TestFilesAndSearch(t *testing.T) {

@@ -1,3 +1,4 @@
+import "./lib/legacy";
 import { mount } from "svelte";
 import App from "./App.svelte";
 import "@fontsource-variable/inter";

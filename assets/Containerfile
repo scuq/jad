@@ -1,5 +1,5 @@
-# The image of a repo container. "aditor image build" builds it. The daemon
-# mounts aditor-guest into each container and starts it as process 1, so the
+# The image of a repo container. "jad image build" builds it. The daemon
+# mounts jad-guest into each container and starts it as process 1, so the
 # image has no entrypoint.
 FROM docker.io/library/node:22-bookworm-slim
 
@@ -82,38 +82,41 @@ RUN npm install -g typescript typescript-language-server pyright \
 RUN find / -xdev -perm /6000 -type f -exec chmod ug-s {} + 2>/dev/null || true
 
 # The node image has a user "node" with uid 1000. The daemon maps the host
-# user onto uid 1000 (--userns=keep-id:uid=1000,gid=1000).
-RUN groupmod -n aditor node \
-    && usermod -l aditor -d /home/aditor -m node \
-    && mkdir -p /work /scratch /home/aditor/.cache /home/aditor/.local/bin /home/aditor/.npm-global \
-    && chown -R aditor:aditor /work /scratch /home/aditor
+# user onto uid 1000 (--userns=keep-id:uid=1000,gid=1000). The link
+# /home/aditor keeps the absolute paths in a home volume of aditor, the
+# name of jad before ADR-012, working.
+RUN groupmod -n jad node \
+    && usermod -l jad -d /home/jad -m node \
+    && mkdir -p /work /scratch /home/jad/.cache /home/jad/.local/bin /home/jad/.npm-global \
+    && chown -R jad:jad /work /scratch /home/jad \
+    && ln -s /home/jad /home/aditor
 
-COPY --chown=aditor:aditor gitconfig /home/aditor/.gitconfig
+COPY --chown=jad:jad gitconfig /home/jad/.gitconfig
 
 # Caches go below ~/.cache, in the home volume of the repo. GIT_OPTIONAL_LOCKS
 # keeps "git status" from a write to a read-only .git.
-ENV HOME=/home/aditor \
+ENV HOME=/home/jad \
     SHELL=/bin/bash \
     GIT_OPTIONAL_LOCKS=0 \
     LC_ALL=C.UTF-8 \
     LANG=C.UTF-8 \
-    XDG_CACHE_HOME=/home/aditor/.cache \
-    npm_config_prefix=/home/aditor/.npm-global \
-    npm_config_cache=/home/aditor/.cache/npm \
-    GOPATH=/home/aditor/.cache/go \
+    XDG_CACHE_HOME=/home/jad/.cache \
+    npm_config_prefix=/home/jad/.npm-global \
+    npm_config_cache=/home/jad/.cache/npm \
+    GOPATH=/home/jad/.cache/go \
     NODE_EXTRA_CA_CERTS=/etc/ssl/certs/ca-certificates.crt \
-    PATH=/home/aditor/.local/bin:/home/aditor/.npm-global/bin:/home/aditor/.cache/go/bin:/usr/local/go/bin:/usr/local/go-tools/bin:/usr/local/bin:/usr/bin:/bin
+    PATH=/home/jad/.local/bin:/home/jad/.npm-global/bin:/home/jad/.cache/go/bin:/usr/local/go/bin:/usr/local/go-tools/bin:/usr/local/bin:/usr/bin:/bin
 
 # A login shell resets PATH from /etc/profile. This file sets it again.
 RUN printf 'PATH="%s"\nexport PATH GIT_OPTIONAL_LOCKS=0 LC_ALL=C.UTF-8 LANG=C.UTF-8\n' "$PATH" \
-        > /etc/profile.d/10-aditor.sh \
-    && chmod 0644 /etc/profile.d/10-aditor.sh
+        > /etc/profile.d/10-jad.sh \
+    && chmod 0644 /etc/profile.d/10-jad.sh
 
 # ssh has no route out. Each connection goes through the egress proxy of the
 # daemon, with the same rules and the same log as HTTPS.
-RUN printf 'Host *\n    ProxyCommand /usr/local/bin/aditor-guest connect %%h %%p\n' \
-        > /etc/ssh/ssh_config.d/10-aditor.conf \
-    && chmod 0644 /etc/ssh/ssh_config.d/10-aditor.conf
+RUN printf 'Host *\n    ProxyCommand /usr/local/bin/jad-guest connect %%h %%p\n' \
+        > /etc/ssh/ssh_config.d/10-jad.conf \
+    && chmod 0644 /etc/ssh/ssh_config.d/10-jad.conf
 
-USER aditor
+USER jad
 WORKDIR /work

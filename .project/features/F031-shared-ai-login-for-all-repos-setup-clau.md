@@ -5,7 +5,7 @@ status: done
 phase: P07
 tags: [secrets, ai]
 decisions: [ADR-006]
-files: [internal/proto/proto.go, internal/guest/, internal/daemon/login.go, internal/daemon/login_test.go, internal/daemon/daemon.go, internal/daemon/api.go, internal/daemon/topics.go, internal/paths/paths.go, cmd/aditor/login.go, web/src/SecretsPanel.svelte, web/src/lib/types.ts, README.md, docs/threat-model.md]
+files: [internal/proto/proto.go, internal/guest/, internal/daemon/login.go, internal/daemon/login_test.go, internal/daemon/daemon.go, internal/daemon/api.go, internal/daemon/topics.go, internal/paths/paths.go, cmd/jad/login.go, web/src/SecretsPanel.svelte, web/src/lib/types.ts, README.md, docs/threat-model.md]
 ---
 
 ## Goal

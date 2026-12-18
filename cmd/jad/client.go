@@ -16,10 +16,10 @@ import (
 	"text/tabwriter"
 	"time"
 
-	"github.com/scuq/aditor/internal/daemon"
-	"github.com/scuq/aditor/internal/paths"
-	"github.com/scuq/aditor/internal/proto"
-	"github.com/scuq/aditor/internal/registry"
+	"github.com/scuq/jad/internal/daemon"
+	"github.com/scuq/jad/internal/paths"
+	"github.com/scuq/jad/internal/proto"
+	"github.com/scuq/jad/internal/registry"
 )
 
 // client talks to the control socket of the daemon.
@@ -49,7 +49,7 @@ func (c *client) do(method, path string, in, out any) error {
 		}
 		body = bytes.NewReader(b)
 	}
-	req, err := http.NewRequest(method, "http://aditor"+path, body)
+	req, err := http.NewRequest(method, "http://jad"+path, body)
 	if err != nil {
 		return err
 	}
@@ -57,7 +57,7 @@ func (c *client) do(method, path string, in, out any) error {
 	if err != nil {
 		var op *net.OpError
 		if errors.As(err, &op) {
-			return fmt.Errorf("no daemon answers on %s: start it with 'systemctl --user start aditor' or 'aditor daemon'", c.sock)
+			return fmt.Errorf("no daemon answers on %s: start it with 'systemctl --user start jad' or 'jad daemon'", c.sock)
 		}
 		return err
 	}
@@ -119,7 +119,7 @@ func cmdClient(cmd string, args []string) int {
 	c := newClient(p.DaemonSocket())
 	need := func(n int, form string) bool {
 		if len(args) < n {
-			fmt.Fprintf(os.Stderr, "usage: aditor %s\n", form)
+			fmt.Fprintf(os.Stderr, "usage: jad %s\n", form)
 			return false
 		}
 		return true

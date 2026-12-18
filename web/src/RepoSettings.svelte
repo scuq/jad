@@ -46,7 +46,7 @@
     {#if running && running !== saved}
       <p class="warn" role="status">The container runs with {running}. Stop and start it to use {saved}.</p>
     {:else if repo.container && !running}
-      <p class="warn" role="status">The container comes from an older aditor. Stop and start it to use {saved}.</p>
+      <p class="warn" role="status">The container comes from an older jad. Stop and start it to use {saved}.</p>
     {:else if running}
       <p class="ok">The container runs with {running}.</p>
     {/if}

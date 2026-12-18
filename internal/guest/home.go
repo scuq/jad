@@ -8,7 +8,7 @@ import (
 	"os"
 	"path/filepath"
 
-	"github.com/scuq/aditor/internal/proto"
+	"github.com/scuq/jad/internal/proto"
 )
 
 // maxHomeFile bounds a file of home.read. A login file has some KiB.
@@ -66,7 +66,7 @@ func (s *Server) writeHome(p proto.HomeWrite) error {
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return err
 	}
-	f, err := os.CreateTemp(dir, ".aditor-*")
+	f, err := os.CreateTemp(dir, ".jad-*")
 	if err != nil {
 		return err
 	}

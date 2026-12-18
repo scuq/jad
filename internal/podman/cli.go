@@ -167,7 +167,7 @@ func (c *CLI) ImageHome(ctx context.Context, ref string) (string, error) {
 			return v, nil
 		}
 	}
-	return "/home/aditor", nil
+	return "/home/jad", nil
 }
 
 // VolumeRemove implements Runtime.
@@ -177,6 +177,49 @@ func (c *CLI) VolumeRemove(ctx context.Context, name string) error {
 		return nil
 	}
 	return err
+}
+
+// VolumeCopy implements Runtime. It pipes "podman volume export" into
+// "podman volume import", and removes dst again if the copy fails.
+func (c *CLI) VolumeCopy(ctx context.Context, src, dst string) (bool, error) {
+	if ok, err := c.volumeExists(ctx, src); err != nil || !ok {
+		return false, err
+	}
+	if ok, err := c.volumeExists(ctx, dst); err != nil || ok {
+		return false, err
+	}
+	if _, err := c.run(ctx, "volume", "create", dst); err != nil {
+		return false, err
+	}
+	exp := exec.CommandContext(ctx, c.Exe, "volume", "export", src)
+	imp := exec.CommandContext(ctx, c.Exe, "volume", "import", dst, "-")
+	var errb bytes.Buffer
+	exp.Stderr, imp.Stderr = &errb, &errb
+	pipe, err := exp.StdoutPipe()
+	if err == nil {
+		imp.Stdin = pipe
+		err = exp.Start()
+	}
+	if err == nil {
+		err = imp.Run()
+		if werr := exp.Wait(); err == nil {
+			err = werr
+		}
+	}
+	if err != nil {
+		_ = c.VolumeRemove(context.WithoutCancel(ctx), dst)
+		return false, fmt.Errorf("podman volume copy %s to %s: %v: %s", src, dst, err, strings.TrimSpace(errb.String()))
+	}
+	return true, nil
+}
+
+func (c *CLI) volumeExists(ctx context.Context, name string) (bool, error) {
+	err := exec.CommandContext(ctx, c.Exe, "volume", "exists", name).Run()
+	var ee *exec.ExitError
+	if errors.As(err, &ee) && ee.ExitCode() == 1 {
+		return false, nil
+	}
+	return err == nil, err
 }
 
 // Build builds the image ref from the Containerfile in dir, with dir as the

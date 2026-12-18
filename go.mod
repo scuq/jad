@@ -1,4 +1,4 @@
-module github.com/scuq/aditor
+module github.com/scuq/jad
 
 go 1.27
 
