@@ -3,10 +3,10 @@
 ## BLUF
 
 aditor runs Claude Code, Codex, and a shell in one rootless podman container per repo.
-The daemon, containers, egress proxy, secrets, and agent logins work from the command line.
-A container reaches the network and the secrets only through the daemon, with rules and grants that end.
-The web interface on `127.0.0.1:7433` shows repos, terminals, an editor with git and language servers, egress, secrets, and folders.
-The threat-model tests and docs come next.
+A container reaches the network, secrets, and host folders only through the daemon, with grants that end.
+The web interface on `127.0.0.1:7433` shows repos, terminals, an editor, egress, secrets, and folders.
+The command line does the same, and `make integration` tests the isolation.
+`docs/` explains the architecture, threat model, and operation.
 Build the image with `aditor image build` first.
 
 ## Usage
@@ -412,13 +412,16 @@ The tests prove these claims:
 : With `image build`, the image reference. The default is `localhost/aditor:latest`.
 
 `--for` *life*
-: With `egress allow`, `egress answer`, and `egress extend`, the lifetime of the rule. With `secret grant` and `secret extend`, the lifetime of the grant. The default is `15m`.
+: With `egress allow`, `egress answer`, and `egress extend`, the lifetime of the rule. With `secret grant` and `secret extend`, the lifetime of the grant. The default is `15m`. With `folder grant` and `folder extend`, the lifetime of the folder grant. The default there is `1h`.
 
 `--private`
 : With `egress allow`, also let the rule reach private and link-local addresses, for a host in the LAN.
 
 `--volumes`
 : With `rm`, also remove the home volume and the scratch directory of the repo. The repo directory stays.
+
+`--write`
+: With `folder grant`, let the container change the folder. Without it, the folder is read-only.
 
 ## Exit status
 
@@ -561,4 +564,4 @@ $ printf 'auth required pam_unix.so\naccount required pam_unix.so\n' | sudo tee 
 
 ## See also
 
-docs/spikes.md, pam(8), podman-run(1), systemd-run(1)
+docs/architecture.md, docs/operator.md, docs/spikes.md, docs/threat-model.md, pam(8), podman-run(1), systemd-run(1)

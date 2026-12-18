@@ -1,0 +1,119 @@
+# Operator guide - install, run, and maintain aditor
+
+## BLUF
+
+This guide gives the tasks of the user who runs aditor on a workstation: install, daily approvals, updates, backup, and fault finding.
+aditor needs rootless podman, systemd with linger, and a browser that trusts the local CA.
+Run `aditor doctor` first, and fix each failed check.
+
+## Install
+
+Do these steps one time:
+
+1. Build and install the binary: `make install`.
+2. Build the image: `aditor image build`.
+3. Install and start the unit: `aditor install --now`.
+4. Let the user services run without a login: `loginctl enable-linger`.
+5. Check the host: `aditor doctor`.
+6. Trust `~/.config/aditor/tls/ca.pem` in the browser, as the Examples of the README show.
+7. Open the web interface: `aditor open`.
+
+`aditor doctor` checks podman, a user that is not root, `XDG_RUNTIME_DIR`, linger, and the image.
+Without linger, a logout stops the containers.
+
+## Add a repo
+
+The repo must be a directory below the home directory.
+
+1. Select Add repo in the page, or run `aditor add DIR`.
+2. Select Start, or run `aditor start REPO`.
+3. Open a `claude`, `codex`, or `shell` session in the Terminals view, or run `aditor session REPO KIND`.
+
+A new repo gets the default egress rules of `~/.config/aditor/egress-default.txt` and the `guarded` git mode.
+
+## Daily tasks
+
+### Approve a connection
+
+An unknown target shows above each view for 30 seconds.
+Select Allow and a lifetime, or Deny.
+Allow a host and a port, not a domain suffix, when you can.
+`aditor egress requests` and `aditor egress answer` do the same from a shell.
+
+### Give a secret
+
+1. Store the secret: `aditor secret set NAME`, or Add in the Secrets view.
+2. Grant it for a lifetime: `aditor secret grant --for 15m REPO NAME`, or Grant in the Secrets view.
+3. The agent reads it with `creds get NAME`.
+
+An agent can also ask with `request secret NAME`, which shows like a connection request.
+Give the shortest lifetime that the task needs, because a process that read a secret can keep it.
+
+### Give an agent its login
+
+1. Get a token: `claude setup-token` on the host, or an API key.
+2. Store it: `aditor secret set NAME`.
+3. Set the login: `aditor login set REPO claude claude-token NAME`.
+4. Start a new `claude` session. A session that runs keeps its old environment.
+
+### Give a host folder
+
+`aditor folder grant --for 1h REPO DIR` shows DIR read-only at `/folders/NAME` in the container.
+Add `--write` only when the agent must change the folder.
+`aditor folder revoke REPO GRANT` removes it at once.
+
+### Change the git mode
+
+`aditor git-mode REPO MODE` sets `read-only`, `guarded`, or `read-write`.
+The mode applies at the next start of the container, so stop and start it.
+
+## Update
+
+1. Build and install the new binary: `make install`.
+2. Restart the daemon: `systemctl --user restart aditor`. The containers and their sessions continue.
+3. If the Containerfile changed, build the image: `aditor image build`.
+4. Stop and start each container to get the new guest and the new image.
+
+A container keeps the guest of the version that started it.
+A new feature of the guest fails with "unknown method" until the container starts again.
+
+## Backup
+
+Copy these files, and keep the key apart from the store:
+
+- `~/.config/aditor/secret.key`, the key of the store.
+- `~/.config/aditor/secrets.json`, the encrypted secrets.
+- `~/.local/state/aditor/repos.json`, `egress.json`, `secret-grants.json`, and `folder-grants.json`.
+- `~/.config/aditor/egress-default.txt`, if you changed it.
+
+The home volumes `aditor-home-ID` hold the settings and the history of the agents.
+`podman volume export` saves one volume to a tar file.
+
+## Fault finding
+
+| Symptom | Cause | Fix |
+|---|---|---|
+| The page does not load | The browser does not trust the CA, or the daemon does not run | Trust `ca.pem`. Run `systemctl --user status aditor` |
+| "unknown method" in the page | The container runs an older guest | Stop and start the container |
+| An agent has no network | No rule for the target, or the tool ignores `HTTPS_PROXY` | Look at the Network view. Allow the target |
+| `creds get` fails | No grant, or the grant ended | Grant the secret again |
+| A folder grant fails with "not read-only" | util-linux before 2.39 on the host | Update util-linux, or grant with `--write` |
+| No language server in the editor | The image has no server for the language | Run `aditor image build`, then stop and start the container |
+| Containers stop at a logout | No linger | `loginctl enable-linger` |
+
+The daemon writes its log to the journal: `journalctl --user -u aditor`.
+The audit log `~/.local/state/aditor/audit.jsonl` has one JSON object for each action, with the actor, the action, the repo, and the details.
+For example, this command lists the last 20 secret reads:
+
+```console
+$ jq -c 'select(.action == "secret.read")' ~/.local/state/aditor/audit.jsonl | tail -n 20
+```
+
+## Remove
+
+1. Stop each container: `aditor stop REPO`.
+2. Remove each repo with its volume and scratch directory: `aditor rm --volumes REPO`.
+3. Stop and disable the unit: `systemctl --user disable --now aditor`.
+4. Remove the image: `podman rmi localhost/aditor:latest`.
+
+aditor never removes a repo directory.

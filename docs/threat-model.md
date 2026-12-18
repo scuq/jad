@@ -1,0 +1,92 @@
+# Threat model - what aditor protects, from whom, and how
+
+## BLUF
+
+aditor assumes that the agent in a repo container is hostile, for example after a prompt injection.
+Such an agent can change its repo.
+It reaches the network, secrets, host files, or another repo only through a grant of the user that ends.
+`make integration` proves the main claims from inside a real container.
+Some risks stay: an agent keeps what it read, and the daemon trusts the processes of its own user.
+
+## Assets
+
+- The files of the user on the host, outside the repo.
+- The secrets in the store, and the logins of the agents.
+- The network that the host reaches: the internet, the local network, and the services of the host.
+- The other repos, their containers, and their agent logins.
+- The session of the user in the web interface.
+- The git configuration that git on the host runs, for example hooks.
+
+## Attackers
+
+| Attacker | Can do | Cannot do |
+|---|---|---|
+| An agent in a container | Run each program in the image, read and write its repo, call each socket in `/run/aditor` | Run as root on the host, change the image, see the host file system |
+| Content of a repo | Bring Markdown, images, and configuration of a language server or of git | Run in the origin of the web interface |
+| A web site in the browser of the user | Send requests to `127.0.0.1` | Read the answers of another origin, send the session cookie |
+| A program of another user on the host | Connect to `127.0.0.1:7433` | Read the files of the user or connect to `daemon.sock` |
+
+A program that runs as the same user as the daemon is not an attacker in this model.
+It can read the key file, the state, and the audit log, and it can use `daemon.sock`.
+
+## Boundaries and controls
+
+### Network
+
+| Threat | Control | Test |
+|---|---|---|
+| The agent connects out directly | `--network=none`. No interface except loopback and no DNS | `no route out and no DNS` |
+| The agent reaches a host that the user did not allow | The proxy holds an unknown target for an answer and refuses it after 30 seconds | `an unknown target waits`, `TestAskAllowDenyTimeout` |
+| The agent reaches the daemon, the host, or the local network | The proxy refuses loopback and the host addresses always, and private ranges without `--private` | `loopback, the host address, and the UI port stay refused` |
+| A name resolves to another address after the check | The daemon resolves the name itself and dials only the address that it checked | `TestAddressChecks` in `internal/egress` |
+| A grant outlives the wish of the user | Each rule ends, and the end or a revoke closes the open tunnels | `its revoke cuts the open tunnel` |
+
+### Sockets
+
+| Threat | Control | Test |
+|---|---|---|
+| The agent replaces a socket with a link to a socket of the host | `/run/aditor` is a read-only mount, and the daemon is the listener | `the socket directory is read-only` |
+| The agent poses as the guest on `ctl.sock` | The daemon accepts only process 1 of the container, through `SO_PEERCRED`, and records each refusal | `a second process on ctl.sock is refused` |
+| The guest sends bad data | Frames of at most 1 MiB, and all data is untrusted input of the daemon | Unit tests of `internal/proto` and `internal/daemon` |
+
+### Secrets
+
+| Threat | Control | Test |
+|---|---|---|
+| The agent reads a secret with no grant | The daemon answers only during a grant for that repo and that secret | `a secret reads only during a grant of its repo` |
+| A secret rests in the container | No ciphertext and no key go into the container. Only `creds get` and the session environment of a login carry a value | Same test |
+| A copy of the store leaks | XChaCha20-Poly1305 with a key in a separate file of mode 0600 | Unit tests of `internal/secret` |
+| One repo uses the agent login of another repo | Each repo has its own home volume and its own login | Unit tests of `internal/daemon` |
+
+### Host files
+
+| Threat | Control | Test |
+|---|---|---|
+| The file API leaves `/work` | `os.Root` refuses `..`, absolute paths, and symlinks that lead out | `the file API refuses paths out of the work directory` |
+| The agent plants a git hook that git on the host runs | The `guarded` git mode mounts `.git/hooks` and `.git/config` read-only. The file API never writes in `.git` | `guarded git mode keeps hooks and config read-only` |
+| A folder grant reaches keys or the state of aditor | The daemon resolves symlinks and refuses each folder that is, is in, or holds a denied directory or a repo | `TestCheck` in `internal/folder` |
+| A read-only folder grant becomes writable | The mount is read-only before it attaches, and the daemon checks the flag after each mount | `a read-only folder grant cannot be changed` |
+
+### Web interface
+
+| Threat | Control | Test |
+|---|---|---|
+| Another site uses the session | `SameSite=Strict` cookie, and a check of `Origin` on each change and each WebSocket | Unit tests of `internal/web` |
+| DNS rebinding | The daemon refuses each `Host` except `127.0.0.1:PORT` and `localhost:PORT` | Same tests |
+| Repo content runs script with the session | No repo content renders as HTML in the origin of the web interface. Previews come from another port, with a CSP `sandbox` and no script | `TestPreview` in `internal/preview` |
+| A preview loads another site into the frame | The CSP `frame-src` of the page permits only the preview origin | Unit tests of `internal/web` |
+| A language server changes files or runs commands | The page refuses `workspace/applyEdit` and renders hover text with no HTML and no command links | Unit tests of `web/src/lib/lsp.ts` |
+| A password guess | PAM checks it, with a delay of 2 seconds and a growing lock after 5 failures | Unit tests of `internal/auth` |
+
+## Risks that stay
+
+- A process that read a secret can keep it after the grant ends.
+- A process with an open file or its working directory in a folder keeps access after the grant ends.
+- A process with a writable folder grant can replace a subdirectory with a symlink.
+  A later grant of that subdirectory then follows the symlink.
+- A preview token works for each program that knows it, until it ends after one hour.
+- An agent changes its own repo, also a Makefile or a script.
+  A person or a tool can run that file later on the host.
+- The `read-write` git mode lets the agent plant hooks. Use it only for a repo whose hooks you check.
+- A program that ignores `HTTPS_PROXY` has no network, and some tools fail with no clear reason.
+- A restart of the daemon closes all open proxy connections.
