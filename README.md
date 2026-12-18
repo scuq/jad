@@ -3,10 +3,10 @@
 ## BLUF
 
 aditor runs Claude Code, Codex, and a shell in one rootless podman container per repo, under one daemon per user.
-The daemon, the containers, the terminals, and the egress proxy work from the command line.
+The daemon, containers, terminals, and egress proxy work from the command line.
 A container reaches the network only through the daemon, with rules that end.
-The web interface on `127.0.0.1:7433` has a PAM password login and shows the repos.
-The terminal panes, the editor, and the secret store come next.
+The web interface on `127.0.0.1:7433` has a PAM password login, the repos, and their terminals.
+The folder browser, the network panel, the editor, and secrets come next.
 Build the image with `aditor image build` first.
 
 ## Usage
@@ -133,6 +133,11 @@ The topics are the repos, the egress requests, and the rules, the log, and the s
 The daemon keeps the last 512 KiB of output of each session, so a page that attaches again gets the screen back.
 After a restart of the daemon, each guest sends its buffer again.
 
+The page has a rail with all repos and the state of their containers.
+For the selected repo, it shows a tab for each session and starts a new `shell`, `claude`, or `codex` session.
+A switch to another repo or tab keeps each terminal and its scrollback in the page.
+Stop asks for a confirmation, because each session in the container ends.
+
 ### Stop and start
 
 `stop` stops and removes the container.
@@ -256,7 +261,6 @@ $ printf 'auth required pam_unix.so\naccount required pam_unix.so\n' | sudo tee 
 
 ## Caveats
 
-- The page shows the repos, but no terminal yet. The terminal socket works, and the terminal panes come next.
 - The password login answers one password prompt only. A PAM stack that asks for a second factor cannot log in through the page. Use `aditor open`.
 - A repo directory must be below your home directory, and it cannot be the home directory.
 - A `.git` file of a worktree or a submodule gets no mount, so git does not work in that container.

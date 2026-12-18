@@ -8,5 +8,8 @@ export default defineConfig({
     emptyOutDir: true,
     sourcemap: true,
     target: "es2022",
+    // xterm.js is about 350 kB of the bundle. The page loads from loopback,
+    // so one chunk costs nothing to fetch.
+    chunkSizeWarningLimit: 800,
   },
 });

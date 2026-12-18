@@ -1,0 +1,148 @@
+<script lang="ts">
+  import { FitAddon } from "@xterm/addon-fit";
+  import { WebglAddon } from "@xterm/addon-webgl";
+  import { Terminal } from "@xterm/xterm";
+  import "@xterm/xterm/css/xterm.css";
+  import { onMount } from "svelte";
+  import { binaryString, type TermSocket } from "./lib/term";
+
+  interface Props {
+    sock: TermSocket;
+    repo: string;
+    session: number;
+    active: boolean;
+  }
+  let { sock, repo, session, active }: Props = $props();
+
+  let el: HTMLDivElement;
+  let exited = $state<number | null>(null);
+  let error = $state("");
+  let term: Terminal | null = null;
+  let fit: FitAddon | null = null;
+
+  function token(name: string): string {
+    return getComputedStyle(document.documentElement)
+      .getPropertyValue(name)
+      .trim();
+  }
+
+  // A hidden terminal has no size: fit only a visible one.
+  function refit(): void {
+    if (term && fit && el.offsetParent !== null) {
+      fit.fit();
+    }
+  }
+
+  onMount(() => {
+    const t = new Terminal({
+      fontFamily: token("--font-code"),
+      fontSize: 13,
+      scrollback: 10_000,
+      cursorBlink: true,
+      theme: {
+        background: token("--terminal-bg"),
+        foreground: token("--fg"),
+        cursor: token("--fg-bright"),
+        selectionBackground: token("--selection"),
+      },
+    });
+    const f = new FitAddon();
+    t.loadAddon(f);
+    t.open(el);
+    try {
+      const gl = new WebglAddon();
+      gl.onContextLoss(() => gl.dispose());
+      t.loadAddon(gl);
+    } catch {
+      // Without WebGL, xterm.js draws with the DOM.
+    }
+    term = t;
+    fit = f;
+    refit();
+
+    const chan = sock.open(
+      repo,
+      session,
+      {
+        data: (b) => t.write(b),
+        reset: () => {
+          t.reset();
+          exited = null;
+          error = "";
+          t.options.disableStdin = false;
+        },
+        exit: (code) => {
+          exited = code;
+          t.options.disableStdin = true;
+        },
+        error: (text) => {
+          error = text;
+        },
+      },
+      t.cols,
+      t.rows,
+    );
+    const subs = [
+      t.onData((d) => chan.input(d)),
+      t.onBinary((d) => chan.input(binaryString(d))),
+      t.onResize(({ cols, rows }) => chan.resize(cols, rows)),
+    ];
+    const ro = new ResizeObserver(() => refit());
+    ro.observe(el);
+    return () => {
+      ro.disconnect();
+      for (const s of subs) {
+        s.dispose();
+      }
+      chan.close();
+      t.dispose();
+      term = null;
+    };
+  });
+
+  $effect(() => {
+    if (active) {
+      requestAnimationFrame(() => {
+        refit();
+        term?.focus();
+      });
+    }
+  });
+</script>
+
+<div class="pane" class:hidden={!active}>
+  <div class="screen" bind:this={el}></div>
+  {#if exited !== null}
+    <p class="banner">The process ended with exit code {exited}. The output stays until the container stops.</p>
+  {/if}
+  {#if error}
+    <p class="banner error" role="alert">{error}</p>
+  {/if}
+</div>
+
+<style>
+  .pane {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    background: var(--terminal-bg);
+  }
+  .hidden {
+    display: none;
+  }
+  .screen {
+    flex: 1;
+    min-height: 0;
+    padding: var(--space-1) 0 0 var(--space-2);
+  }
+  .banner {
+    margin: 0;
+    padding: var(--space-1) var(--space-2);
+    background: var(--chrome);
+    border-top: 1px solid var(--border);
+    color: var(--fg-muted);
+  }
+  .error {
+    color: var(--error);
+  }
+</style>

@@ -1,24 +1,13 @@
 <script lang="ts">
   import { onMount } from "svelte";
   import { errorText, send, ticketFromHash } from "./lib/auth";
-  import { Realtime } from "./lib/realtime";
-
-  interface Repo {
-    id: string;
-    name: string;
-    path: string;
-    state: string;
-    guest: { connected: boolean };
-  }
+  import Workbench from "./Workbench.svelte";
 
   let phase = $state<"loading" | "login" | "ready">("loading");
   let user = $state("");
   let password = $state("");
   let error = $state("");
   let busy = $state(false);
-  let online = $state(false);
-  let repos = $state<Repo[]>([]);
-  let rt: Realtime | null = null;
 
   async function check(): Promise<void> {
     const r = await fetch("/api/me");
@@ -27,33 +16,8 @@
       return;
     }
     user = ((await r.json()) as { user: string }).user;
-    phase = "ready";
     error = "";
-    connect();
-  }
-
-  function connect(): void {
-    rt?.close();
-    rt = new Realtime(`wss://${location.host}/ws`, (up) => {
-      online = up;
-      if (!up) {
-        void recheck();
-      }
-    });
-    rt.subscribe("repos", (data) => {
-      repos = (data as Repo[]) ?? [];
-    });
-    rt.connect();
-  }
-
-  // A closed socket can mean a logout in another tab or an expired session.
-  async function recheck(): Promise<void> {
-    const r = await fetch("/api/me");
-    if (r.status === 401) {
-      rt?.close();
-      rt = null;
-      phase = "login";
-    }
+    phase = "ready";
   }
 
   async function login(e: SubmitEvent): Promise<void> {
@@ -72,33 +36,41 @@
 
   async function logout(): Promise<void> {
     await send("/api/session", "DELETE");
-    rt?.close();
-    rt = null;
-    repos = [];
     phase = "login";
   }
 
-  function stateText(r: Repo): string {
-    if (r.state !== "running") {
-      return r.state;
+  function expired(): void {
+    error = "The session ended. Log in again.";
+    phase = "login";
+  }
+
+  // A ticket comes with the page load, or as a new hash in a tab that shows
+  // the page already: the browser then loads nothing.
+  async function takeTicket(): Promise<boolean> {
+    const ticket = ticketFromHash(location.hash);
+    if (!ticket) {
+      return false;
     }
-    return r.guest.connected ? "running" : "running, guest not connected";
+    history.replaceState(null, "", location.pathname);
+    phase = "loading";
+    const r = await send("/api/session", "POST", { ticket });
+    if (!r.ok) {
+      error =
+        "The link of aditor open expired or was used. Log in with your password, or run aditor open again.";
+    }
+    await check();
+    return true;
   }
 
   onMount(() => {
-    const ticket = ticketFromHash(location.hash);
-    if (!ticket) {
-      void check();
-      return;
-    }
-    history.replaceState(null, "", location.pathname);
-    void send("/api/session", "POST", { ticket }).then(async (r) => {
-      if (!r.ok) {
-        error =
-          "The link of aditor open expired or was used. Log in with your password, or run aditor open again.";
+    const onHash = () => void takeTicket();
+    window.addEventListener("hashchange", onHash);
+    void takeTicket().then((had) => {
+      if (!had) {
+        void check();
       }
-      await check();
     });
+    return () => window.removeEventListener("hashchange", onHash);
   });
 </script>
 
@@ -124,38 +96,7 @@
     </form>
   </main>
 {:else}
-  <header>
-    <strong>aditor</strong>
-    <span class={online ? "ok" : "warn"}>
-      {online ? "connected" : "reconnecting"}
-    </span>
-    <span class="spacer"></span>
-    <span class="muted">{user}</span>
-    <button onclick={logout}>Log out</button>
-  </header>
-  <main class="list">
-    {#if repos.length === 0}
-      <p class="muted">No repo is registered. Run <code>aditor add DIR</code>.</p>
-    {:else}
-      <table>
-        <thead>
-          <tr><th>Repo</th><th>State</th><th>Path</th><th>ID</th></tr>
-        </thead>
-        <tbody>
-          {#each repos as r (r.id)}
-            <tr>
-              <td>{r.name}</td>
-              <td class={r.state === "running" && r.guest.connected ? "ok" : ""}>
-                {stateText(r)}
-              </td>
-              <td class="muted">{r.path}</td>
-              <td class="muted mono">{r.id}</td>
-            </tr>
-          {/each}
-        </tbody>
-      </table>
-    {/if}
-  </main>
+  <Workbench {user} onlogout={logout} onexpired={expired} />
 {/if}
 
 <style>
@@ -193,48 +134,11 @@
     cursor: default;
     color: var(--fg-muted);
   }
-  header {
-    display: flex;
-    align-items: center;
-    gap: var(--space-2);
-    height: 36px;
-    padding: 0 var(--space-2);
-    background: var(--chrome);
-    border-bottom: 1px solid var(--border);
-  }
-  .spacer {
-    flex: 1;
-  }
-  .list {
-    padding: var(--space-2);
-  }
-  table {
-    border-collapse: collapse;
-    width: 100%;
-  }
-  th,
-  td {
-    text-align: left;
-    padding: var(--space-1) var(--space-2);
-    border-bottom: 1px solid var(--border);
-    height: var(--row);
-  }
-  th {
-    color: var(--fg-muted);
-    font-weight: 500;
-  }
   .muted {
     color: var(--fg-muted);
   }
-  .mono,
   code {
     font-family: var(--font-code);
-  }
-  .ok {
-    color: var(--success);
-  }
-  .warn {
-    color: var(--attention);
   }
   .error {
     color: var(--error);
