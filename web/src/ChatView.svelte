@@ -18,6 +18,7 @@
     cacheState,
     cacheText,
     endAgents,
+    exitText,
     applyLine,
     applySettings,
     type ChatCmd,
@@ -668,7 +669,10 @@
     {#if chat.busy && !chat.live}<div class="muted working" title="Claude is working">{verb}…</div>{/if}
   </div>
   {#if exited !== null}
-    <p class="banner">Claude ended with exit code {exited}.</p>
+    <div class="banner" class:bad={exited !== 0} role={exited !== 0 ? "alert" : undefined}>
+      <p>{exitText(exited, chat.stderr)}</p>
+      {#if chat.stderr.length > 0}<pre class="stderr">{chat.stderr.join("\n")}</pre>{/if}
+    </div>
   {/if}
   {#if planView}
     {@const pv = planView}
@@ -1156,6 +1160,16 @@
   }
   .banner.bad {
     color: var(--error);
+  }
+  .banner p {
+    margin: 0;
+  }
+  .stderr {
+    margin: var(--space-1) 0 0;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    font-family: var(--font-mono, monospace);
+    color: var(--fg-muted);
   }
   .compose {
     border-top: 1px solid var(--border);

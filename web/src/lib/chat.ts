@@ -154,7 +154,13 @@ export interface ChatState {
   cache: CacheInfo | null;
   /** The conversation was compacted after the last request. */
   compacted: boolean;
+  /** The last output lines that are not JSON: what Claude wrote on stderr. */
+  stderr: string[];
 }
+
+/** The number of stderr lines that the chat keeps, and the length of one. */
+export const stderrMax = 5;
+const stderrLineMax = 500;
 
 export function newChat(): ChatState {
   return {
@@ -171,6 +177,7 @@ export function newChat(): ChatState {
     agents: [],
     cache: null,
     compacted: false,
+    stderr: [],
   };
 }
 
@@ -443,6 +450,16 @@ function taskLine(st: ChatState, m: Obj): void {
   }
 }
 
+/** The text of the exit banner: the exit code, and a hint when the claude
+ * on the path does not know a flag of the chat (ADR-010). */
+export function exitText(code: number, stderr: string[]): string {
+  const head = `Claude ended with exit code ${code}.`;
+  if (stderr.some((l) => l.includes("unknown option"))) {
+    return `${head} This Claude Code is too old for the chat. Update Claude Code on the host or in the image, or start a TUI session.`;
+  }
+  return head;
+}
+
 /** Gives each agent that still runs the status: all agents, or the foreground ones only. */
 export function endAgents(st: ChatState, all: boolean, status: string): void {
   for (const a of st.agents) {
@@ -487,7 +504,13 @@ export function applyLine(st: ChatState, line: string): void {
   try {
     v = JSON.parse(line);
   } catch {
-    return; // the cut start of a replay, or text on stderr
+    // Text on stderr, or the cut start of a replay: that ends with "}".
+    const t = line.trim();
+    if (t !== "" && !t.endsWith("}")) {
+      st.stderr.push(cutTo(t, stderrLineMax));
+      st.stderr.splice(0, st.stderr.length - stderrMax);
+    }
+    return;
   }
   const m = obj(v);
   if (!m) {

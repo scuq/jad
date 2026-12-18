@@ -12,6 +12,7 @@ Before 1.0.0, a minor version may break the command line, the state files, or th
 - `jad install` trusts the local CA in the NSS database of Chromium and in each Firefox profile, with `certutil`. `--trust=false` turns it off. `jad doctor` checks the trust in Chromium.
 - `jad ls` shows the runtime of each repo: container or host.
 - A question card in the chat for AskUserQuestion: the options of each question, multiple choice, an own answer, the preview of an option, and Skip. Claude gets the answers (ADR-013).
+- The chat shows the last lines that Claude wrote on stderr when its process ends, and says to update Claude Code when it does not know a flag of the chat, as on a host repo with an old Claude Code.
 - Open preview on a plan in the chat: the plan rendered as Markdown in a dialog, from the preview origin.
 
 ### Fixed

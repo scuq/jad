@@ -15,6 +15,7 @@ import {
   classify,
   currentModel,
   endAgents,
+  exitText,
   filesBytesMax,
   LineReader,
   modeInfo,
@@ -833,5 +834,25 @@ describe("questions", () => {
     expect(answerText(q, ["c", "a"], "")).toBe("a, c");
     expect(answerText(q, ["b"], "  and d ")).toBe("b, and d");
     expect(answerText(q, [], " ")).toBe("");
+  });
+});
+
+describe("stderr of the chat", () => {
+  it("keeps the last lines that are not JSON", () => {
+    const st = newChat();
+    applyLine(st, `"content":[]}}`);
+    applyLine(st, "");
+    applyLine(st, `{"type":"system","subtype":"init"}`);
+    for (let i = 0; i < 7; i++) {
+      applyLine(st, `line ${i}`);
+    }
+    expect(st.stderr).toEqual(["line 2", "line 3", "line 4", "line 5", "line 6"]);
+  });
+
+  it("gives a hint for an unknown option", () => {
+    expect(exitText(1, [])).toBe("Claude ended with exit code 1.");
+    expect(exitText(1, ["error: unknown option '--permission-prompts'"])).toContain(
+      "too old for the chat",
+    );
   });
 });
