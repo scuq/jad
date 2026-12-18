@@ -1,9 +1,9 @@
 ---
 id: I002
 title: Chat: restore history with claude --resume
-status: open
+status: promoted
 tags: [web, ai, guest]
-promoted_to:
+promoted_to: F039
 ---
 
 ## Idea
