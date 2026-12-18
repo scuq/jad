@@ -265,7 +265,8 @@ A directory with a changed file below it shows a dot.
 Changes lists only the changed files, with the branch.
 A click on a changed file shows it against HEAD side by side, and Diff and Edit switch the open tab between the two views.
 The right side of the diff is the tab itself, so an edit there changes the file, and Ctrl-S saves it.
-The marks follow each change of a file and each switch to the Editor view, so a commit in a terminal shows when you come back.
+The marks follow each change of a file and each switch to the Editor view.
+So a commit in a terminal shows when you come back.
 
 A secret request shows in the same place, and the rail marks its repo.
 Allow is possible only for a secret that is in the store.
