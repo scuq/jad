@@ -1545,7 +1545,11 @@
   .bar > .pop > .pick {
     max-width: 100%;
   }
-  @container (max-width: 460px) {
+  /* The mode stays readable: the model name gives way first. */
+  .bar > .pop:first-of-type {
+    flex-shrink: 0;
+  }
+  @container (max-width: 520px) {
     .bar > .cache,
     .bar > .effortpick {
       display: none;

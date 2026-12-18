@@ -106,7 +106,7 @@ export function create(host: HTMLElement): monaco.editor.IStandaloneCodeEditor {
     });
     themed = true;
   }
-  return monaco.editor.create(host, {
+  const ed = monaco.editor.create(host, {
     theme: "jad-noir",
     model: null,
     automaticLayout: true,
@@ -116,7 +116,21 @@ export function create(host: HTMLElement): monaco.editor.IStandaloneCodeEditor {
     minimap: { enabled: false },
     renderWhitespace: "selection",
     scrollBeyondLastLine: false,
+    // Long lines wrap at the edge of the editor; Alt+Z turns it off and on.
+    wordWrap: "on",
+    wrappingIndent: "same",
   });
+  ed.addAction({
+    id: "jad.toggleWordWrap",
+    label: "View: Toggle Word Wrap",
+    keybindings: [monaco.KeyMod.Alt | monaco.KeyCode.KeyZ],
+    run: (e) => {
+      e.updateOptions({
+        wordWrap: e.getOption(monaco.editor.EditorOption.wordWrap) === "off" ? "on" : "off",
+      });
+    },
+  });
+  return ed;
 }
 
 /** Makes the model of a file of a repo. Monaco picks the language from the extension. */
@@ -151,6 +165,8 @@ export function createDiff(host: HTMLElement): monaco.editor.IStandaloneDiffEdit
     lineHeight: Number.parseInt(token("--line-height-code"), 10) || 21,
     minimap: { enabled: false },
     originalEditable: false,
+    wordWrap: "on",
+    wrappingIndent: "same",
     renderSideBySide: true,
     scrollBeyondLastLine: false,
   });
