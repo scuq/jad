@@ -39,6 +39,13 @@ jobs:
     steps:
       - name: Build tools
         run: |
+          # Bullseye is no longer on the Debian mirrors, only on the archive.
+          printf '%s\n' \
+            'deb http://archive.debian.org/debian bullseye main' \
+            'deb http://archive.debian.org/debian bullseye-updates main' \
+            'deb http://archive.debian.org/debian-security bullseye-security main' \
+            > /etc/apt/sources.list
+          rm -f /etc/apt/sources.list.d/*
           apt-get update
           apt-get install -y --no-install-recommends \
             ca-certificates curl git make gcc libc6-dev libpam0g-dev binutils xz-utils
