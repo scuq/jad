@@ -1,7 +1,7 @@
 ---
 id: P05
 title: Secrets and the AI login
-status: planned
+status: in_progress
 ---
 
 ## Goal
