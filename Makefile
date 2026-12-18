@@ -13,7 +13,7 @@ GOBUILD  = $(GO) build -trimpath -ldflags '$(LDFLAGS)'
 GUEST    = internal/guestbin/bin/aditor-guest
 DIST     = internal/web/dist
 
-.PHONY: all build guest web install test check fmt-check clean
+.PHONY: all build guest web install test integration check fmt-check clean
 
 all: build
 
@@ -48,6 +48,12 @@ fmt-check:
 test: guest $(DIST)/index.html fmt-check
 	$(GO) vet ./...
 	$(GO) test ./...
+
+# The threat-model suite starts real rootless containers from the image
+# localhost/aditor:latest. It takes about a minute.
+integration: guest $(DIST)/index.html
+	$(GO) vet -tags integration ./internal/itest/
+	$(GO) test -tags integration -count=1 -v ./internal/itest/
 
 check: test web/node_modules
 	cd web && npm run check && npm test

@@ -371,6 +371,26 @@ The CSP `frame-src` of the web interface permits only the preview origin, so a l
 `stop` stops and removes the container.
 The home volume and the scratch directory keep their content for the next `start`.
 
+### Tests of the threat model
+
+`make integration` runs a daemon in the test process with real rootless podman and the image `localhost/aditor:latest`.
+It starts a container for a new repo in a temporary directory and attacks each boundary from inside the container.
+At the end, it removes the container, its volume, and the directory.
+Without podman or the image, the tests skip.
+The tests prove these claims:
+
+- The container has no network interface except loopback, no DNS, and no direct connection out.
+- A process in the container cannot write in `/run/aditor` or replace a socket there.
+- A connection to an unknown target waits for an answer, and a refusal holds.
+- Loopback, an address of the host, and the port of the web interface stay refused, also with a `--private` rule.
+- A rule lets a public host through, and its revoke closes an open tunnel. This test needs the internet and skips without it.
+- `creds get` gives a secret only during a grant of the repo of the container.
+- The value of a secret rests in no file and no environment of the container.
+- The file API refuses `..`, an absolute path, a symlink out of `/work`, and a write in `.git`.
+- In the `guarded` git mode, `.git/hooks` and `.git/config` are read-only, and git works.
+- A second process on `ctl.sock` is refused and recorded, and the guest stays connected.
+- A read-only folder grant cannot be changed, and its revoke removes the folder.
+
 ## Options
 
 `--listen` *addr*

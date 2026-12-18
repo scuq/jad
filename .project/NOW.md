@@ -1,9 +1,8 @@
 # Now
 
 Focus:
-- F022
+- F023
 
 Next:
-- F023
 
 Blockers:
