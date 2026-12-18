@@ -6,6 +6,8 @@ Before 1.0.0, a minor version may break the command line, the state files, or th
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-19
+
 ### Added
 
 - Host repos: `jad add --host DIR`, or "Run on the host, without a container" in the Add a repo dialog, runs a repo directly on the host as the systemd user unit `jad-host-ID`, with no sandbox. The agents use the own logins of the host. The workbench marks a host repo (ADR-014).
@@ -30,6 +32,7 @@ Before 1.0.0, a minor version may break the command line, the state files, or th
 
 - An Allow on AskUserQuestion sent no answers, so Claude went on as if the user did not answer.
 - After an update from aditor, the daemon did not start: it could not decrypt the secrets that aditor stored. It now reads them and stores them again under the jad name (audit action `secret.reseal`).
+- The build installs the tools of Debian bullseye from archive.debian.org, because bullseye is no longer on the Debian mirrors.
 - After an update from aditor, a large home volume made the start of the daemon time out, and the next start kept the part copy. The daemon now extends the start timeout while it copies, and copies a volume again until the copy is done.
 
 ## [0.1.1] - 2026-12-18
@@ -73,6 +76,7 @@ The first release.
 - `aditor install --image` and `--linger`, and a doctor check for an image of an older recipe.
 - A local layer of the image in `~/.config/aditor/image/Containerfile`, and `aditor image init` for an example.
 
-[Unreleased]: https://github.com/scuq/jad/compare/v0.1.1...HEAD
+[Unreleased]: https://github.com/scuq/jad/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/scuq/jad/compare/v0.1.1...v0.2.0
 [0.1.1]: https://github.com/scuq/jad/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/scuq/jad/releases/tag/v0.1.0
