@@ -6,6 +6,49 @@ export interface Repo {
   state: string;
   container?: string;
   guest: { connected: boolean; version?: string };
+  logins?: Record<string, Login>;
+}
+
+/** The secret that holds the login of an agent in a repo. */
+export interface Login {
+  kind: string;
+  secret: string;
+}
+
+/** The agents that can have a login. */
+export const agents = ["claude", "codex"] as const;
+
+/** The login kinds, as GET /v1/login-kinds gives them. */
+export type LoginKinds = Record<string, { agent: string; env: string }>;
+
+/** A secret of the store, without its value, as the topic secrets gives it. */
+export interface Secret {
+  name: string;
+  size: number;
+  created: string;
+  updated: string;
+}
+
+/** A grant of a secret to a repo, as the topic secrets.grants/ID gives it. */
+export interface Grant {
+  id: string;
+  repo: string;
+  name: string;
+  until?: string;
+  until_stop?: boolean;
+  created: string;
+  source: string;
+}
+
+/** A secret that a repo asks for, as the topic secrets.requests gives it. */
+export interface SecretRequest {
+  id: string;
+  repo: string;
+  name: string;
+  known: boolean;
+  first: string;
+  deadline: string;
+  count: number;
 }
 
 /** A session in a container, as the topic sessions/ID gives it. */

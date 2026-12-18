@@ -5,9 +5,10 @@
   import { errorText, send } from "./lib/auth";
   import { Realtime } from "./lib/realtime";
   import { TermSocket } from "./lib/term";
-  import { type EgressRequest, type Kind, kinds, type Repo, type SessionInfo } from "./lib/types";
+  import { type EgressRequest, type Kind, kinds, type Repo, type SecretRequest, type SessionInfo } from "./lib/types";
   import NetworkPanel from "./NetworkPanel.svelte";
   import RequestBar from "./RequestBar.svelte";
+  import SecretsPanel from "./SecretsPanel.svelte";
   import TermView from "./TermView.svelte";
 
   interface Props {
@@ -34,7 +35,8 @@
   let removeVolumes = $state(false);
   let adding = $state(false);
   let requests = $state<EgressRequest[]>([]);
-  let view = $state<"terminals" | "network">("terminals");
+  let secretRequests = $state<SecretRequest[]>([]);
+  let view = $state<"terminals" | "network" | "secrets">("terminals");
 
   const rt = new Realtime(`wss://${location.host}/ws`, (up) => {
     eventsUp = up;
@@ -92,6 +94,9 @@
     });
     rt.subscribe("egress.requests", (data) => {
       requests = (data as EgressRequest[]) ?? [];
+    });
+    rt.subscribe("secrets.requests", (data) => {
+      secretRequests = (data as SecretRequest[]) ?? [];
     });
     rt.connect();
     ts.connect();
@@ -209,6 +214,7 @@
         <span class="name">{r.name}</span>
         <span class="state {st.cls}">{st.text}</span>
         {#if requests.some((q) => q.repo === r.id)}<span class="asks">asks for network access</span>{/if}
+        {#if secretRequests.some((q) => q.repo === r.id)}<span class="asks">asks for a secret</span>{/if}
       </button>
     {:else}
       <p class="muted pad">No repo is registered.</p>
@@ -217,7 +223,7 @@
   </nav>
 
   <section class="work">
-    <RequestBar {requests} {repos} />
+    <RequestBar {requests} {secretRequests} {repos} />
     {#if repo}
       <div class="bar">
         <strong>{repo.name}</strong>
@@ -226,6 +232,7 @@
         <div class="views" role="tablist" aria-label="View">
           <button role="tab" aria-selected={view === "terminals"} class:on={view === "terminals"} onclick={() => (view = "terminals")}>Terminals</button>
           <button role="tab" aria-selected={view === "network"} class:on={view === "network"} onclick={() => (view = "network")}>Network</button>
+          <button role="tab" aria-selected={view === "secrets"} class:on={view === "secrets"} onclick={() => (view = "secrets")}>Secrets</button>
         </div>
         {#if repo.state === "running"}
           <button disabled={busy !== ""} onclick={() => (confirmStop = repo ?? null)}>Stop</button>
@@ -260,7 +267,10 @@
     {#if repo && view === "network"}
       <div class="network"><NetworkPanel {rt} {repo} /></div>
     {/if}
-    <div class="panes" class:hidden={view === "network"}>
+    {#if repo && view === "secrets"}
+      <div class="network"><SecretsPanel {rt} {repo} {repos} /></div>
+    {/if}
+    <div class="panes" class:hidden={view !== "terminals"}>
       {#each opened as o (`${o.repo}/${o.session}`)}
         <TermView
           sock={ts}
@@ -307,7 +317,7 @@
   {@const r = confirmRemove}
   <Confirm
     title="Remove {r.name} from aditor?"
-    text="The directory {r.path} and its files stay. aditor forgets the repo and its egress rules."
+    text="The directory {r.path} and its files stay. aditor forgets the repo, its egress rules, its secret grants, and its agent logins."
     action={removeVolumes ? "Remove and delete data" : "Remove repo"}
     onconfirm={() => remove(r, removeVolumes)}
     oncancel={() => {

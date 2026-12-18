@@ -5,8 +5,8 @@
 aditor runs Claude Code, Codex, and a shell in one rootless podman container per repo.
 The daemon, containers, terminals, egress proxy, secret store, and agent logins work from the command line.
 A container reaches the network and the secrets only through the daemon, with rules and grants that end.
-The web interface on `127.0.0.1:7433` shows the repos, terminals, and network rules.
-The secrets in the web interface and the editor come next.
+The web interface on `127.0.0.1:7433` shows the repos, terminals, network rules, and secrets.
+The editor comes next.
 Build the image with `aditor image build` first.
 
 ## Usage
@@ -204,7 +204,7 @@ The page can run only scripts from the daemon: the Content Security Policy (CSP)
 
 The page has two WebSockets.
 `/ws` sends the state of each subscribed topic after each change.
-The topics are the repos, the egress requests, and the rules, the log, and the sessions of each repo.
+The topics are the repos, the egress and secret requests, the secrets, and the rules, the log, the grants, and the sessions of each repo.
 `/ws/term` carries the terminals of all repos.
 The daemon keeps the last 512 KiB of output of each session, so a page that attaches again gets the screen back.
 After a restart of the daemon, each guest sends its buffer again.
@@ -225,6 +225,14 @@ Allow takes a lifetime for the new rule. The rail also marks the repo.
 The Network view of a repo shows its rules with their end and their open connections.
 It can allow a target, extend a rule, and revoke a rule, which closes its open connections.
 It also shows the last connections, allowed and refused, with the refusal reason.
+
+A secret request shows in the same place, and the rail marks its repo.
+Allow is possible only for a secret that is in the store.
+The Secrets view of a repo shows its grants, with extend and revoke, and grants a secret for a lifetime.
+It sets or removes the login of `claude` and `codex` for the repo.
+It also lists the store, adds a secret, and changes a value.
+The value field forgets the value after each save, and the page never shows a value.
+Remove of a secret asks for a confirmation and names the repos with a grant or a login for it.
 
 ### Stop and start
 

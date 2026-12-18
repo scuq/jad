@@ -1,5 +1,3 @@
-import type { Rule } from "./types";
-
 /** Returns host:port, with * for any port. */
 export function target(host: string, port: number): string {
   return `${host}:${port === 0 ? "*" : port}`;
@@ -10,8 +8,8 @@ export function remaining(deadline: string, now: number): number {
   return Math.max(0, Math.ceil((Date.parse(deadline) - now) / 1000));
 }
 
-/** Describes the end of a rule. */
-export function endText(r: Rule, now: number): string {
+/** Describes the end of a rule or a grant. */
+export function endText(r: { until?: string; until_stop?: boolean }, now: number): string {
   if (r.until_stop) {
     return "until the container stops";
   }

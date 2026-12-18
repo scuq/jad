@@ -1,13 +1,14 @@
 <script lang="ts">
   import { errorText, send } from "./lib/auth";
   import { remaining, target } from "./lib/egress";
-  import { type EgressRequest, lifetimes, type Repo } from "./lib/types";
+  import { type EgressRequest, lifetimes, type Repo, type SecretRequest } from "./lib/types";
 
   interface Props {
     requests: EgressRequest[];
+    secretRequests: SecretRequest[];
     repos: Repo[];
   }
-  let { requests, repos }: Props = $props();
+  let { requests, secretRequests, repos }: Props = $props();
 
   let now = $state(Date.now());
   let life = $state<Record<string, string>>({});
@@ -24,6 +25,17 @@
     return repos.find((r) => r.id === id)?.name ?? id;
   }
 
+  async function answerSecret(q: SecretRequest, allow: boolean): Promise<void> {
+    error = "";
+    const r = await send(`/api/v1/secrets/requests/${q.id}`, "POST", {
+      allow,
+      for: allow ? (life[q.id] ?? "15m") : "",
+    });
+    if (!r.ok) {
+      error = `${q.name}: ${await errorText(r)}`;
+    }
+  }
+
   async function answer(q: EgressRequest, allow: boolean): Promise<void> {
     error = "";
     const r = await send(`/api/v1/egress/requests/${q.id}`, "POST", {
@@ -36,8 +48,8 @@
   }
 </script>
 
-{#if requests.length > 0 || error}
-  <section class="requests" aria-label="Connections that wait for an answer" aria-live="polite">
+{#if requests.length > 0 || secretRequests.length > 0 || error}
+  <section class="requests" aria-label="Requests that wait for an answer" aria-live="polite">
     {#each requests as q (q.id)}
       <div class="req">
         <strong>{name(q.repo)}</strong>
@@ -50,6 +62,21 @@
         </select>
         <button class="allow" onclick={() => answer(q, true)}>Allow</button>
         <button onclick={() => answer(q, false)}>Deny</button>
+      </div>
+    {/each}
+    {#each secretRequests as q (q.id)}
+      <div class="req">
+        <strong>{name(q.repo)}</strong>
+        <span>asks for the secret</span>
+        <code>{q.name}</code>
+        {#if !q.known}<span class="error-text">not in the store: add it in Secrets first</span>{/if}
+        <span class="muted">{q.count} waiting, refused in {remaining(q.deadline, now)} s</span>
+        <span class="spacer"></span>
+        <select bind:value={life[q.id]} aria-label="Lifetime of the grant">
+          {#each lifetimes as l (l)}<option value={l} selected={l === "15m"}>{l}</option>{/each}
+        </select>
+        <button class="allow" disabled={!q.known} onclick={() => answerSecret(q, true)}>Allow</button>
+        <button onclick={() => answerSecret(q, false)}>Deny</button>
       </div>
     {/each}
     {#if error}<p class="error" role="alert">{error}</p>{/if}
@@ -80,6 +107,9 @@
   }
   .muted {
     color: var(--fg-muted);
+  }
+  .error-text {
+    color: var(--error);
   }
   .error {
     margin: 0;
