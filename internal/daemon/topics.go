@@ -22,6 +22,7 @@ const (
 	TopicSecretRequests = "secrets.requests"
 	TopicFiles          = "files" // + "/" + repo ID
 	TopicLogins         = "logins"
+	TopicLoginRuns      = "logins.runs"
 )
 
 // ErrBadTopic reports a topic that the daemon does not know.
@@ -47,6 +48,8 @@ func (d *Daemon) Snapshot(ctx context.Context, topic string) (any, error) {
 		return d.secrets.Requests(), nil
 	case TopicLogins:
 		return d.DefaultLogins(), nil
+	case TopicLoginRuns:
+		return d.LoginRuns(), nil
 	}
 	kind, id, ok := strings.Cut(topic, "/")
 	if !ok {

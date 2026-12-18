@@ -12,6 +12,7 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"time"
 
@@ -85,12 +86,15 @@ type Daemon struct {
 
 	fsIndex fsIndexCache
 
-	loginMu  sync.Mutex
-	logins   map[string]registry.Login // the logins for all repos, by agent
-	syncMu   sync.Mutex                // one copy of a login file at a time
-	stop     chan struct{}             // closed by Close
-	stopOnce sync.Once
-	loopOnce sync.Once
+	loginMu   sync.Mutex
+	logins    map[string]registry.Login // the logins for all repos, by agent
+	runs      map[string]LoginRun       // the last login run, by agent
+	runKeys   map[termKey]string        // the sessions of login runs that run, to their agent
+	cancelled map[termKey]bool          // the login runs that the user cancelled
+	syncMu    sync.Mutex                // one copy of a login file at a time
+	stop      chan struct{}             // closed by Close
+	stopOnce  sync.Once
+	loopOnce  sync.Once
 }
 
 // instance is the daemon side of one container: the listener of ctl.sock
@@ -144,7 +148,8 @@ func New(opt Options) (*Daemon, error) {
 		opt: opt, log: log, reg: reg, audit: au, guestPath: guestPath,
 		inst: map[string]*instance{}, ops: map[string]*sync.Mutex{},
 		terms: map[termKey]*termBuf{}, previews: preview.NewTokens(), lsps: map[lspKey]*LSPConn{},
-		stop: make(chan struct{}),
+		stop: make(chan struct{}), runs: map[string]LoginRun{}, runKeys: map[termKey]string{},
+		cancelled: map[termKey]bool{},
 	}
 	if err := d.loadLogins(); err != nil {
 		return nil, err
@@ -491,6 +496,16 @@ func (h *handler) Event(ev proto.Event) {
 		b.exit(info.ExitCode)
 	}
 	h.d.record("guest", "session.exit", h.repo, map[string]any{"session": info.ID, "exit_code": info.ExitCode}, nil)
+	if agent, ok := h.d.takeRun(h.repo, info.ID); ok {
+		go h.d.finishLoginRun(h.repo, info.ID, agent, info.ExitCode)
+	} else if strings.HasPrefix(info.Kind, "login-") {
+		// A run from before a restart of the daemon: endStrayRuns.
+		go func() {
+			ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+			defer cancel()
+			h.d.removeSession(ctx, h.repo, info.ID)
+		}()
+	}
 	if info.Kind == "codex" {
 		// Codex can have refreshed its login during the session.
 		go func() {

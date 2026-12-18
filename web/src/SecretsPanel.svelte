@@ -18,8 +18,23 @@
     rt: Realtime;
     repo: Repo;
     repos: Repo[];
+    /** Shows the terminal of a login run. */
+    onlogin?: (repo: string, session: number) => void;
   }
-  let { rt, repo, repos }: Props = $props();
+  let { rt, repo, repos, onlogin }: Props = $props();
+
+  interface LoginRun {
+    state: string;
+    repo: string;
+    session: number;
+    url?: string;
+    code?: string;
+    error?: string;
+    at: string;
+  }
+  let codeValue = $state("");
+  let runs = $state<Record<string, LoginRun>>({});
+  let canRun = $derived(repo.state === "running" && repo.guest.connected);
 
   let secrets = $state<Secret[]>([]);
   let grants = $state<Grant[]>([]);
@@ -38,6 +53,12 @@
   let defaults = $state<Record<string, Login>>({});
   let setupKind = $state<Record<string, string>>({});
   let setupValue = $state<Record<string, string>>({});
+
+  $effect(() =>
+    rt.subscribe("logins.runs", (d) => {
+      runs = (d as Record<string, LoginRun>) ?? {};
+    }),
+  );
 
   $effect(() =>
     rt.subscribe("logins", (d) => {
@@ -159,6 +180,44 @@
     }
   }
 
+  async function runLogin(agent: string): Promise<void> {
+    error = "";
+    notice = "";
+    const r = await send(`/api/v1/logins/${agent}/run`, "POST", { repo: repo.id });
+    if (!r.ok) {
+      error = `Log in ${agent}: ${await errorText(r)}`;
+      return;
+    }
+    codeValue = "";
+  }
+
+  async function sendCode(agent: string): Promise<void> {
+    const code = codeValue;
+    // The field forgets the code at once, also when the send fails.
+    codeValue = "";
+    if (await call("Code", `/api/v1/logins/${agent}/code`, "POST", { code })) {
+      notice = "Sent the code. The login ends in some seconds.";
+    }
+  }
+
+  async function cancelRun(agent: string): Promise<void> {
+    await call(`Cancel the ${agent} login`, `/api/v1/logins/${agent}/cancel`, "POST");
+  }
+
+  function runText(agent: string): string {
+    const run = runs[agent];
+    const where = repos.find((r) => r.id === run?.repo)?.name ?? run?.repo ?? "";
+    switch (run?.state) {
+      case "running":
+        return "";
+      case "done":
+        return `Logged in at ${new Date(run.at).toLocaleTimeString()}. New ${agent} sessions in each repo without an own login use it.`;
+      case "failed":
+        return `The login in ${where} failed: ${run.error ?? ""}`;
+    }
+    return "";
+  }
+
   async function importCodex(): Promise<void> {
     if (await call("Codex login", "/api/v1/logins/codex/import", "POST")) {
       notice = "New codex sessions in each repo without an own login get the Codex login of this computer.";
@@ -267,6 +326,15 @@
               {/if}
             </td>
             <td class="actions">
+              <button
+                class="primary"
+                disabled={!canRun || runs[agent]?.state === "running"}
+                title={canRun ? `Log in with your ${agent === "claude" ? "Claude" : "ChatGPT"} subscription, in a terminal in the container of ${repo.name}` : `Start ${repo.name} first: the login runs in its container`}
+                onclick={() => runLogin(agent)}
+              >
+                Log in
+              </button>
+              <span class="muted">or</span>
               <select
                 value={kind}
                 onchange={(e) => (setupKind[agent] = e.currentTarget.value)}
@@ -292,10 +360,63 @@
         {/each}
       </tbody>
     </table>
+    {#each agents as agent (agent)}
+      {@const run = runs[agent]}
+      {#if run?.state === "running"}
+        <div class="steps" aria-live="polite">
+          <strong>{agent === "claude" ? "Claude" : "Codex"} login</strong>
+          <span class="muted">runs in the container of {repos.find((r) => r.id === run.repo)?.name ?? run.repo}</span>
+          <ol>
+            <li>
+              {#if run.url}
+                <a href={run.url} target="_blank" rel="noopener noreferrer">Open the sign-in page</a>
+                and log in with your {agent === "claude" ? "Claude" : "ChatGPT"} subscription.
+              {:else}
+                <span class="muted">Waits for the sign-in link.</span>
+              {/if}
+            </li>
+            {#if agent === "claude"}
+              <li>
+                <form
+                  class="row"
+                  onsubmit={(e) => {
+                    e.preventDefault();
+                    void sendCode(agent);
+                  }}
+                >
+                  Paste the code that the page shows:
+                  <input
+                    type="password"
+                    bind:value={codeValue}
+                    aria-label="Code of the sign-in page"
+                    autocomplete="off"
+                  />
+                  <button type="submit" disabled={codeValue.trim() === ""}>Send</button>
+                </form>
+              </li>
+            {:else}
+              <li>
+                {#if run.code}
+                  Type this code on the page: <code class="code">{run.code}</code>. The login ends by itself.
+                {:else}
+                  <span class="muted">Waits for the code.</span>
+                {/if}
+              </li>
+            {/if}
+          </ol>
+          <div class="row">
+            <button onclick={() => cancelRun(agent)}>Cancel</button>
+            <button onclick={() => onlogin?.(run.repo, run.session)}>Show the terminal</button>
+          </div>
+        </div>
+      {/if}
+      {#if runText(agent)}<p class={runs[agent]?.state === "failed" ? "error" : runs[agent]?.state === "done" ? "ok" : "attn"}>{runText(agent)}</p>{/if}
+    {/each}
     <p class="muted">
-      Claude: run <code>claude setup-token</code> on this computer and paste the token. Codex: run
-      <code>codex login</code> on this computer, then Import. An API key works for both, with
-      anthropic-key or openai-key.
+      Log in runs <code>claude setup-token</code> or <code>codex login --device-auth</code> in the
+      container of {repo.name}, with an empty home directory. The steps show here. The daemon then
+      stores the login. Use a repo that you trust: a process in its container can write
+      into that terminal. You can also paste a token, an API key, or a Codex <code>auth.json</code>.
     </p>
   </section>
 
@@ -454,6 +575,36 @@
   }
   .warn {
     color: var(--attention);
+  }
+  .steps {
+    margin: var(--space-2) 0;
+    padding: var(--space-2);
+    border: 1px solid var(--border);
+    border-left: 2px solid var(--attention);
+    border-radius: var(--radius);
+    background: var(--bg);
+  }
+  .steps ol {
+    margin: var(--space-1) 0;
+    padding-left: 20px;
+  }
+  .steps li {
+    margin: 6px 0;
+  }
+  .steps a {
+    color: var(--attention);
+  }
+  .code {
+    font-size: 15px;
+    color: var(--fg-bright);
+    letter-spacing: 0.08em;
+  }
+  .attn {
+    color: var(--attention);
+  }
+  .primary:not(:disabled) {
+    border-color: var(--accent);
+    color: var(--fg-bright);
   }
   .error {
     color: var(--error);

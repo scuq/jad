@@ -61,6 +61,9 @@ func (d *Daemon) Handler() http.Handler {
 	mux.HandleFunc("DELETE /v1/logins/{agent}", d.hDefaultLogin)
 	mux.HandleFunc("POST /v1/logins/{agent}/setup", d.hSetupLogin)
 	mux.HandleFunc("POST /v1/logins/codex/import", d.hImportCodex)
+	mux.HandleFunc("POST /v1/logins/{agent}/run", d.hLoginRun)
+	mux.HandleFunc("POST /v1/logins/{agent}/code", d.hLoginCode)
+	mux.HandleFunc("POST /v1/logins/{agent}/cancel", d.hLoginCancel)
 	mux.HandleFunc("PUT /v1/repos/{id}/git-mode", d.hGitMode)
 	mux.HandleFunc("GET /v1/repos/{id}/folders", d.hFolders)
 	mux.HandleFunc("POST /v1/repos/{id}/preview", d.hPreview)
@@ -507,6 +510,54 @@ func (d *Daemon) hSetupLogin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, d.DefaultLogins())
+}
+
+// hLoginRun starts the login of an agent in the container of a repo.
+func (d *Daemon) hLoginRun(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		Repo string `json:"repo"`
+	}
+	if err := readJSON(r, &in); err != nil {
+		writeErr(w, err)
+		return
+	}
+	if _, ok := d.reg.Get(in.Repo); !ok {
+		writeErr(w, registry.ErrNotFound)
+		return
+	}
+	info, err := d.StartLoginRun(r.Context(), in.Repo, r.PathValue("agent"))
+	if err != nil {
+		writeErr(w, err)
+		return
+	}
+	writeJSON(w, http.StatusCreated, info)
+}
+
+// hLoginCode types the code of the sign-in page into a login run. The code
+// is in the body, never in the URL.
+func (d *Daemon) hLoginCode(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		Code string `json:"code"`
+	}
+	if err := readJSON(r, &in); err != nil {
+		writeErr(w, err)
+		return
+	}
+	v := []byte(in.Code)
+	defer clear(v)
+	if err := d.SendLoginCode(r.PathValue("agent"), v); err != nil {
+		writeErr(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (d *Daemon) hLoginCancel(w http.ResponseWriter, r *http.Request) {
+	if err := d.CancelLoginRun(r.Context(), r.PathValue("agent")); err != nil {
+		writeErr(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
 }
 
 func (d *Daemon) hImportCodex(w http.ResponseWriter, _ *http.Request) {

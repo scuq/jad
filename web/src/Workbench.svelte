@@ -401,6 +401,15 @@
     }
   }
 
+  // A login run opens in the agent panel, where the user follows its steps.
+  function showLogin(repoId: string, session: number): void {
+    view = "workspace";
+    if (lay.max === "editor") {
+      setLayout({ max: "" });
+    }
+    activeSession[repoId] = session;
+  }
+
   let ready = $derived(repo?.state === "running" && repo.guest.connected);
   let pending = $derived(requests.length + secretRequests.length);
 
@@ -660,7 +669,7 @@
         <div class="network"><NetworkPanel {rt} {repo} /></div>
       {/if}
       {#if repo && view === "secrets"}
-        <div class="network"><SecretsPanel {rt} {repo} {repos} /></div>
+        <div class="network"><SecretsPanel {rt} {repo} {repos} onlogin={showLogin} /></div>
       {/if}
       {#if repo && view === "folders"}
         <div class="network"><FoldersPanel {rt} {repo} /></div>
@@ -706,7 +715,7 @@
                   onclick={() => pick(s.id)}
                   ondblclick={() => startRename(s.id)}
                 >
-                  {#if s.kind === "claude"}<Asterisk size={14} />{:else if s.kind === "codex"}<Braces size={14} />{:else}<SquareTerminal size={14} />{/if}
+                  {#if s.kind === "claude" || s.kind === "login-claude"}<Asterisk size={14} />{:else if s.kind === "codex" || s.kind === "login-codex"}<Braces size={14} />{:else}<SquareTerminal size={14} />{/if}
                   <span>{label}</span>
                   {#if !s.running}<span class="muted">exited {s.exit_code}</span>{/if}
                 </button>

@@ -1,6 +1,12 @@
 import type { SessionInfo } from "./types";
 
-const titles: Record<string, string> = { claude: "Claude", codex: "Codex", shell: "Shell" };
+const titles: Record<string, string> = {
+  claude: "Claude",
+  codex: "Codex",
+  shell: "Shell",
+  "login-claude": "Claude login",
+  "login-codex": "Codex login",
+};
 
 /**
  * Returns the tab label of a session: the name that the user gave it, or the

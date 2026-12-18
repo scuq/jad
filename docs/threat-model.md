@@ -57,6 +57,7 @@ It can read the key file, the state, and the audit log, and it can use `daemon.s
 | A secret rests in the container | No ciphertext and no key go into the container. Only `creds get` and the session environment of a login carry a value. Exception: the `codex-chatgpt` login file rests in the home volume, because Codex reads a file | Same test, `TestCodexLoginFileGoesInAndNewerComesBack` |
 | A copy of the store leaks | XChaCha20-Poly1305 with a key in a separate file of mode 0600 | Unit tests of `internal/secret` |
 | One repo uses the agent login of another repo | Each repo has its own home volume. A login for all repos is shared on purpose: a repo that must not reach it gets its own login, which wins | `TestDefaultLoginServesReposWithoutOwnLogin` |
+| A process in a repo container changes a login run | The run uses programs of the image below `/usr/local/bin`, a `PATH` of system directories, and an empty home directory. A process of the same user can still write into its terminal: the user logs in from a repo that they trust | `TestLoginRunStoresTheLoginForAllRepos` |
 | One repo gives the other repos a login that it controls | The daemon takes a Codex login file back only if it names the same account and is newer. The audit log records a refusal | `TestCodexLoginFileGoesInAndNewerComesBack` |
 
 ### Host files

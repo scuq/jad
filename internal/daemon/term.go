@@ -220,6 +220,10 @@ func (d *Daemon) Input(repo string, id uint32, data []byte) error {
 
 // Resize sets the terminal size of a session.
 func (d *Daemon) Resize(ctx context.Context, repo string, id uint32, cols, rows uint16) error {
+	if _, ok := d.loginRunOf(repo, id); ok {
+		// A login run keeps its width: see loginCols.
+		return nil
+	}
 	c, err := d.guest(repo)
 	if err != nil {
 		return err
@@ -257,4 +261,5 @@ func (d *Daemon) resync(repo string, c *guestclient.Client) {
 	}
 	d.dropTerms(repo, func(id uint32) bool { return before[id] && !live[id] })
 	d.changed(TopicSessions + "/" + repo)
+	d.endStrayRuns(ctx, repo, c, list)
 }

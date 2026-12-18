@@ -221,7 +221,25 @@ Without a login setting, Claude Code and Codex ask for a login in the container,
 
 A login for all repos lets you log in one time.
 Only the login is shared, not the home volume.
-To set it up, use the section Agent logins (all repos) of the Secrets view, or the command line:
+To log in with a Claude or ChatGPT subscription, select a running repo, open the Secrets view, and click Log in for the agent.
+The login runs in a terminal in the container of that repo, and the Secrets view shows its steps:
+
+- For Claude, it runs `claude setup-token`. Open the sign-in page, log in, and paste the code of the page into the field.
+- For Codex, it runs `codex login --device-auth`. Open the sign-in page and type the code that the view shows.
+
+The view shows a link only to the sign-in hosts of the agent: `claude.ai`, `claude.com`, `platform.claude.com`, and `console.anthropic.com`, or `auth.openai.com`.
+Cancel ends the run, and Show the terminal opens it in the agent panel.
+
+The run uses `/usr/local/bin/claude` or `/usr/local/bin/codex` of the image.
+It has a `PATH` of system directories and an empty home directory.
+The terminal keeps a width of 1000 columns, so the link and the token each stay on one line.
+When the run ends, the daemon reads the token or the Codex login file from the output.
+It stores it as the login for all repos.
+It then removes the session, so no copy of the output stays.
+If the output has no login, the session stays, so you can read why.
+A process in the container can write into the terminal of the run, so log in from a repo that you trust.
+
+Instead of a run, the same section and the command line take a token, a key, or a login file:
 
 - For Claude Code, run `claude setup-token` on the host, then `aditor login setup claude claude-token`, and paste the token.
 - For Codex with a ChatGPT login, run `codex login` on the host, then `aditor login import-codex`. It reads `$CODEX_HOME/auth.json` or `~/.codex/auth.json`.
