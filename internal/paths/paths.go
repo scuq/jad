@@ -89,3 +89,10 @@ func (p Paths) RepoState(id string) string { return filepath.Join(p.State, "repo
 // Scratch is the directory that the host and the container share at
 // /scratch. It is outside the repo, so nothing in it goes into git.
 func (p Paths) Scratch(id string) string { return filepath.Join(p.RepoState(id), "scratch") }
+
+// FolderGrants is the file of the host folder grants.
+func (p Paths) FolderGrants() string { return filepath.Join(p.State, "folder-grants.json") }
+
+// Folders is the directory of the folder mounts of a repo. It is a shared
+// mount point in the mount namespace of rootless podman.
+func (p Paths) Folders(id string) string { return filepath.Join(p.RepoState(id), "folders") }

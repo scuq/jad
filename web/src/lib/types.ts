@@ -119,3 +119,15 @@ export interface LogEntry {
 
 /** The lifetimes of a rule. */
 export const lifetimes = ["5m", "15m", "1h", "stop", "permanent"] as const;
+
+/** A host folder that a repo container sees at /folders/NAME. */
+export interface FolderGrant {
+  id: string;
+  repo: string;
+  path: string;
+  name: string;
+  write?: boolean;
+  until?: string;
+  until_stop?: boolean;
+  created: string;
+}

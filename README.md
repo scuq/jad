@@ -5,8 +5,8 @@
 aditor runs Claude Code, Codex, and a shell in one rootless podman container per repo.
 The daemon, containers, egress proxy, secrets, and agent logins work from the command line.
 A container reaches the network and the secrets only through the daemon, with rules and grants that end.
-The web interface on `127.0.0.1:7433` shows repos, terminals, an editor with git changes, network rules, and secrets.
-Host folders and previews come next.
+The web interface on `127.0.0.1:7433` shows repos, terminals, an editor with git changes, network rules, secrets, and folders.
+Previews and language servers come next.
 Build the image with `aditor image build` first.
 
 ## Usage
@@ -63,6 +63,12 @@ Build the image with `aditor image build` first.
 
 **aditor** **login** **rm** *repo* *agent*
 
+**aditor** **folder** **ls** *repo*
+
+**aditor** **folder** **grant** [**--for** *life*] [**--write**] *repo* *dir*
+
+**aditor** **folder** **revoke** | **extend** [**--for** *life*] *repo* *grant*
+
 **aditor** **git-mode** *repo* **read-only** | **guarded** | **read-write**
 
 **aditor** **secret** **requests**
@@ -90,6 +96,7 @@ A repo container gets these mounts:
 | `/home/aditor` | The volume `aditor-home-ID`, one for each repo | Read and write |
 | `/scratch` | `~/.local/state/aditor/repos/ID/scratch` | Read and write |
 | `/run/aditor` | The socket directory of the repo | Read-only |
+| `/folders` | `~/.local/state/aditor/repos/ID/folders`, with a mount for each folder grant | Read-only, a writable grant is writable |
 | `/usr/local/bin/aditor-guest` | The guest binary | Read-only |
 
 The container runs with `--network=none`, `--cap-drop=ALL`, `no-new-privileges`, and a limit of 4096 processes.
@@ -174,6 +181,29 @@ After a refusal, the daemon refuses the same request for one minute without a ne
 Both commands talk to `req.sock`, a socket of the daemon for each container, on the read-only mount `/run/aditor`.
 No ciphertext and no key goes into the container.
 
+### Host folders
+
+A folder grant shows a host directory in the container at `/folders/NAME`, also in a container that runs.
+NAME is the base name of the directory, and a second directory with the same base name gets `-2`.
+The grant is read-only unless you give `--write`.
+It ends like an egress rule: after `5m`, `15m`, or `1h`, at the stop of the container, or never.
+The default of `aditor folder grant` is `1h`.
+At the end of a grant or a revoke, the daemon removes the folder from the container.
+The audit log records each grant, refusal, revoke, and end.
+
+The daemon refuses a directory that:
+
+- Is not strictly below the home directory.
+- Is, is in, or holds the directory of a registered repo.
+- Is, is in, or holds `~/.ssh`, `~/.gnupg`, `~/.password-store`, `~/.aws`, `~/.kube`, `~/.docker`, `~/.config/containers`, `~/.config/systemd`, `~/.config/autostart`, `~/.local/share/containers`, `~/.local/share/keyrings`, or a directory of aditor.
+
+The daemon resolves symlinks before the checks.
+It mounts the directory through `podman unshare` in the mount namespace of rootless podman, so the host does not see the mount.
+The directory of the folder mounts of a repo is a shared mount there, and the container mounts it with `rslave` propagation.
+So a new grant shows in the container at once, with no restart.
+A read-only mount gets its flag before it attaches, because a later remount does not reach the container.
+The daemon checks the flag after each mount and ends the grant if the mount is writable.
+
 ### Login of the agents
 
 Each repo has its own home volume, so a login in one repo does not reach another repo.
@@ -237,7 +267,7 @@ It permits inline styles, because the terminal and the editor position their tex
 
 The page has two WebSockets.
 `/ws` sends the state of each subscribed topic after each change.
-The topics are the repos, the egress and secret requests, the secrets, and the rules, the log, the grants, and the sessions of each repo.
+The topics are the repos, the egress and secret requests, the secrets, and the rules, the log, the grants, the folders, the files, and the sessions of each repo.
 `/ws/term` carries the terminals of all repos.
 The daemon keeps the last 512 KiB of output of each session, so a page that attaches again gets the screen back.
 After a restart of the daemon, each guest sends its buffer again.
@@ -288,6 +318,11 @@ It sets or removes the login of `claude` and `codex` for the repo.
 It also lists the store, adds a secret, and changes a value.
 The value field forgets the value after each save, and the page never shows a value.
 Remove of a secret asks for a confirmation and names the repos with a grant or a login for it.
+
+The Folders view of a repo shows its folder grants, with extend and revoke.
+Choose a folder opens the folder dialog, and the grant takes the access and the lifetime of the view.
+The dialog shows the reason of a refusal.
+The Settings view sets the git mode of the repo.
 
 ### Stop and start
 
@@ -364,6 +399,12 @@ The home volume and the scratch directory keep their content for the next `start
 
 `~/.local/state/aditor/secret-grants.json`
 : The grants of secrets to repos, mode 0600.
+
+`~/.local/state/aditor/folder-grants.json`
+: The folder grants of the repos, mode 0600.
+
+`~/.local/state/aditor/repos/ID/folders/`
+: The mount points of the folder grants of one repo. Only the mount namespace of podman has the mounts.
 
 `~/.local/state/aditor/guest/`
 : The guest binaries, one file for each build.
@@ -446,6 +487,9 @@ $ printf 'auth required pam_unix.so\naccount required pam_unix.so\n' | sudo tee 
 - A program that ignores `HTTPS_PROXY` and `HTTP_PROXY` has no network.
 - A restart of the daemon closes all open proxy connections. The rules stay.
 - A process that read a secret can keep it after the grant ends. Revoke ends the next read, not the copies.
+- A process with an open file or its working directory in a folder keeps that access after the grant ends. The daemon detaches the mount lazily.
+- A read-only folder grant needs util-linux 2.39 or later on the host. With an older version, each read-only grant fails.
+- A process with a writable grant of a directory can replace a subdirectory with a symlink. If it does so after the check of a grant of that subdirectory, the mount follows the symlink. Give a writable grant only for a directory whose subdirectories you do not grant later.
 - A container keeps the guest of the aditor version that started it. After an update, a new feature of the guest, such as `creds` or the search, fails with "unknown method" until you stop and start the container.
 - A backup of `secrets.json` without `secret.key` cannot be decrypted.
 - The connection log is in memory. A restart of the daemon clears it.

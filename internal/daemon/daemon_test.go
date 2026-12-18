@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/scuq/aditor/internal/folder"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -24,6 +25,7 @@ type env struct {
 	rt   *podman.Fake
 	p    paths.Paths
 	repo string // a directory below the home directory
+	mt   *folder.Fake
 }
 
 func newEnv(t *testing.T, pid int) *env {
@@ -40,12 +42,13 @@ func newEnv(t *testing.T, pid int) *env {
 	_ = os.WriteFile(filepath.Join(repo, ".git", "config"), nil, 0o644)
 	rt := podman.NewFake()
 	rt.Pid = pid
-	d, err := New(Options{Paths: p, Runtime: rt, SessionDir: repo})
+	mt := folder.NewFake()
+	d, err := New(Options{Paths: p, Runtime: rt, SessionDir: repo, Mounter: mt})
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(d.Close)
-	return &env{d: d, rt: rt, p: p, repo: repo}
+	return &env{d: d, rt: rt, p: p, repo: repo, mt: mt}
 }
 
 // runGuest starts a guest in the test process. Its peer process ID is the
@@ -151,7 +154,7 @@ func TestReconcileAttachesRunningContainer(t *testing.T) {
 	e.d.Close()
 
 	// A new daemon with the same state and the same running container.
-	d2, err := New(Options{Paths: e.p, Runtime: e.rt})
+	d2, err := New(Options{Paths: e.p, Runtime: e.rt, Mounter: e.mt})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -422,5 +425,63 @@ func TestSetGitModeAppliesAtStart(t *testing.T) {
 	st, _ = d.StatusOf(context.Background(), r.ID)
 	if st.GitMode != registry.GitReadWrite || st.RunGitMode != registry.GitReadOnly {
 		t.Fatalf("after the change: %+v", st)
+	}
+}
+
+func TestFolderGrants(t *testing.T) {
+	e := newEnv(t, os.Getpid())
+	ctx := context.Background()
+	r, _, err := e.d.AddRepo(e.repo)
+	if err != nil {
+		t.Fatal(err)
+	}
+	data := filepath.Join(e.p.Home, "data")
+	_ = os.MkdirAll(data, 0o700)
+	if err := e.d.Start(ctx, r.ID); err != nil {
+		t.Fatal(err)
+	}
+	dir := e.p.Folders(r.ID)
+	if !e.mt.M[dir].Shared {
+		t.Fatal("Start did not share the folder directory")
+	}
+	if argv := strings.Join(e.rt.Created[0], " "); !strings.Contains(argv, "src="+dir+",dst=/folders,ro,bind-propagation=rslave") {
+		t.Fatalf("no folder mount in %s", argv)
+	}
+	for _, bad := range []string{e.repo, filepath.Join(e.repo, ".git"), e.p.Home, e.p.State} {
+		if _, err := e.d.GrantFolder(ctx, r.ID, bad, false, "1h"); !errors.Is(err, folder.ErrRefused) {
+			t.Errorf("grant of %s: %v", bad, err)
+		}
+	}
+	g, err := e.d.GrantFolder(ctx, r.ID, data, false, "stop")
+	if err != nil {
+		t.Fatal(err)
+	}
+	mp := filepath.Join(dir, "data")
+	if !e.mt.M[mp].ReadOnly || e.mt.Src[mp] != data {
+		t.Fatalf("mounts after the grant: %+v %+v", e.mt.M, e.mt.Src)
+	}
+	if _, err := e.d.Folders().Extend(r.ID, g.ID, "5m"); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.d.Stop(ctx, r.ID); err != nil {
+		t.Fatal(err)
+	}
+	// The grant got an end time, so it outlives the stop.
+	if _, ok := e.mt.M[mp]; !ok || len(e.d.Folders().Grants(r.ID)) != 1 {
+		t.Fatal("the extended grant ended at the stop")
+	}
+	if err := e.d.Folders().Revoke(r.ID, g.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := e.mt.M[mp]; ok {
+		t.Fatal("revoke did not unmount")
+	}
+	// A failed read-only mount ends the grant.
+	e.mt.IgnoreReadOnly = true
+	if _, err := e.d.GrantFolder(ctx, r.ID, data, false, "1h"); !errors.Is(err, folder.ErrNotReadOnly) {
+		t.Fatalf("grant with a writable mount: %v", err)
+	}
+	if len(e.d.Folders().Grants(r.ID)) != 0 {
+		t.Fatal("the failed grant stays")
 	}
 }

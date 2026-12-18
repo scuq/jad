@@ -67,6 +67,8 @@ func (d *Daemon) Snapshot(ctx context.Context, topic string) (any, error) {
 		return d.secrets.Grants(id), nil
 	case TopicFiles:
 		return d.fileChanges(id), nil
+	case TopicFolders:
+		return d.folders.Grants(id), nil
 	}
 	return nil, ErrBadTopic
 }

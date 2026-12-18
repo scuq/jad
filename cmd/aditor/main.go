@@ -69,6 +69,16 @@ logins of the agents (the daemon must run):
                              or openai-key
   login rm REPO AGENT        remove the login of the agent
 
+host folders (the daemon must run):
+  folder ls REPO             the folder grants of a repo
+  folder grant [--for LIFE] [--write] REPO DIR
+                             show DIR, below the home directory, at
+                             /folders/NAME in the container; read-only
+                             unless --write; LIFE is 1h by default
+  folder revoke REPO GRANT   end a folder grant now
+  folder extend [--for LIFE] REPO GRANT
+                             give a folder grant a new end
+
 git mode (the daemon must run):
   git-mode REPO MODE         set the access of the container to .git: read-only,
                              guarded (hooks and config read-only), or
@@ -105,6 +115,8 @@ func run(args []string) int {
 		return cmdSecret(args[1:])
 	case "login":
 		return cmdLogin(args[1:])
+	case "folder":
+		return cmdFolder(args[1:])
 	case "git-mode":
 		return cmdGitMode(args[1:])
 	case "status", "ls", "add", "rm", "start", "stop", "sessions", "session":

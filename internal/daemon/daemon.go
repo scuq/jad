@@ -17,6 +17,7 @@ import (
 
 	"github.com/scuq/aditor/internal/audit"
 	"github.com/scuq/aditor/internal/egress"
+	"github.com/scuq/aditor/internal/folder"
 	"github.com/scuq/aditor/internal/fsutil"
 	"github.com/scuq/aditor/internal/guestbin"
 	"github.com/scuq/aditor/internal/guestclient"
@@ -51,6 +52,8 @@ type Options struct {
 	SessionDir string
 	// OnChange gets the topic prefix of each change, for the event socket.
 	OnChange func(prefix string)
+	// Mounter mounts the folder grants; folder.Unshare if nil.
+	Mounter folder.Mounter
 }
 
 // Daemon is the state of aditord.
@@ -61,6 +64,9 @@ type Daemon struct {
 	audit     *audit.Log
 	egress    *egress.Manager
 	secrets   *secret.Manager
+	folders   *folder.Manager
+	mounter   folder.Mounter
+	foldMu    sync.Mutex // one change of the folder mounts at a time
 	guestPath string
 
 	mu   sync.Mutex
@@ -141,6 +147,21 @@ func New(opt Options) (*Daemon, error) {
 	}
 	// Like the egress rules, the grants that ended are gone before a
 	// request socket opens.
+	d.mounter = opt.Mounter
+	if d.mounter == nil {
+		d.mounter = folder.Unshare{}
+	}
+	d.folders, err = folder.New(folder.Options{
+		Path: opt.Paths.FolderGrants(), Home: opt.Paths.Home,
+		Deny:  append(folder.DefaultDeny(opt.Paths.Home), opt.Paths.Config, opt.Paths.State, opt.Paths.Runtime),
+		Audit: d.record,
+		OnEnd: d.folderEnded,
+	})
+	if err != nil {
+		d.egress.Close()
+		_ = au.Close()
+		return nil, err
+	}
 	d.secrets, err = secret.New(secret.Options{
 		KeyPath:    opt.Paths.SecretKey(),
 		StorePath:  opt.Paths.SecretStore(),
@@ -150,6 +171,7 @@ func New(opt Options) (*Daemon, error) {
 	})
 	if err != nil {
 		d.egress.Close()
+		d.folders.Close()
 		_ = au.Close()
 		return nil, err
 	}
@@ -193,6 +215,12 @@ func (d *Daemon) Reconcile(ctx context.Context) error {
 	}
 	d.egress.KeepStopRules(running)
 	d.secrets.KeepStopGrants(running)
+	d.folders.KeepStopGrants(running)
+	// The mounts live as long as the user namespace of podman. Mount the
+	// grants again for each container that runs.
+	for id := range running {
+		_, _ = d.syncFolders(ctx, id)
+	}
 	d.record("daemon", "daemon.start", "", map[string]any{"version": version.Version, "running": len(running)}, nil)
 	return nil
 }
@@ -218,6 +246,7 @@ func (d *Daemon) Close() {
 	}
 	d.egress.Close()
 	d.secrets.Close()
+	d.folders.Close()
 	_ = d.audit.Close()
 }
 
@@ -539,6 +568,10 @@ func (d *Daemon) RemoveRepo(ctx context.Context, id string, volumes bool) error 
 	}
 	d.egress.RemoveRepo(id)
 	d.secrets.RemoveRepo(id)
+	d.folders.RemoveRepo(id)
+	d.foldMu.Lock()
+	_ = d.mounter.Unmount(ctx, d.opt.Paths.Folders(id))
+	d.foldMu.Unlock()
 	if volumes {
 		err = d.opt.Runtime.VolumeRemove(ctx, HomeVolume(id))
 		if rerr := os.RemoveAll(d.opt.Paths.RepoState(id)); err == nil {
@@ -591,6 +624,11 @@ func (d *Daemon) Start(ctx context.Context, id string) error {
 	if err := os.MkdirAll(d.opt.Paths.Scratch(id), 0o700); err != nil {
 		return err
 	}
+	// The folder directory must be a shared mount before the container
+	// mounts it, or no later grant reaches the container.
+	if _, err := d.syncFolders(ctx, id); err != nil {
+		return fmt.Errorf("folder mounts: %w", err)
+	}
 	spec, err := d.spec(r, name, image, home)
 	if err != nil {
 		return err
@@ -632,6 +670,7 @@ func (d *Daemon) Stop(ctx context.Context, id string) error {
 	d.detach(id)
 	d.egress.EndRepo(id)
 	d.secrets.EndRepo(id)
+	d.folders.EndRepo(id)
 	d.record("user", "repo.stop", id, map[string]any{"container": name}, err)
 	d.changed(TopicRepos)
 	d.changed(TopicSessions + "/" + id)

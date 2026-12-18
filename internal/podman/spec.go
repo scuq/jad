@@ -14,6 +14,8 @@ type Mount struct {
 	Source   string // host path or volume name
 	Dest     string // path in the container
 	ReadOnly bool
+	// Propagation is the bind propagation, as rslave; the default if empty.
+	Propagation string
 }
 
 // Tmpfs is one tmpfs mount.
@@ -91,6 +93,9 @@ func (s Spec) Argv() ([]string, error) {
 		opt := fmt.Sprintf("type=%s,src=%s,dst=%s", typ, m.Source, m.Dest)
 		if m.ReadOnly {
 			opt += ",ro"
+		}
+		if m.Propagation != "" {
+			opt += ",bind-propagation=" + m.Propagation
 		}
 		argv = append(argv, "--mount", opt)
 	}

@@ -18,11 +18,19 @@
     dirs: Entry[];
     truncated: boolean;
   }
-  interface Props {
-    onadded: (id: string) => void;
-    onclose: () => void;
+  /** A choice of a folder for another purpose than a new repo. */
+  export interface Pick {
+    title: string;
+    verb: string;
+    /** Returns an error text, or null when the dialog can close. */
+    onpick: (path: string) => Promise<string | null>;
   }
-  let { onadded, onclose }: Props = $props();
+  interface Props {
+    onadded?: (id: string) => void;
+    onclose: () => void;
+    pick?: Pick;
+  }
+  let { onadded, onclose, pick }: Props = $props();
 
   let dlg: HTMLDialogElement;
   let list = $state<Listing | null>(null);
@@ -45,13 +53,23 @@
   async function add(path: string): Promise<void> {
     busy = true;
     error = "";
+    if (pick) {
+      const e = await pick.onpick(path);
+      busy = false;
+      if (e) {
+        error = e;
+      } else {
+        dlg.close();
+      }
+      return;
+    }
     const r = await send("/api/v1/repos", "POST", { path });
     busy = false;
     if (!r.ok) {
       error = await errorText(r);
       return;
     }
-    onadded(((await r.json()) as { id: string }).id);
+    onadded?.(((await r.json()) as { id: string }).id);
   }
 
   $effect(() => {
@@ -60,8 +78,8 @@
   });
 </script>
 
-<dialog bind:this={dlg} onclose={onclose} aria-label="Add a repo">
-  <h2>Add a repo</h2>
+<dialog bind:this={dlg} onclose={onclose} aria-label={pick?.title ?? "Add a repo"}>
+  <h2>{pick?.title ?? "Add a repo"}</h2>
   {#if list}
     <nav class="crumbs" aria-label="Path">
       {#each crumbs(list.home, list.path) as c, i (c.path)}
@@ -93,10 +111,10 @@
     <button onclick={() => dlg.close()}>Cancel</button>
     <button
       class="primary"
-      disabled={busy || !list || list.path === list.home || !!list.repo}
+      disabled={busy || !list || list.path === list.home || (!pick && !!list.repo)}
       onclick={() => list && add(list.path)}
     >
-      {#if list?.repo}Added already{:else}Add {list ? short(list.home, list.path) : ""}{/if}
+      {#if pick}{pick.verb} {list ? short(list.home, list.path) : ""}{:else if list?.repo}Added already{:else}Add {list ? short(list.home, list.path) : ""}{/if}
     </button>
   </div>
 </dialog>

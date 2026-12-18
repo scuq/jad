@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/scuq/aditor/internal/egress"
+	"github.com/scuq/aditor/internal/folder"
 	"github.com/scuq/aditor/internal/guestbin"
 	"github.com/scuq/aditor/internal/proto"
 	"github.com/scuq/aditor/internal/registry"
@@ -56,6 +57,10 @@ func (d *Daemon) Handler() http.Handler {
 	mux.HandleFunc("DELETE /v1/repos/{id}/logins/{agent}", d.hSetLogin)
 	mux.HandleFunc("GET /v1/login-kinds", d.hLoginKinds)
 	mux.HandleFunc("PUT /v1/repos/{id}/git-mode", d.hGitMode)
+	mux.HandleFunc("GET /v1/repos/{id}/folders", d.hFolders)
+	mux.HandleFunc("POST /v1/repos/{id}/folders", d.hGrantFolder)
+	mux.HandleFunc("DELETE /v1/repos/{id}/folders/{grant}", d.hRevokeFolder)
+	mux.HandleFunc("POST /v1/repos/{id}/folders/{grant}/extend", d.hExtendFolder)
 	mux.HandleFunc("GET /v1/repos/{id}/files", d.hListFiles)
 	mux.HandleFunc("GET /v1/repos/{id}/file", d.hReadFile)
 	mux.HandleFunc("GET /v1/repos/{id}/files/all", d.hAllFiles)
@@ -90,11 +95,11 @@ func writeErr(w http.ResponseWriter, err error) {
 		code = http.StatusNotFound
 	case errors.Is(err, registry.ErrBadPath), errors.Is(err, ErrBadKind), errors.Is(err, egress.ErrBadInput),
 		errors.Is(err, secret.ErrBadInput), errors.Is(err, ErrBadLogin), errors.Is(err, registry.ErrBadGitMode),
-		errors.Is(err, ErrFile):
+		errors.Is(err, ErrFile), errors.Is(err, folder.ErrRefused), errors.Is(err, folder.ErrBadInput):
 		code = http.StatusBadRequest
 	case errors.Is(err, egress.ErrNoRule), errors.Is(err, egress.ErrNoRequest),
 		errors.Is(err, secret.ErrNoSecret), errors.Is(err, secret.ErrNoGrant),
-		errors.Is(err, secret.ErrNoRequest):
+		errors.Is(err, secret.ErrNoRequest), errors.Is(err, folder.ErrNoGrant):
 		code = http.StatusNotFound
 	case errors.Is(err, ErrRunning), errors.Is(err, ErrNoGuest), errors.Is(err, ErrNoImage),
 		errors.Is(err, ErrNoLogin):
@@ -596,4 +601,67 @@ func (d *Daemon) hGitMode(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, repo)
+}
+
+func (d *Daemon) hFolders(w http.ResponseWriter, r *http.Request) {
+	if id, ok := d.repo(w, r); ok {
+		writeJSON(w, http.StatusOK, d.folders.Grants(id))
+	}
+}
+
+func (d *Daemon) hGrantFolder(w http.ResponseWriter, r *http.Request) {
+	id, ok := d.repo(w, r)
+	if !ok {
+		return
+	}
+	var in struct {
+		Path  string `json:"path"`
+		Write bool   `json:"write"`
+		For   string `json:"for"`
+	}
+	if err := readJSON(r, &in); err != nil {
+		writeErr(w, err)
+		return
+	}
+	ctx, cancel := opCtx(r)
+	defer cancel()
+	g, err := d.GrantFolder(ctx, id, in.Path, in.Write, in.For)
+	if err != nil {
+		writeErr(w, err)
+		return
+	}
+	writeJSON(w, http.StatusCreated, g)
+}
+
+func (d *Daemon) hRevokeFolder(w http.ResponseWriter, r *http.Request) {
+	id, ok := d.repo(w, r)
+	if !ok {
+		return
+	}
+	if err := d.folders.Revoke(id, r.PathValue("grant")); err != nil {
+		writeErr(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (d *Daemon) hExtendFolder(w http.ResponseWriter, r *http.Request) {
+	id, ok := d.repo(w, r)
+	if !ok {
+		return
+	}
+	var in struct {
+		For string `json:"for"`
+	}
+	if err := readJSON(r, &in); err != nil {
+		writeErr(w, err)
+		return
+	}
+	g, err := d.folders.Extend(id, r.PathValue("grant"), in.For)
+	if err != nil {
+		writeErr(w, err)
+		return
+	}
+	d.changed(TopicFolders + "/" + id)
+	writeJSON(w, http.StatusOK, g)
 }

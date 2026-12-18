@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 
+	"github.com/scuq/aditor/internal/folder"
 	"github.com/scuq/aditor/internal/guestbin"
 	"github.com/scuq/aditor/internal/podman"
 	"github.com/scuq/aditor/internal/registry"
@@ -50,6 +51,8 @@ func (d *Daemon) spec(r registry.Repo, name, image, home string) (podman.Spec, e
 		{Source: d.opt.Paths.Instance(r.ID), Dest: RunDir, ReadOnly: true},
 		{Volume: true, Source: HomeVolume(r.ID), Dest: home},
 		{Source: d.opt.Paths.Scratch(r.ID), Dest: ScratchDir},
+		// rslave: each later folder grant shows in the container that runs.
+		{Source: d.opt.Paths.Folders(r.ID), Dest: folder.Dir, ReadOnly: true, Propagation: "rslave"},
 	}
 	gm, err := gitMounts(r)
 	if err != nil {
