@@ -10,6 +10,7 @@ import (
 	"regexp"
 	"slices"
 	"strconv"
+	"strings"
 	"sync"
 	"unicode/utf8"
 
@@ -59,6 +60,8 @@ const (
 	chatModelsMax  = 32        // entries of the model list
 	chatStrMax     = 200       // one string of a model entry, in bytes
 	chatErrMax     = 500       // the error of a control response, in bytes
+	chatVerbsMax   = 100       // words of spinnerVerbs
+	chatVerbMax    = 60        // one word of spinnerVerbs, in bytes
 )
 
 // ownReq is a control request that the guest wrote itself.
@@ -118,6 +121,7 @@ func (c *chat) stateCopy() proto.ChatState {
 	defer c.mu.Unlock()
 	st := c.state
 	st.Models = slices.Clone(c.state.Models)
+	st.SpinnerVerbs = slices.Clone(c.state.SpinnerVerbs)
 	if st.Models == nil {
 		st.Models = []proto.ChatModelInfo{}
 	}
@@ -316,6 +320,12 @@ func (c *chat) ownResponse(raw json.RawMessage) (bool, []byte) {
 				Ultracode          bool   `json:"ultracode"`
 				UltracodeAvailable bool   `json:"ultracodeAvailable"`
 			} `json:"applied"`
+			Effective struct {
+				SpinnerVerbs struct {
+					Mode  string   `json:"mode"`
+					Verbs []string `json:"verbs"`
+				} `json:"spinnerVerbs"`
+			} `json:"effective"`
 		}
 		_ = json.Unmarshal(r.Response, &s) // a field of another type stays zero
 		if s.Applied.Model != "" {
@@ -326,6 +336,7 @@ func (c *chat) ownResponse(raw json.RawMessage) (bool, []byte) {
 		}
 		c.state.Ultracode = s.Applied.Ultracode
 		c.state.UltracodeAvailable = s.Applied.UltracodeAvailable
+		c.state.SpinnerMode, c.state.SpinnerVerbs = spinnerVerbs(s.Effective.SpinnerVerbs.Mode, s.Effective.SpinnerVerbs.Verbs)
 	case "mode":
 		c.state.Mode = req.value
 	case "model":
@@ -344,6 +355,30 @@ func (c *chat) ownResponse(raw json.RawMessage) (bool, []byte) {
 		return true, nil
 	}
 	return true, c.appendState(nil)
+}
+
+// spinnerVerbs checks the spinnerVerbs setting of claude: the words of the
+// working line, to append to the words of the view or to replace them. It
+// returns "" and nil if no word is usable.
+func spinnerVerbs(mode string, verbs []string) (string, []string) {
+	var out []string
+	for _, v := range verbs {
+		v = strings.TrimSpace(v)
+		if v == "" || len(v) > chatVerbMax || !utf8.ValidString(v) || slices.Contains(out, v) {
+			continue
+		}
+		out = append(out, v)
+		if len(out) == chatVerbsMax {
+			break
+		}
+	}
+	if len(out) == 0 {
+		return "", nil
+	}
+	if mode != "replace" {
+		mode = "append"
+	}
+	return mode, out
 }
 
 // noteInit keeps the model list and the mode of the answer to initialize.
@@ -392,14 +427,16 @@ func (c *chat) noteInit(raw json.RawMessage) {
 // appendState appends an aditor_state line with the state.
 func (c *chat) appendState(out []byte) []byte {
 	return appendJSONLine(out, struct {
-		Type               string `json:"type"`
-		Mode               string `json:"mode"`
-		Model              string `json:"model"`
-		ModelID            string `json:"model_id"`
-		Effort             string `json:"effort"`
-		Ultracode          bool   `json:"ultracode"`
-		UltracodeAvailable bool   `json:"ultracode_available"`
-	}{"aditor_state", c.state.Mode, c.state.Model, c.state.ModelID, c.state.Effort, c.state.Ultracode, c.state.UltracodeAvailable})
+		Type               string   `json:"type"`
+		Mode               string   `json:"mode"`
+		Model              string   `json:"model"`
+		ModelID            string   `json:"model_id"`
+		Effort             string   `json:"effort"`
+		Ultracode          bool     `json:"ultracode"`
+		UltracodeAvailable bool     `json:"ultracode_available"`
+		SpinnerMode        string   `json:"spinner_mode,omitempty"`
+		SpinnerVerbs       []string `json:"spinner_verbs,omitempty"`
+	}{"aditor_state", c.state.Mode, c.state.Model, c.state.ModelID, c.state.Effort, c.state.Ultracode, c.state.UltracodeAvailable, c.state.SpinnerMode, c.state.SpinnerVerbs})
 }
 
 // appendJSONLine appends v as compact JSON and a newline.

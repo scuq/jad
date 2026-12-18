@@ -43,7 +43,10 @@
     textMax,
     toBase64,
     toolSummary,
+    turnText,
+    workVerb,
   } from "./lib/chat";
+  import { prefs, toggleUsage } from "./lib/prefs.svelte";
   import type { TermSocket } from "./lib/term";
 
   interface Props {
@@ -77,6 +80,15 @@
   // The clock of the cache timer.
   let now = $state(Date.now());
   const cache = $derived(cacheState(chat.cache, chat.compacted, now));
+  // Each turn gets a new word for the working line.
+  let verb = $state(workVerb());
+  let wasBusy = false;
+  $effect(() => {
+    if (chat.busy && !wasBusy) {
+      verb = workVerb(Math.random(), chat.verbs);
+    }
+    wasBusy = chat.busy;
+  });
   const running = $derived(chat.agents.filter((a) => a.status === "running").length);
   const statusNames: Record<string, string> = {
     running: "running",
@@ -604,10 +616,14 @@
           {/if}
         </div>
       {:else}
-        <div class="note" class:bad={it.error}>{it.text}</div>
+        {#if it.usage}
+          <button class="note usage" title={prefs.usage === "tokens" ? "Show the cost" : "Show the tokens"} onclick={toggleUsage}>{turnText(it.usage, prefs.usage)}</button>
+        {:else}
+          <div class="note" class:bad={it.error}>{it.text}</div>
+        {/if}
       {/if}
     {/each}
-    {#if chat.busy && !chat.live}<div class="muted working">Claude is working…</div>{/if}
+    {#if chat.busy && !chat.live}<div class="muted working" title="Claude is working">{verb}…</div>{/if}
   </div>
   {#if exited !== null}
     <p class="banner">Claude ended with exit code {exited}.</p>
@@ -1061,6 +1077,17 @@
   .note {
     color: var(--fg-muted);
     font-size: 12px;
+  }
+  /* The usage line of a turn switches between tokens and cost on a click. */
+  .usage {
+    align-self: flex-start;
+    padding: 0;
+    border: 0;
+    background: none;
+    text-align: left;
+  }
+  .usage:hover {
+    color: var(--fg);
   }
   .working {
     font-size: 12px;

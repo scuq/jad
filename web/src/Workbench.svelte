@@ -8,7 +8,7 @@
   import { type EgressRequest, type Kind, kinds, type Repo, type SecretRequest, type SessionInfo } from "./lib/types";
   import NetworkPanel from "./NetworkPanel.svelte";
   import HostDrawer from "./HostDrawer.svelte";
-  import { type Layout, type Preset, parseLayout, presetOf, presets } from "./lib/layout";
+  import { type Layout, type Preset, clamp, parseLayout, presetOf, presets } from "./lib/layout";
   import { parseNames, sessionColor, sessionKind, sessionLabel } from "./lib/sessions";
   import Asterisk from "@lucide/svelte/icons/asterisk";
   import Braces from "@lucide/svelte/icons/braces";
@@ -122,6 +122,23 @@
   function toggleRail(): void {
     railMin = !railMin;
     localStorage.setItem("aditor.rail", railMin ? "min" : "full");
+  }
+
+  // The splitter keeps the repo list between 180 px and 480 px wide.
+  let railWidth = $state(clamp(Number.parseInt(localStorage.getItem("aditor.railWidth") ?? "", 10), 180, 480, 232));
+  function dragRail(e: PointerEvent): void {
+    const bar = e.currentTarget as HTMLElement;
+    bar.setPointerCapture(e.pointerId);
+    const move = (m: PointerEvent): void => {
+      railWidth = Math.round(Math.min(Math.max(m.clientX, 180), 480));
+    };
+    const up = (): void => {
+      bar.removeEventListener("pointermove", move);
+      bar.removeEventListener("pointerup", up);
+      localStorage.setItem("aditor.railWidth", String(railWidth));
+    };
+    bar.addEventListener("pointermove", move);
+    bar.addEventListener("pointerup", up);
   }
 
   // The host control drawer opens when a new request comes, and takes no focus.
@@ -594,7 +611,7 @@
   }
 </script>
 
-<div class="shell" class:railmin={railMin}>
+<div class="shell" class:railmin={railMin} style:--rail-width="{railWidth}px">
   <header class="top">
     <img class="logo" src="/favicon.svg" alt="" width="22" height="22" />
     <strong class="brand">aditor</strong>
@@ -639,7 +656,7 @@
       <div class="rrow" class:selected={r.id === selected}>
       <button class="repo" class:selected={r.id === selected} onclick={() => select(r.id)} title="{r.name}: {st.text}. {r.path}">
         <span class="ricon">
-          <FolderGit2 size={16} />
+          {#if railMin}<span class="initial">{(r.name.match(/[\p{L}\p{N}]/u)?.[0] ?? "?").toUpperCase()}</span>{:else}<FolderGit2 size={16} />{/if}
           <span class="dot {st.cls}" aria-hidden="true"></span>
         </span>
         {#if !railMin}
@@ -671,6 +688,9 @@
       <button class="icon addmin" title="Add repo" aria-label="Add repo" onclick={() => (adding = true)}><Plus size={16} /></button>
     {/if}
   </nav>
+  {#if !railMin}
+    <div class="railsplit" role="separator" aria-orientation="vertical" aria-label="Width of the repo list" title="Drag to resize, double-click for the default width" onpointerdown={dragRail} ondblclick={() => { railWidth = 232; localStorage.removeItem("aditor.railWidth"); }}></div>
+  {/if}
 
   <section class="work">
     {#if repo}
@@ -932,7 +952,7 @@
 <style>
   .shell {
     display: grid;
-    grid-template: "top top" auto "rail work" 1fr "status status" auto / 232px 1fr;
+    grid-template: "top top" auto "rail work" 1fr "status status" auto / var(--rail-width, 232px) 1fr;
     height: 100dvh;
   }
   .shell.railmin {
@@ -989,6 +1009,19 @@
   }
   .hostbtn.on {
     background: var(--hover);
+  }
+  /* The splitter lies over the right edge of the repo list. */
+  .railsplit {
+    grid-area: rail;
+    justify-self: end;
+    z-index: 1;
+    width: 4px;
+    margin-right: -2px;
+    cursor: col-resize;
+    transition: background-color var(--ease);
+  }
+  .railsplit:hover {
+    background: var(--accent);
   }
   .rail {
     grid-area: rail;
@@ -1069,9 +1102,31 @@
   .racts .danger:not(:disabled):hover {
     color: var(--error);
   }
-  .railmin .repo {
+  /* The collapsed rail has no row actions, so no row reserves room for
+     them; the selector outranks the padding rules of the rows above. */
+  .railmin .rrow .repo {
     justify-content: center;
     padding: 0;
+  }
+  /* The collapsed rail shows the first letter of the repo name, so the
+     rows differ without a hover. */
+  .initial {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 24px;
+    height: 24px;
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    font-size: 13px;
+    font-weight: 600;
+    line-height: 1;
+  }
+  .repo.selected .initial {
+    border-color: var(--accent);
+  }
+  .rrow.selected .ricon .dot {
+    border-color: var(--selection);
   }
   .repo:hover {
     background: var(--hover);

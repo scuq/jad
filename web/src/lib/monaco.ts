@@ -93,6 +93,10 @@ export function create(host: HTMLElement): monaco.editor.IStandaloneCodeEditor {
         "editorWidget.background": token("--chrome"),
         "editorWidget.border": token("--border"),
         "scrollbarSlider.background": `${token("--scrollbar")}80`,
+        // Monaco draws the vertical scrollbar over the text; an opaque
+        // overview ruler under it keeps long lines from showing through.
+        "editorOverviewRuler.background": token("--bg"),
+        "editorOverviewRuler.border": token("--border"),
         "editorGutter.background": token("--bg"),
         "editor.lineHighlightBorder": token("--active-line"),
         "editorLineNumber.activeForeground": token("--fg-bright"),

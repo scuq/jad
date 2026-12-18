@@ -28,6 +28,9 @@ import {
   textMax,
   toBase64,
   toolSummary,
+  turnText,
+  workVerb,
+  workVerbs,
 } from "./chat";
 
 // The output of claude -p in the spike of F038 (docs/spikes.md).
@@ -160,7 +163,11 @@ describe("chat", () => {
       }),
     );
     expect(st.items[0]).toMatchObject({ answer: "gone" });
-    expect(st.items[1]).toEqual({ kind: "note", text: "1.5 s · $0.0100" });
+    expect(st.items[1]).toEqual({
+      kind: "note",
+      text: "1.5 s · $0.0100",
+      usage: { secs: "1.5 s", cost: 0.01, tokens: undefined },
+    });
   });
 
   it("skips lines that are not JSON objects and cuts long results", () => {
@@ -739,5 +746,45 @@ describe("prompt cache", () => {
     expect(st.cache).toEqual({ ttlMs: 300_000, at: Date.parse("2026-12-18T10:00:00Z") });
     applyLine(st, msg({}, 500));
     expect(st.cache?.ttlMs).toBe(300_000);
+  });
+});
+
+describe("turnText", () => {
+  const u = { secs: "27.5 s", cost: 0.1821, tokens: { in: 45210, out: 812 } };
+  it("shows tokens or cost", () => {
+    expect(turnText(u, "tokens")).toBe("27.5 s · 45.2k in · 812 out");
+    expect(turnText(u, "cost")).toBe("27.5 s · $0.1821");
+  });
+  it("falls back to the value that is there", () => {
+    expect(turnText({ secs: "1 s", cost: 0.01 }, "tokens")).toBe("1 s · $0.0100");
+    expect(turnText({ secs: "1 s", tokens: { in: 5, out: 2 } }, "cost")).toBe("1 s · 5 in · 2 out");
+  });
+});
+
+describe("workVerb", () => {
+  it("picks a word from the list for each number", () => {
+    expect(workVerb(0)).toBe(workVerbs[0]);
+    expect(workVerb(0.999999)).toBe(workVerbs[workVerbs.length - 1]);
+    expect(workVerb(1)).toBe(workVerbs[workVerbs.length - 1]);
+  });
+  it("takes the spinnerVerbs setting of Claude", () => {
+    expect(workVerb(0.99, { mode: "replace", words: ["Zorping", "Blipping"] })).toBe("Blipping");
+    expect(workVerb(0, { mode: "replace", words: ["Zorping", "Blipping"] })).toBe("Zorping");
+    expect(workVerb(0.999, { mode: "append", words: ["Zorping"] })).toBe("Zorping");
+    expect(workVerb(0, { mode: "append", words: ["Zorping"] })).toBe(workVerbs[0]);
+  });
+  it("reads the setting from an aditor_state line", () => {
+    const st = newChat();
+    applyLine(
+      st,
+      JSON.stringify({
+        type: "aditor_state",
+        spinner_mode: "replace",
+        spinner_verbs: ["Zorping", 3, ""],
+      }),
+    );
+    expect(st.verbs).toEqual({ mode: "replace", words: ["Zorping"] });
+    applyLine(st, JSON.stringify({ type: "aditor_state" }));
+    expect(st.verbs).toBeNull();
   });
 });

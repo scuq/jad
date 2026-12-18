@@ -5,9 +5,11 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -576,5 +578,40 @@ func TestChatStateMethod(t *testing.T) {
 	raw, _ = json.Marshal(proto.SessionRef{ID: sh.ID})
 	if _, err := s.call(proto.MChatState, raw); err == nil || !strings.Contains(err.Error(), "is no chat") {
 		t.Fatalf("shell session: %v", err)
+	}
+}
+
+func TestChatSpinnerVerbs(t *testing.T) {
+	c, _ := initChat(t)
+	line := []byte(`{"type":"control_response","response":{"subtype":"success","request_id":"x","response":{"applied":{"model":"claude-haiku-5-5","effort":"medium"},"effective":{"spinnerVerbs":{"mode":"replace","verbs":["Zorping"," Blipping ","","Zorping"]}}}}}`)
+	out := outLines(t, c.output(ownLine(t, line, "aditor-2")))
+	if len(out) != 1 {
+		t.Fatalf("settings answer gave %q", out)
+	}
+	jsonEqual(t, []byte(out[0]), `{"type":"aditor_state","mode":"default","model":"","model_id":"claude-haiku-5-5","effort":"medium","ultracode":false,"ultracode_available":false,"spinner_mode":"replace","spinner_verbs":["Zorping","Blipping"]}`)
+	st := c.stateCopy()
+	st.SpinnerVerbs[0] = "x"
+	if c.stateCopy().SpinnerVerbs[0] == "x" {
+		t.Fatal("the state copy shares the verbs")
+	}
+}
+
+func TestSpinnerVerbsLimits(t *testing.T) {
+	if m, v := spinnerVerbs("replace", []string{" ", ""}); m != "" || v != nil {
+		t.Fatalf("no usable word gave %q %q", m, v)
+	}
+	if m, _ := spinnerVerbs("other", []string{"Zorping"}); m != "append" {
+		t.Fatalf("an unknown mode gave %q", m)
+	}
+	many := make([]string, 0, chatVerbsMax+10)
+	for i := range chatVerbsMax + 10 {
+		many = append(many, fmt.Sprintf("W%d", i))
+	}
+	many = append(many, strings.Repeat("x", chatVerbMax+1), "\xff")
+	if _, v := spinnerVerbs("append", many); len(v) != chatVerbsMax {
+		t.Fatalf("got %d words", len(v))
+	}
+	if _, v := spinnerVerbs("append", []string{strings.Repeat("x", chatVerbMax+1), "\xff", "Ok"}); !slices.Equal(v, []string{"Ok"}) {
+		t.Fatalf("got %q", v)
 	}
 }

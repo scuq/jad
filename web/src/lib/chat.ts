@@ -41,7 +41,7 @@ export interface FileChip {
 export type ChatItem =
   | { kind: "user"; text: string; files?: FileChip[] }
   | { kind: "text"; text: string; live?: boolean }
-  | { kind: "note"; text: string; error?: boolean }
+  | { kind: "note"; text: string; error?: boolean; usage?: TurnUsage }
   | ToolItem
   | PermItem;
 
@@ -86,6 +86,8 @@ export interface ChatState {
   effort: string;
   ultracode: boolean;
   ultracodeAvailable: boolean;
+  /** The words of the working line, from the spinnerVerbs setting of Claude. */
+  verbs: { mode: "append" | "replace"; words: string[] } | null;
   /** The message that streams now, and the index of its text item. An index,
    * not the item: the view keeps the state in a proxy. */
   live: { msg: string; at: number } | null;
@@ -105,6 +107,7 @@ export function newChat(): ChatState {
     modelValue: "",
     effort: "",
     ultracode: false,
+    verbs: null,
     ultracodeAvailable: false,
     live: null,
     agents: [],
@@ -121,6 +124,8 @@ export interface ChatSettings {
   effort?: unknown;
   ultracode?: unknown;
   ultracode_available?: unknown;
+  spinner_mode?: unknown;
+  spinner_verbs?: unknown;
 }
 
 /** Copies the settings of the guest into the state. An empty value keeps the old one. */
@@ -131,6 +136,11 @@ export function applySettings(st: ChatState, v: ChatSettings): void {
   st.effort = str(v.effort) || st.effort;
   st.ultracode = v.ultracode === true;
   st.ultracodeAvailable = v.ultracode_available === true;
+  const words = Array.isArray(v.spinner_verbs)
+    ? v.spinner_verbs.filter((w): w is string => typeof w === "string" && w !== "")
+    : [];
+  st.verbs =
+    words.length > 0 ? { mode: v.spinner_mode === "replace" ? "replace" : "append", words } : null;
 }
 
 /** The longest tool result that the view keeps; the rest is cut. */
@@ -657,7 +667,25 @@ export function applyLine(st: ChatState, line: string): void {
       const secs =
         typeof m.duration_ms === "number" ? `${(m.duration_ms / 1000).toFixed(1)} s` : "";
       if (secs) {
-        st.items.push({ kind: "note", text: `${secs}${cost}` });
+        const u = obj(m.usage);
+        const n = (k: string): number => (typeof u?.[k] === "number" ? (u[k] as number) : 0);
+        st.items.push({
+          kind: "note",
+          text: `${secs}${cost}`,
+          usage: {
+            secs,
+            cost: typeof m.total_cost_usd === "number" ? m.total_cost_usd : undefined,
+            tokens: u
+              ? {
+                  in:
+                    n("input_tokens") +
+                    n("cache_creation_input_tokens") +
+                    n("cache_read_input_tokens"),
+                  out: n("output_tokens"),
+                }
+              : undefined,
+          },
+        });
       }
       return;
     }
@@ -785,6 +813,8 @@ export interface ChatInfo {
   effort: string;
   ultracode: boolean;
   ultracode_available: boolean;
+  spinner_mode?: string;
+  spinner_verbs?: string[];
   models: ChatModel[];
   claude_id?: string;
 }
@@ -1012,6 +1042,31 @@ export function agentModel(a: AgentInfo, chatModel: string): string {
   return a.workflow ? "" : chatModel ? `${chatModel} (as the chat)` : "the model of the chat";
 }
 
+/** The time, cost, and tokens of one turn, from its result line. */
+export interface TurnUsage {
+  secs: string;
+  cost?: number;
+  /** The input tokens count the cache writes and reads too. */
+  tokens?: { in: number; out: number };
+}
+
+/** What the line under a turn shows besides the time. */
+export type UsageShow = "tokens" | "cost";
+
+function count(n: number): string {
+  return n >= 1000 ? `${(n / 1000).toFixed(1)}k` : String(n);
+}
+
+/**
+ * The line under a turn, as "27.5 s · 45.2k in · 1.3k out" or as
+ * "27.5 s · $0.1821". It falls back to the other value if one is missing.
+ */
+export function turnText(u: TurnUsage, show: UsageShow): string {
+  const tokens = u.tokens ? ` · ${count(u.tokens.in)} in · ${count(u.tokens.out)} out` : "";
+  const cost = u.cost !== undefined ? ` · $${u.cost.toFixed(4)}` : "";
+  return u.secs + (show === "tokens" ? tokens || cost : cost || tokens);
+}
+
 /** A short line with the usage of an agent, as "18.3k tokens · 2 tools · 1.2 s". */
 export function agentUsage(a: AgentInfo): string {
   const out: string[] = [];
@@ -1025,4 +1080,47 @@ export function agentUsage(a: AgentInfo): string {
     out.push(a.ms >= 60_000 ? `${Math.round(a.ms / 60_000)} min` : `${(a.ms / 1000).toFixed(1)} s`);
   }
   return out.join(" · ");
+}
+
+/** The words of the working line; the chat picks one for each turn. */
+export const workVerbs = [
+  "Brewing",
+  "Chewing",
+  "Concocting",
+  "Conjuring",
+  "Cooking",
+  "Crunching",
+  "Doodling",
+  "Fiddling",
+  "Finagling",
+  "Hatching",
+  "Juggling",
+  "Mulling",
+  "Musing",
+  "Noodling",
+  "Percolating",
+  "Pondering",
+  "Puzzling",
+  "Ruminating",
+  "Scheming",
+  "Simmering",
+  "Spelunking",
+  "Stewing",
+  "Tinkering",
+  "Untangling",
+  "Whittling",
+  "Wrangling",
+] as const;
+
+/**
+ * Returns a word for the working line; r is a number from 0 up to 1. The
+ * spinnerVerbs setting of Claude adds its words to the list or replaces it.
+ */
+export function workVerb(r: number = Math.random(), verbs: ChatState["verbs"] = null): string {
+  const list: readonly string[] = !verbs
+    ? workVerbs
+    : verbs.mode === "replace"
+      ? verbs.words
+      : [...workVerbs, ...verbs.words];
+  return list[Math.min(Math.floor(r * list.length), list.length - 1)] ?? "Working";
 }
