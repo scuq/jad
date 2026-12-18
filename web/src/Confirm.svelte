@@ -1,12 +1,15 @@
 <script lang="ts">
+  import type { Snippet } from "svelte";
+
   interface Props {
     title: string;
     text: string;
     action: string;
     onconfirm: () => void;
     oncancel: () => void;
+    children?: Snippet;
   }
-  let { title, text, action, onconfirm, oncancel }: Props = $props();
+  let { title, text, action, onconfirm, oncancel, children }: Props = $props();
   let dlg: HTMLDialogElement;
 
   $effect(() => {
@@ -18,6 +21,7 @@
 <dialog bind:this={dlg} onclose={oncancel}>
   <h2>{title}</h2>
   <p>{text}</p>
+  {@render children?.()}
   <div class="buttons">
     <button onclick={() => dlg.close()}>Cancel</button>
     <button class="danger" onclick={onconfirm}>{action}</button>

@@ -6,7 +6,7 @@ aditor runs Claude Code, Codex, and a shell in one rootless podman container per
 The daemon, containers, terminals, and egress proxy work from the command line.
 A container reaches the network only through the daemon, with rules that end.
 The web interface on `127.0.0.1:7433` has a PAM password login, the repos, and their terminals.
-The folder browser, the network panel, the editor, and secrets come next.
+The network panel, the editor, and secrets come next.
 Build the image with `aditor image build` first.
 
 ## Usage
@@ -43,7 +43,7 @@ Build the image with `aditor image build` first.
 
 **aditor** **version**
 
-*repo* is a repo ID or the directory of a repo.
+*repo* is a repo ID, the name of one repo, or the directory of a repo.
 *life* is `5m`, `15m`, `1h`, `stop`, or `permanent`.
 
 ## Description
@@ -137,6 +137,12 @@ The page has a rail with all repos and the state of their containers.
 For the selected repo, it shows a tab for each session and starts a new `shell`, `claude`, or `codex` session.
 A switch to another repo or tab keeps each terminal and its scrollback in the page.
 Stop asks for a confirmation, because each session in the container ends.
+
+Add repo opens a folder dialog below the home directory.
+It shows only directories and marks each git repo and each repo that aditor knows.
+It follows a symlink only to a directory below the home directory.
+Remove is possible for a stopped repo and asks for a confirmation.
+An option of that dialog also removes the home volume and the scratch directory.
 
 ### Stop and start
 

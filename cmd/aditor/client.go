@@ -79,11 +79,34 @@ func (c *client) do(method, path string, in, out any) error {
 }
 
 // repoID accepts a repo ID or the directory of a repo.
+// repoID turns a directory or a repo name into a repo ID. An ID, a name
+// of two repos, or an unknown name stays as it is, and the daemon answers.
 func repoID(arg string) string {
 	if st, err := os.Stat(arg); err == nil && st.IsDir() {
 		if id, _, err := registry.Identity(arg); err == nil {
 			return id
 		}
+	}
+	p, err := paths.Resolve()
+	if err != nil {
+		return arg
+	}
+	var list []daemon.RepoStatus
+	if newClient(p.DaemonSocket()).do("GET", "/v1/repos", nil, &list) != nil {
+		return arg
+	}
+	id, n := arg, 0
+	for _, r := range list {
+		if r.ID == arg {
+			return arg
+		}
+		if r.Name == arg {
+			id = r.ID
+			n++
+		}
+	}
+	if n == 1 {
+		return id
 	}
 	return arg
 }

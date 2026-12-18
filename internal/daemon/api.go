@@ -38,6 +38,7 @@ func (d *Daemon) Handler() http.Handler {
 	mux.HandleFunc("POST /v1/repos/{id}/egress/rules", d.hAllow)
 	mux.HandleFunc("DELETE /v1/repos/{id}/egress/rules/{rule}", d.hRevoke)
 	mux.HandleFunc("GET /v1/repos/{id}/egress/log", d.hEgressLog)
+	mux.HandleFunc("GET /v1/fs", d.hFS)
 	mux.HandleFunc("GET /v1/egress/requests", d.hRequests)
 	mux.HandleFunc("POST /v1/egress/requests/{req}", d.hAnswer)
 	return http.MaxBytesHandler(mux, 64<<10)
@@ -235,6 +236,15 @@ func (d *Daemon) hEgressLog(w http.ResponseWriter, r *http.Request) {
 	if id, ok := d.repo(w, r); ok {
 		writeJSON(w, http.StatusOK, d.egress.Log(id))
 	}
+}
+
+func (d *Daemon) hFS(w http.ResponseWriter, r *http.Request) {
+	l, err := d.ListDir(r.URL.Query().Get("path"))
+	if err != nil {
+		writeErr(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, l)
 }
 
 func (d *Daemon) hRequests(w http.ResponseWriter, _ *http.Request) {

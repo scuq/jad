@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onMount, untrack } from "svelte";
+  import AddRepo from "./AddRepo.svelte";
   import Confirm from "./Confirm.svelte";
   import { errorText, send } from "./lib/auth";
   import { Realtime } from "./lib/realtime";
@@ -27,6 +28,9 @@
   let busy = $state("");
   let kind = $state<Kind>("shell");
   let confirmStop = $state<Repo | null>(null);
+  let confirmRemove = $state<Repo | null>(null);
+  let removeVolumes = $state(false);
+  let adding = $state(false);
 
   const rt = new Realtime(`wss://${location.host}/ws`, (up) => {
     eventsUp = up;
@@ -119,11 +123,16 @@
     }
   });
 
-  async function act(label: string, path: string, body?: unknown): Promise<Response | null> {
+  async function act(
+    label: string,
+    path: string,
+    body?: unknown,
+    method = "POST",
+  ): Promise<Response | null> {
     busy = label;
     notice = "";
     try {
-      const r = await send(path, "POST", body);
+      const r = await send(path, method, body);
       if (!r.ok) {
         notice = `${label}: ${await errorText(r)}`;
         return null;
@@ -141,6 +150,17 @@
   async function stop(r: Repo): Promise<void> {
     confirmStop = null;
     await act(`Stop ${r.name}`, `/api/v1/repos/${r.id}/stop`);
+  }
+
+  async function remove(r: Repo, volumes: boolean): Promise<void> {
+    confirmRemove = null;
+    removeVolumes = false;
+    await act(`Remove ${r.name}`, `/api/v1/repos/${r.id}${volumes ? "?volumes=true" : ""}`, undefined, "DELETE");
+  }
+
+  function added(id: string): void {
+    adding = false;
+    select(id);
   }
 
   async function newSession(): Promise<void> {
@@ -183,8 +203,9 @@
         <span class="state {st.cls}">{st.text}</span>
       </button>
     {:else}
-      <p class="muted pad">No repo is registered. Run <code>aditor add DIR</code>.</p>
+      <p class="muted pad">No repo is registered.</p>
     {/each}
+    <button class="add" onclick={() => (adding = true)}>Add repo</button>
   </nav>
 
   <section class="work">
@@ -196,6 +217,7 @@
         {#if repo.state === "running"}
           <button disabled={busy !== ""} onclick={() => (confirmStop = repo ?? null)}>Stop</button>
         {:else}
+          <button disabled={busy !== ""} onclick={() => (confirmRemove = repo ?? null)}>Remove</button>
           <button disabled={busy !== ""} onclick={() => repo && start(repo)}>Start</button>
         {/if}
       </div>
@@ -265,6 +287,29 @@
   />
 {/if}
 
+{#if confirmRemove}
+  {@const r = confirmRemove}
+  <Confirm
+    title="Remove {r.name} from aditor?"
+    text="The directory {r.path} and its files stay. aditor forgets the repo and its egress rules."
+    action={removeVolumes ? "Remove and delete data" : "Remove repo"}
+    onconfirm={() => remove(r, removeVolumes)}
+    oncancel={() => {
+      confirmRemove = null;
+      removeVolumes = false;
+    }}
+  >
+    <label class="check">
+      <input type="checkbox" bind:checked={removeVolumes} />
+      Also delete the home volume aditor-home-{r.id} (the agent logins, shell history, and caches) and the scratch directory.
+    </label>
+  </Confirm>
+{/if}
+
+{#if adding}
+  <AddRepo onadded={added} onclose={() => (adding = false)} />
+{/if}
+
 <style>
   .shell {
     display: grid;
@@ -303,6 +348,15 @@
   }
   .state {
     font-size: 12px;
+  }
+  .add {
+    margin: var(--space-2);
+    width: calc(100% - 2 * var(--space-2));
+  }
+  .check {
+    display: flex;
+    gap: var(--space-2);
+    align-items: flex-start;
   }
   .work {
     grid-area: work;
@@ -385,8 +439,5 @@
   }
   .error {
     color: var(--error);
-  }
-  code {
-    font-family: var(--font-code);
   }
 </style>

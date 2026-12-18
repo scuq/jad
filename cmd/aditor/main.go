@@ -48,7 +48,7 @@ LIFE is 5m, 15m, 1h, stop (until the container stops), or permanent.
 
   version                    print the version
 
-REPO is a repo ID or the directory of a repo.
+REPO is a repo ID, the name of one repo, or the directory of a repo.
 `
 
 func main() { os.Exit(run(os.Args[1:])) }
