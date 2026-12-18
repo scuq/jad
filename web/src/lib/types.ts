@@ -7,7 +7,23 @@ export interface Repo {
   container?: string;
   guest: { connected: boolean; version?: string };
   logins?: Record<string, Login>;
+  git_mode?: string;
+  /** The git mode of the container, if one exists. */
+  run_git_mode?: string;
 }
+
+/** The git modes, from the least access to the most. */
+export const gitModes = [
+  { mode: "read-only", text: "The container reads .git and cannot commit." },
+  {
+    mode: "guarded",
+    text: "The container commits, but .git/hooks and .git/config are read-only, so no hook that it writes runs on the host.",
+  },
+  {
+    mode: "read-write",
+    text: "The container changes all of .git, also the hooks that git on the host runs.",
+  },
+] as const;
 
 /** The secret that holds the login of an agent in a repo. */
 export interface Login {

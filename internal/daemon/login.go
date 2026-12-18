@@ -88,3 +88,14 @@ func (d *Daemon) loginEnv(r registry.Repo, agent string) ([]string, string, erro
 	clear(v)
 	return []string{e}, l.Secret, nil
 }
+
+// SetGitMode sets the git mode of the repo. It applies at the next start of
+// the container.
+func (d *Daemon) SetGitMode(id string, m registry.GitMode) (registry.Repo, error) {
+	r, err := d.reg.SetGitMode(id, m)
+	d.record("user", "repo.gitmode", id, map[string]any{"mode": m}, err)
+	if err == nil {
+		d.changed(TopicRepos)
+	}
+	return r, err
+}

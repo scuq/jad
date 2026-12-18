@@ -55,6 +55,7 @@ func (d *Daemon) Handler() http.Handler {
 	mux.HandleFunc("PUT /v1/repos/{id}/logins/{agent}", d.hSetLogin)
 	mux.HandleFunc("DELETE /v1/repos/{id}/logins/{agent}", d.hSetLogin)
 	mux.HandleFunc("GET /v1/login-kinds", d.hLoginKinds)
+	mux.HandleFunc("PUT /v1/repos/{id}/git-mode", d.hGitMode)
 	mux.HandleFunc("GET /v1/repos/{id}/files", d.hListFiles)
 	mux.HandleFunc("GET /v1/repos/{id}/file", d.hReadFile)
 	mux.HandleFunc("GET /v1/repos/{id}/files/all", d.hAllFiles)
@@ -88,7 +89,7 @@ func writeErr(w http.ResponseWriter, err error) {
 	case errors.Is(err, registry.ErrNotFound), errors.Is(err, ErrNoSession):
 		code = http.StatusNotFound
 	case errors.Is(err, registry.ErrBadPath), errors.Is(err, ErrBadKind), errors.Is(err, egress.ErrBadInput),
-		errors.Is(err, secret.ErrBadInput), errors.Is(err, ErrBadLogin),
+		errors.Is(err, secret.ErrBadInput), errors.Is(err, ErrBadLogin), errors.Is(err, registry.ErrBadGitMode),
 		errors.Is(err, ErrFile):
 		code = http.StatusBadRequest
 	case errors.Is(err, egress.ErrNoRule), errors.Is(err, egress.ErrNoRequest),
@@ -575,4 +576,24 @@ func (d *Daemon) hGitHead(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, h)
+}
+
+func (d *Daemon) hGitMode(w http.ResponseWriter, r *http.Request) {
+	id, ok := d.repo(w, r)
+	if !ok {
+		return
+	}
+	var in struct {
+		Mode registry.GitMode `json:"mode"`
+	}
+	if err := readJSON(r, &in); err != nil {
+		writeErr(w, err)
+		return
+	}
+	repo, err := d.SetGitMode(id, in.Mode)
+	if err != nil {
+		writeErr(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, repo)
 }

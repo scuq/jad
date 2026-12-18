@@ -81,6 +81,7 @@ func (d *Daemon) spec(r registry.Repo, name, image, home string) (podman.Spec, e
 			podman.LabelRepo:    r.ID,
 			podman.LabelPath:    r.Path,
 			podman.LabelGuest:   guestbin.Hash(),
+			podman.LabelGitMode: string(r.GitMode.Effective()),
 		},
 		PidsLimit: 4096,
 		Memory:    r.Memory,
@@ -100,13 +101,13 @@ func gitMounts(r registry.Repo) ([]podman.Mount, error) {
 	if err != nil {
 		return nil, err
 	}
-	switch r.GitMode {
+	switch r.GitMode.Effective() {
 	case registry.GitReadWrite:
 		return nil, nil
 	case registry.GitReadOnly:
 		return []podman.Mount{{Source: dotgit, Dest: WorkDir + "/.git", ReadOnly: true}}, nil
 	}
-	// Guarded, also for an unknown mode. git creates hooks/ in each new
+	// Guarded. git creates hooks/ in each new
 	// repo. Without it, the agent could make the directory.
 	hooks := filepath.Join(dotgit, "hooks")
 	if err := os.MkdirAll(hooks, 0o755); err != nil {

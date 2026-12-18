@@ -256,3 +256,41 @@ func Slug(name string) string {
 	}
 	return s
 }
+
+// ErrBadGitMode reports a git mode that is not read-only, guarded, or
+// read-write.
+var ErrBadGitMode = errors.New("bad git mode")
+
+// GitModes are the git modes, from the least access to the most.
+var GitModes = []GitMode{GitReadOnly, GitGuarded, GitReadWrite}
+
+// Effective returns the mode that the container gets: guarded for an
+// unknown mode.
+func (m GitMode) Effective() GitMode {
+	if slices.Contains(GitModes, m) {
+		return m
+	}
+	return GitGuarded
+}
+
+// SetGitMode sets the git mode of the repo. It applies at the next start.
+func (s *Store) SetGitMode(id string, m GitMode) (Repo, error) {
+	if !slices.Contains(GitModes, m) {
+		return Repo{}, fmt.Errorf("%w: %q (use read-only, guarded, or read-write)", ErrBadGitMode, m)
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	r, ok := s.repos[id]
+	if !ok {
+		return Repo{}, ErrNotFound
+	}
+	old := r.GitMode
+	r.GitMode = m
+	s.repos[id] = r
+	if err := s.save(); err != nil {
+		r.GitMode = old
+		s.repos[id] = r
+		return Repo{}, err
+	}
+	return r, nil
+}

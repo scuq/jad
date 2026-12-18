@@ -15,6 +15,7 @@ const (
 	LabelRepo    = "io.aditor.repo"    // the repo ID
 	LabelPath    = "io.aditor.path"    // the repo path, for a human who reads podman ps
 	LabelGuest   = "io.aditor.guest"   // the hash of the guest binary
+	LabelGitMode = "io.aditor.gitmode" // the git mode at the creation of the container
 	LabelRecipe  = "io.aditor.recipe"  // on the image: the hash of the image recipe
 )
 

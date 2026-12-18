@@ -11,6 +11,7 @@
   import Editor from "./Editor.svelte";
   import Palette, { type Item } from "./Palette.svelte";
   import SearchDialog from "./SearchDialog.svelte";
+  import RepoSettings from "./RepoSettings.svelte";
   import SecretsPanel from "./SecretsPanel.svelte";
   import TermView from "./TermView.svelte";
 
@@ -39,7 +40,7 @@
   let adding = $state(false);
   let requests = $state<EgressRequest[]>([]);
   let secretRequests = $state<SecretRequest[]>([]);
-  let view = $state<"terminals" | "editor" | "network" | "secrets">("terminals");
+  let view = $state<"terminals" | "editor" | "network" | "secrets" | "settings">("terminals");
   // The repos with an editor. An editor stays while its repo runs, so its
   // tabs keep their text and their changes across switches.
   let editors = $state<string[]>([]);
@@ -251,7 +252,7 @@
   function commandList(): (Item & { run: () => void })[] {
     const out: (Item & { run: () => void })[] = [];
     const add = (id: string, label: string, run: () => void, detail?: string) => out.push({ id, label, detail, run });
-    for (const v of ["terminals", "editor", "network", "secrets"] as const) {
+    for (const v of ["terminals", "editor", "network", "secrets", "settings"] as const) {
       add(`view.${v}`, `View: ${v[0]?.toUpperCase()}${v.slice(1)}`, () => (view = v));
     }
     for (const r of repos) {
@@ -355,6 +356,7 @@
           <button role="tab" aria-selected={view === "editor"} class:on={view === "editor"} onclick={() => (view = "editor")}>Editor</button>
           <button role="tab" aria-selected={view === "network"} class:on={view === "network"} onclick={() => (view = "network")}>Network</button>
           <button role="tab" aria-selected={view === "secrets"} class:on={view === "secrets"} onclick={() => (view = "secrets")}>Secrets</button>
+          <button role="tab" aria-selected={view === "settings"} class:on={view === "settings"} onclick={() => (view = "settings")}>Settings</button>
         </div>
         <button title="Ctrl-Shift-P" onclick={commands}>Commands</button>
         {#if repo.state === "running"}
@@ -403,6 +405,9 @@
     {/if}
     {#if repo && view === "secrets"}
       <div class="network"><SecretsPanel {rt} {repo} {repos} /></div>
+    {/if}
+    {#if repo && view === "settings"}
+      <div class="network"><RepoSettings {repo} /></div>
     {/if}
     <div class="panes" class:hidden={view !== "terminals"}>
       {#each opened as o (`${o.repo}/${o.session}`)}

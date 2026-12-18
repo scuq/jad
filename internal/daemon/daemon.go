@@ -451,6 +451,9 @@ type RepoStatus struct {
 	State     string      `json:"state"` // stopped, or the podman state of the container
 	Container string      `json:"container,omitempty"`
 	Guest     GuestStatus `json:"guest"`
+	// RunGitMode is the git mode of the container, if one exists. It
+	// differs from GitMode after a change until the next start.
+	RunGitMode registry.GitMode `json:"run_git_mode,omitempty"`
 }
 
 // Status returns all repos with the state of their containers.
@@ -468,6 +471,7 @@ func (d *Daemon) Status(ctx context.Context) ([]RepoStatus, error) {
 		st := RepoStatus{Repo: r, State: "stopped"}
 		if c, ok := byName[ContainerName(r)]; ok && c.Labels[podman.LabelRepo] == r.ID {
 			st.State, st.Container = c.State, c.Name
+			st.RunGitMode = registry.GitMode(c.Labels[podman.LabelGitMode])
 		}
 		d.mu.Lock()
 		in := d.inst[r.ID]

@@ -6,7 +6,7 @@ aditor runs Claude Code, Codex, and a shell in one rootless podman container per
 The daemon, containers, egress proxy, secrets, and agent logins work from the command line.
 A container reaches the network and the secrets only through the daemon, with rules and grants that end.
 The web interface on `127.0.0.1:7433` shows repos, terminals, an editor with git changes, network rules, and secrets.
-Host folders, git modes, and previews come next.
+Host folders and previews come next.
 Build the image with `aditor image build` first.
 
 ## Usage
@@ -63,6 +63,8 @@ Build the image with `aditor image build` first.
 
 **aditor** **login** **rm** *repo* *agent*
 
+**aditor** **git-mode** *repo* **read-only** | **guarded** | **read-write**
+
 **aditor** **secret** **requests**
 
 **aditor** **secret** **answer** [**--for** *life*] *request* **allow** | **deny**
@@ -84,12 +86,23 @@ A repo container gets these mounts:
 |---|---|---|
 | `/work` | The repo directory | Read and write |
 | `/work/.git/hooks`, `/work/.git/config` | The same files on the host | Read-only, in the `guarded` git mode |
+| `/work/.git` | The same directory on the host | Read-only, in the `read-only` git mode |
 | `/home/aditor` | The volume `aditor-home-ID`, one for each repo | Read and write |
 | `/scratch` | `~/.local/state/aditor/repos/ID/scratch` | Read and write |
 | `/run/aditor` | The socket directory of the repo | Read-only |
 | `/usr/local/bin/aditor-guest` | The guest binary | Read-only |
 
 The container runs with `--network=none`, `--cap-drop=ALL`, `no-new-privileges`, and a limit of 4096 processes.
+
+The git mode of a repo sets what the container can change in `.git`:
+
+- `read-only`: the container reads `.git` and cannot commit.
+- `guarded`: the container commits, but `.git/hooks` and `.git/config` are read-only. So the container cannot plant a hook or a config entry that git on the host runs later. This is the mode of a new repo.
+- `read-write`: the container changes all of `.git`.
+
+`aditor git-mode` and the Settings view change the mode, and the audit log records each change.
+The daemon makes each container again at its start, so the new mode applies at the next start.
+Until then, `aditor git-mode` and the Settings view show the mode of the container that runs.
 
 The guest `aditor-guest` is process 1 of the container.
 It holds the terminal sessions, so a session continues when the daemon stops.

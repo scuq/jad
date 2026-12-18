@@ -69,6 +69,11 @@ logins of the agents (the daemon must run):
                              or openai-key
   login rm REPO AGENT        remove the login of the agent
 
+git mode (the daemon must run):
+  git-mode REPO MODE         set the access of the container to .git: read-only,
+                             guarded (hooks and config read-only), or
+                             read-write; it applies at the next start
+
 LIFE is 5m, 15m, 1h, stop (until the container stops), or permanent.
 
   version                    print the version
@@ -100,6 +105,8 @@ func run(args []string) int {
 		return cmdSecret(args[1:])
 	case "login":
 		return cmdLogin(args[1:])
+	case "git-mode":
+		return cmdGitMode(args[1:])
 	case "status", "ls", "add", "rm", "start", "stop", "sessions", "session":
 		return cmdClient(args[0], args[1:])
 	case "version":

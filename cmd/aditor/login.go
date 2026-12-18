@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"fmt"
 	"os"
 	"slices"
@@ -64,6 +65,32 @@ func cmdLogin(args []string) int {
 	default:
 		fmt.Fprintln(os.Stderr, "usage: aditor "+form)
 		return 2
+	}
+	return 0
+}
+
+func cmdGitMode(args []string) int {
+	if len(args) != 2 {
+		fmt.Fprintln(os.Stderr, "usage: aditor git-mode REPO read-only|guarded|read-write")
+		return 2
+	}
+	p, err := paths.Resolve()
+	if err != nil {
+		return fail("%v", err)
+	}
+	c := newClient(p.DaemonSocket())
+	id := repoID(args[0])
+	if err := c.do("PUT", "/v1/repos/"+id+"/git-mode", map[string]string{"mode": args[1]}, nil); err != nil {
+		return fail("%v", err)
+	}
+	var list []daemon.RepoStatus
+	if err := c.do("GET", "/v1/repos", nil, &list); err != nil {
+		return fail("%v", err)
+	}
+	for _, st := range list {
+		if st.ID == id && st.Container != "" && st.RunGitMode != st.GitMode {
+			fmt.Printf("The container runs with %s. Stop and start it to use %s.\n", cmp.Or(string(st.RunGitMode), "an older aditor"), st.GitMode)
+		}
 	}
 	return 0
 }

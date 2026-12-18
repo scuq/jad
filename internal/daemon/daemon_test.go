@@ -395,3 +395,32 @@ func TestFilesThroughTheGuest(t *testing.T) {
 		t.Fatalf("GET of an absolute path: %d", resp.StatusCode)
 	}
 }
+
+func TestSetGitModeAppliesAtStart(t *testing.T) {
+	e := newEnv(t, os.Getpid())
+	d := e.d
+	r, _, err := d.AddRepo(e.repo)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := d.SetGitMode(r.ID, "open"); !errors.Is(err, registry.ErrBadGitMode) {
+		t.Fatalf("bad mode: %v", err)
+	}
+	if _, err := d.SetGitMode(r.ID, registry.GitReadOnly); err != nil {
+		t.Fatal(err)
+	}
+	if err := d.Start(context.Background(), r.ID); err != nil {
+		t.Fatal(err)
+	}
+	st, err := d.StatusOf(context.Background(), r.ID)
+	if err != nil || st.GitMode != registry.GitReadOnly || st.RunGitMode != registry.GitReadOnly {
+		t.Fatalf("status = %+v, %v", st, err)
+	}
+	if _, err := d.SetGitMode(r.ID, registry.GitReadWrite); err != nil {
+		t.Fatal(err)
+	}
+	st, _ = d.StatusOf(context.Background(), r.ID)
+	if st.GitMode != registry.GitReadWrite || st.RunGitMode != registry.GitReadOnly {
+		t.Fatalf("after the change: %+v", st)
+	}
+}
