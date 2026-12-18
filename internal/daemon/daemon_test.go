@@ -17,6 +17,7 @@ import (
 	"github.com/scuq/aditor/internal/guest"
 	"github.com/scuq/aditor/internal/paths"
 	"github.com/scuq/aditor/internal/podman"
+	"github.com/scuq/aditor/internal/proto"
 	"github.com/scuq/aditor/internal/registry"
 )
 
@@ -594,5 +595,74 @@ func TestLanguageServerRelay(t *testing.T) {
 	l.Close()
 	if _, ok := <-l.Recv(); ok {
 		t.Fatal("the channel stays open after Close")
+	}
+}
+
+// A chat session gets the Claude login and takes only chat commands
+// (ADR-010).
+func TestChatSessionTakesTheClaudeLoginAndCommands(t *testing.T) {
+	e := newEnv(t, os.Getpid())
+	ctx := context.Background()
+	r, _, err := e.d.AddRepo(e.repo)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := e.d.Secrets().Set("tok", []byte("login-value-77")); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.d.SetLogin(r.ID, "claude", "claude-token", "tok"); err != nil {
+		t.Fatal(err)
+	}
+	dir := t.TempDir()
+	out := filepath.Join(dir, "out")
+	fake := filepath.Join(dir, "claude")
+	// The guest adds the chat flags after the program, so the fake is a file.
+	script := "#!/bin/sh\nprintf 'login=%s args=%s\\n' \"$CLAUDE_CODE_OAUTH_TOKEN\" \"$*\" >> " + out + "\nexec cat >> " + out + "\n"
+	if err := os.WriteFile(fake, []byte(script), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	old := sessionArgv
+	t.Cleanup(func() { sessionArgv = old })
+	sessionArgv = map[string][]string{"chat": {fake}, "shell": {"sh"}}
+	if err := e.d.Start(ctx, r.ID); err != nil {
+		t.Fatal(err)
+	}
+	e.runGuest(r.ID)
+	waitFor(t, "guest connects", func() bool { return e.connected(t, r.ID) })
+	info, err := e.d.StartSession(ctx, r.ID, "chat", 80, 24)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := e.d.Input(r.ID, info.ID, []byte("raw input\n")); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.d.Chat(ctx, r.ID, info.ID, proto.ChatCmd{Op: proto.ChatSend, Text: "hello"}); err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, "the chat gets the message", func() bool {
+		b, _ := os.ReadFile(out)
+		return bytes.Contains(b, []byte(`"content":"hello"`))
+	})
+	b, _ := os.ReadFile(out)
+	if !bytes.Contains(b, []byte("login=login-value-77 args=-p --input-format stream-json")) || bytes.Contains(b, []byte("raw input")) {
+		t.Fatalf("chat process saw:\n%s", b)
+	}
+
+	if err := e.d.Chat(ctx, r.ID, info.ID, proto.ChatCmd{Op: proto.ChatPerm, Request: "made-up", Allow: true}); !errors.Is(err, ErrChat) {
+		t.Fatalf("answer to no request: %v", err)
+	}
+	if err := e.d.Chat(ctx, r.ID, info.ID, proto.ChatCmd{Op: proto.ChatMode, Mode: "bypassPermissions"}); !errors.Is(err, ErrChat) {
+		t.Fatalf("bypass mode: %v", err)
+	}
+	sh, err := e.d.StartSession(ctx, r.ID, "shell", 80, 24)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := e.d.Chat(ctx, r.ID, sh.ID, proto.ChatCmd{Op: proto.ChatSend, Text: "x"}); !errors.Is(err, ErrChat) {
+		t.Fatalf("chat command to a shell: %v", err)
+	}
+	audit, _ := os.ReadFile(e.p.Audit())
+	if !bytes.Contains(audit, []byte(`"chat.perm"`)) || !bytes.Contains(audit, []byte(`"chat.mode"`)) || bytes.Contains(audit, []byte("hello")) || bytes.Contains(audit, []byte("login-value-77")) {
+		t.Fatalf("audit log:\n%s", audit)
 	}
 }

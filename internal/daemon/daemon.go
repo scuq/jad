@@ -39,7 +39,7 @@ const DefaultImage = "localhost/aditor:latest"
 var (
 	ErrRunning = errors.New("the container of the repo runs: stop it first")
 	ErrNoGuest = errors.New("the guest of the repo is not connected")
-	ErrBadKind = errors.New("unknown session kind: use shell, claude, or codex")
+	ErrBadKind = errors.New("unknown session kind: use shell, claude, chat, or codex")
 	ErrNoImage = errors.New("the image does not exist")
 )
 
@@ -769,7 +769,16 @@ func (d *Daemon) Sessions(ctx context.Context, id string) ([]proto.SessionInfo, 
 var sessionArgv = map[string][]string{
 	"shell":  {"bash", "-l"},
 	"claude": {"claude"},
+	"chat":   {"claude"}, // the guest adds the stream-json flags (ADR-010)
 	"codex":  {"codex"},
+}
+
+// sessionAgent is the agent whose login a session kind gets.
+func sessionAgent(kind string) string {
+	if kind == "chat" {
+		return "claude"
+	}
+	return kind
 }
 
 // StartSession starts a session of a kind in the container of the repo.
@@ -787,7 +796,7 @@ func (d *Daemon) StartSession(ctx context.Context, id, kind string, cols, rows u
 		return proto.SessionInfo{}, err
 	}
 	detail := map[string]any{"kind": kind}
-	env, login, err := d.prepareLogin(ctx, c, r, kind)
+	env, login, err := d.prepareLogin(ctx, c, r, sessionAgent(kind))
 	if err != nil {
 		d.record("user", "session.start", id, detail, err)
 		return proto.SessionInfo{}, err

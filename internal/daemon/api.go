@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"strconv"
 	"time"
 
 	"github.com/scuq/aditor/internal/egress"
@@ -38,6 +39,7 @@ func (d *Daemon) Handler() http.Handler {
 	mux.HandleFunc("POST /v1/repos/{id}/stop", d.hStop)
 	mux.HandleFunc("GET /v1/repos/{id}/sessions", d.hSessions)
 	mux.HandleFunc("POST /v1/repos/{id}/sessions", d.hNewSession)
+	mux.HandleFunc("POST /v1/repos/{id}/sessions/{session}/chat", d.hChat)
 	mux.HandleFunc("GET /v1/repos/{id}/egress/rules", d.hRules)
 	mux.HandleFunc("POST /v1/repos/{id}/egress/rules", d.hAllow)
 	mux.HandleFunc("DELETE /v1/repos/{id}/egress/rules/{rule}", d.hRevoke)
@@ -106,7 +108,7 @@ func writeErr(w http.ResponseWriter, err error) {
 		code = http.StatusNotFound
 	case errors.Is(err, registry.ErrBadPath), errors.Is(err, ErrBadKind), errors.Is(err, egress.ErrBadInput),
 		errors.Is(err, secret.ErrBadInput), errors.Is(err, ErrBadLogin), errors.Is(err, registry.ErrBadGitMode), errors.Is(err, ErrBadSkills),
-		errors.Is(err, ErrFile), errors.Is(err, folder.ErrRefused), errors.Is(err, folder.ErrBadInput):
+		errors.Is(err, ErrFile), errors.Is(err, folder.ErrRefused), errors.Is(err, folder.ErrBadInput), errors.Is(err, ErrChat):
 		code = http.StatusBadRequest
 	case errors.Is(err, egress.ErrNoRule), errors.Is(err, egress.ErrNoRequest),
 		errors.Is(err, secret.ErrNoSecret), errors.Is(err, secret.ErrNoGrant),
@@ -226,6 +228,33 @@ func (d *Daemon) hNewSession(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusCreated, info)
+}
+
+func (d *Daemon) hChat(w http.ResponseWriter, r *http.Request) {
+	n, err := strconv.ParseUint(r.PathValue("session"), 10, 32)
+	if err != nil {
+		writeErr(w, ErrNoSession)
+		return
+	}
+	var in struct {
+		Op      string `json:"op"`
+		Text    string `json:"text"`
+		Request string `json:"request"`
+		Allow   bool   `json:"allow"`
+		Message string `json:"message"`
+		Mode    string `json:"mode"`
+	}
+	r.Body = http.MaxBytesReader(w, r.Body, 2<<20) // a message of 256 KiB, escaped
+	if err := readJSON(r, &in); err != nil {
+		writeErr(w, err)
+		return
+	}
+	cmd := proto.ChatCmd{Op: in.Op, Text: in.Text, Request: in.Request, Allow: in.Allow, Message: in.Message, Mode: in.Mode}
+	if err := d.Chat(r.Context(), r.PathValue("id"), uint32(n), cmd); err != nil {
+		writeErr(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
 }
 
 // repo returns the ID in the path, or writes 404.

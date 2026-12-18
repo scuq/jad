@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"sync"
 	"time"
 
@@ -216,6 +217,32 @@ func (d *Daemon) Input(repo string, id uint32, data []byte) error {
 		return err
 	}
 	return c.Input(id, data)
+}
+
+// ErrChat reports a chat command that the guest refused: a bad command, a
+// session that is no chat, or an answer to no open permission request.
+var ErrChat = errors.New("chat")
+
+// Chat passes one command of the user to a chat session (ADR-010). The
+// guest builds the stream-json input from it. The audit log gets the
+// permission answers and mode changes, never the text of a message.
+func (d *Daemon) Chat(ctx context.Context, repo string, id uint32, cmd proto.ChatCmd) error {
+	c, err := d.guest(repo)
+	if err != nil {
+		return err
+	}
+	cmd.ID = id
+	err = c.Call(ctx, proto.MChatCmd, cmd, nil)
+	if err != nil {
+		err = fmt.Errorf("%w: %w", ErrChat, err)
+	}
+	switch cmd.Op {
+	case proto.ChatPerm:
+		d.record("user", "chat.perm", repo, map[string]any{"session": id, "request": cmd.Request, "allow": cmd.Allow}, err)
+	case proto.ChatMode:
+		d.record("user", "chat.mode", repo, map[string]any{"session": id, "mode": cmd.Mode}, err)
+	}
+	return err
 }
 
 // Resize sets the terminal size of a session.
