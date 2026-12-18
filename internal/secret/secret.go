@@ -151,13 +151,18 @@ func New(opt Options) (*Manager, error) {
 	if err != nil {
 		return nil, err
 	}
+	resealed := false
 	for _, e := range sf.Secrets {
 		if ValidName(e.Name) != nil {
 			return nil, fmt.Errorf("%s: the name %q is not valid", opt.StorePath, e.Name)
 		}
 		v, err := m.open(e)
 		if err != nil {
-			return nil, fmt.Errorf("%s: cannot decrypt %q: wrong key or changed file", opt.StorePath, e.Name)
+			var ok bool
+			if e, ok = m.reseal(e); !ok {
+				return nil, fmt.Errorf("%s: cannot decrypt %q: wrong key or changed file", opt.StorePath, e.Name)
+			}
+			resealed = true
 		}
 		clear(v)
 		m.secrets[e.Name] = e
@@ -178,6 +183,12 @@ func New(opt Options) (*Manager, error) {
 	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	if resealed {
+		if err := m.saveStoreLocked(); err != nil {
+			return nil, err
+		}
+		opt.Audit("daemon", "secret.reseal", "", map[string]any{"from": "aditor"}, nil)
+	}
 	if err := m.saveGrantsLocked(); err != nil {
 		return nil, err
 	}

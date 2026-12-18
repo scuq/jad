@@ -206,3 +206,37 @@ func TestStopRemoveAndReload(t *testing.T) {
 		t.Fatalf("after RemoveRepo: %+v", g)
 	}
 }
+
+func TestResealAditor(t *testing.T) {
+	o := opts(t.TempDir())
+	m := open(t, o)
+	if err := m.Set("login-claude", []byte("token")); err != nil {
+		t.Fatal(err)
+	}
+	// Seal the entry as aditor did before ADR-012.
+	m.mu.Lock()
+	e := m.secrets["login-claude"]
+	e.Data = m.aead.Seal(nil, e.Nonce, []byte("token"), legacyAAD("login-claude"))
+	m.secrets["login-claude"] = e
+	if err := m.saveStoreLocked(); err != nil {
+		t.Fatal(err)
+	}
+	m.mu.Unlock()
+	m.Close()
+
+	var events []string
+	o.Audit = func(_, action, _ string, _ map[string]any, _ error) { events = append(events, action) }
+	m2 := open(t, o)
+	if got, err := m2.Value("login-claude"); err != nil || string(got) != "token" {
+		t.Fatalf("Value = %q, %v", got, err)
+	}
+	if len(events) == 0 || events[0] != "secret.reseal" {
+		t.Fatalf("audit %v, want secret.reseal", events)
+	}
+	// The store now holds the jad seal: a second start reseals nothing.
+	events = nil
+	m3 := open(t, o)
+	if got, err := m3.Value("login-claude"); err != nil || string(got) != "token" || len(events) != 0 {
+		t.Fatalf("Value = %q, %v, audit %v", got, err, events)
+	}
+}
