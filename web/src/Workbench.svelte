@@ -34,14 +34,43 @@
   let termUp = $state(false);
   let notice = $state("");
   let busy = $state("");
-  let kind = $state<Kind>("shell");
   let confirmStop = $state<Repo | null>(null);
   let confirmRemove = $state<Repo | null>(null);
   let removeVolumes = $state(false);
   let adding = $state(false);
   let requests = $state<EgressRequest[]>([]);
   let secretRequests = $state<SecretRequest[]>([]);
-  let view = $state<"terminals" | "editor" | "network" | "secrets" | "folders" | "settings">("terminals");
+  const views = ["workspace", "terminals", "editor", "network", "secrets", "folders", "settings"] as const;
+  type View = (typeof views)[number];
+  const savedView = localStorage.getItem("aditor.view");
+  let view = $state<View>(views.find((v) => v === savedView) ?? "workspace");
+  $effect(() => {
+    localStorage.setItem("aditor.view", view);
+  });
+  // The workspace view shows the editor and, at its right, the sessions.
+  let withEditor = $derived(view === "editor" || view === "workspace");
+  let withSessions = $derived(view === "terminals" || view === "workspace");
+  let sideWidth = $state(Number(localStorage.getItem("aditor.side")) || 560);
+  let mainEl = $state<HTMLDivElement>();
+
+  // The splitter keeps 280 px for each side.
+  function drag(e: PointerEvent): void {
+    const bar = e.currentTarget as HTMLElement;
+    bar.setPointerCapture(e.pointerId);
+    const move = (m: PointerEvent): void => {
+      const box = mainEl?.getBoundingClientRect();
+      if (box) {
+        sideWidth = Math.round(Math.min(Math.max(box.right - m.clientX, 280), box.width - 280));
+      }
+    };
+    const up = (): void => {
+      bar.removeEventListener("pointermove", move);
+      bar.removeEventListener("pointerup", up);
+      localStorage.setItem("aditor.side", String(sideWidth));
+    };
+    bar.addEventListener("pointermove", move);
+    bar.addEventListener("pointerup", up);
+  }
   // The repos with an editor. An editor stays while its repo runs, so its
   // tabs keep their text and their changes across switches.
   let editors = $state<string[]>([]);
@@ -122,7 +151,7 @@
   $effect(() => {
     const ready = new Set(repos.filter((r) => r.state === "running" && r.guest.connected).map((r) => r.id));
     const keep = untrack(() => editors).filter((id) => ready.has(id));
-    if (view === "editor" && ready.has(selected) && !keep.includes(selected)) {
+    if (withEditor && ready.has(selected) && !keep.includes(selected)) {
       keep.push(selected);
     }
     if (keep.length !== untrack(() => editors).length || keep.some((id, i) => untrack(() => editors)[i] !== id)) {
@@ -199,12 +228,14 @@
     select(id);
   }
 
-  async function newSession(k: Kind = kind): Promise<void> {
+  async function newSession(k: Kind): Promise<void> {
     const r = repo;
     if (!r) {
       return;
     }
-    view = "terminals";
+    if (!withSessions) {
+      view = "terminals";
+    }
     const resp = await act(`New ${k} session`, `/api/v1/repos/${r.id}/sessions`, {
       kind: k,
       cols: 100,
@@ -220,7 +251,9 @@
 
   /** Opens a file of the selected repo in the editor, at a line if given. */
   async function openInEditor(path: string, line?: number, col?: number): Promise<void> {
-    view = "editor";
+    if (!withEditor) {
+      view = "editor";
+    }
     // The editor of the repo mounts after the view switch.
     for (let i = 0; i < 3 && !editorRefs[selected]; i++) {
       await tick();
@@ -253,7 +286,7 @@
   function commandList(): (Item & { run: () => void })[] {
     const out: (Item & { run: () => void })[] = [];
     const add = (id: string, label: string, run: () => void, detail?: string) => out.push({ id, label, detail, run });
-    for (const v of ["terminals", "editor", "network", "secrets", "folders", "settings"] as const) {
+    for (const v of views) {
       add(`view.${v}`, `View: ${v[0]?.toUpperCase()}${v.slice(1)}`, () => (view = v));
     }
     for (const r of repos) {
@@ -294,6 +327,9 @@
 
   // Ctrl-Shift-P works in each view. Ctrl-P and Ctrl-Shift-F work in the
   // editor only: in a terminal they belong to the shell.
+  function inEditor(e: KeyboardEvent): boolean {
+    return withEditor && !(e.target instanceof Element && e.target.closest(".side"));
+  }
   function onKey(e: KeyboardEvent): void {
     if (!(e.ctrlKey || e.metaKey) || e.altKey || palette || searching) {
       return;
@@ -303,11 +339,11 @@
       e.preventDefault();
       e.stopPropagation();
       commands();
-    } else if (view === "editor" && !e.shiftKey && k === "p") {
+    } else if (inEditor(e) && !e.shiftKey && k === "p") {
       e.preventDefault();
       e.stopPropagation();
       void quickOpen();
-    } else if (view === "editor" && e.shiftKey && k === "f" && ready) {
+    } else if (inEditor(e) && e.shiftKey && k === "f" && ready) {
       e.preventDefault();
       e.stopPropagation();
       searching = true;
@@ -353,12 +389,9 @@
         <span class="muted path">{repo.path}</span>
         <span class="spacer"></span>
         <div class="views" role="tablist" aria-label="View">
-          <button role="tab" aria-selected={view === "terminals"} class:on={view === "terminals"} onclick={() => (view = "terminals")}>Terminals</button>
-          <button role="tab" aria-selected={view === "editor"} class:on={view === "editor"} onclick={() => (view = "editor")}>Editor</button>
-          <button role="tab" aria-selected={view === "network"} class:on={view === "network"} onclick={() => (view = "network")}>Network</button>
-          <button role="tab" aria-selected={view === "secrets"} class:on={view === "secrets"} onclick={() => (view = "secrets")}>Secrets</button>
-          <button role="tab" aria-selected={view === "folders"} class:on={view === "folders"} onclick={() => (view = "folders")}>Folders</button>
-          <button role="tab" aria-selected={view === "settings"} class:on={view === "settings"} onclick={() => (view = "settings")}>Settings</button>
+          {#each views as v (v)}
+            <button role="tab" aria-selected={view === v} class:on={view === v} onclick={() => (view = v)}>{v[0]?.toUpperCase()}{v.slice(1)}</button>
+          {/each}
         </div>
         <button title="Ctrl-Shift-P" onclick={commands}>Commands</button>
         {#if repo.state === "running"}
@@ -368,38 +401,18 @@
           <button disabled={busy !== ""} onclick={() => repo && start(repo)}>Start</button>
         {/if}
       </div>
-      {#if repo.state === "running" && view === "terminals"}
-        <div class="bar tabs" role="tablist">
-          {#each list as s (s.id)}
-            <button
-              role="tab"
-              aria-selected={s.id === current}
-              class="tab"
-              class:selected={s.id === current}
-              onclick={() => (activeSession[selected] = s.id)}
-            >
-              {s.id} {s.kind}
-              {#if !s.running}<span class="muted">exited {s.exit_code}</span>{/if}
-            </button>
-          {/each}
-          <span class="spacer"></span>
-          <select bind:value={kind} aria-label="Session kind">
-            {#each kinds as k (k)}<option value={k}>{k}</option>{/each}
-          </select>
-          <button disabled={busy !== "" || !repo.guest.connected} onclick={() => newSession()}>New session</button>
-        </div>
-      {/if}
     {/if}
 
+    <div class="main" bind:this={mainEl}>
     {#each editors as id (id)}
       {@const er = repos.find((x) => x.id === id)}
       {#if er}
-        <div class="network" class:hidden={view !== "editor" || id !== selected}>
-          <Editor bind:this={editorRefs[id]} {rt} repo={er} active={view === "editor" && id === selected} />
+        <div class="network" class:hidden={!withEditor || id !== selected}>
+          <Editor bind:this={editorRefs[id]} {rt} repo={er} active={withEditor && id === selected} />
         </div>
       {/if}
     {/each}
-    {#if repo && view === "editor" && !(repo.state === "running" && repo.guest.connected)}
+    {#if repo && withEditor && !(repo.state === "running" && repo.guest.connected)}
       <p class="muted pad">The editor reads the files through the container. Start the container to edit.</p>
     {/if}
     {#if repo && view === "network"}
@@ -414,13 +427,38 @@
     {#if repo && view === "settings"}
       <div class="network"><RepoSettings {repo} /></div>
     {/if}
-    <div class="panes" class:hidden={view !== "terminals"}>
+    {#if view === "workspace"}
+      <!-- svelte-ignore a11y_no_static_element_interactions -->
+      <div class="split" title="Drag to resize" onpointerdown={drag}></div>
+    {/if}
+    <div class="side" class:hidden={!withSessions} class:full={view === "terminals"} style:width={view === "workspace" ? `${sideWidth}px` : undefined}>
+    {#if repo?.state === "running"}
+      <div class="bar tabs" role="tablist">
+        {#each list as s (s.id)}
+          <button
+            role="tab"
+            aria-selected={s.id === current}
+            class="tab"
+            class:selected={s.id === current}
+            onclick={() => (activeSession[selected] = s.id)}
+          >
+            {s.id} {s.kind}
+            {#if !s.running}<span class="muted">exited {s.exit_code}</span>{/if}
+          </button>
+        {/each}
+        <span class="spacer"></span>
+        {#each kinds as k (k)}
+          <button title="New {k} session" disabled={busy !== "" || !repo.guest.connected} onclick={() => newSession(k)}>+ {k}</button>
+        {/each}
+      </div>
+    {/if}
+    <div class="panes">
       {#each opened as o (`${o.repo}/${o.session}`)}
         <TermView
           sock={ts}
           repo={o.repo}
           session={o.session}
-          active={view === "terminals" && o.repo === selected && o.session === current}
+          active={withSessions && o.repo === selected && o.session === current}
         />
       {/each}
       {#if !repo}
@@ -430,8 +468,10 @@
       {:else if !repo.guest.connected}
         <p class="warn pad">The container runs, and its guest is not connected yet.</p>
       {:else if list.length === 0}
-        <p class="muted pad">No session runs. Select a kind and click New session.</p>
+        <p class="muted pad">No session runs. Click + claude, + codex, or + shell.</p>
       {/if}
+    </div>
+    </div>
     </div>
   </section>
 
@@ -600,6 +640,45 @@
     border-color: var(--border);
     color: var(--fg-bright);
   }
+  .main {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+  }
+  .main > :global(*) {
+    min-width: 0;
+  }
+  .main > .pad {
+    flex: 1;
+  }
+  .side {
+    display: flex;
+    flex-direction: column;
+    flex: none;
+    min-height: 0;
+  }
+  .side:not(.full) {
+    max-width: 50%;
+  }
+  .side.full {
+    flex: 1;
+  }
+  .side.hidden {
+    display: none;
+  }
+  .split {
+    flex: none;
+    width: 4px;
+    cursor: col-resize;
+    background: var(--border);
+  }
+  .split:hover {
+    background: var(--accent);
+  }
+  .tabs {
+    overflow-x: auto;
+    flex: none;
+  }
   .panes {
     flex: 1;
     min-height: 0;
@@ -622,8 +701,7 @@
   .pad {
     padding: var(--space-2);
   }
-  button,
-  select {
+  button {
     font: inherit;
     color: var(--fg);
     background: var(--surface);
