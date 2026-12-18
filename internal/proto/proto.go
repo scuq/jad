@@ -189,3 +189,71 @@ type SecretReply struct {
 	UntilStop bool   `json:"until_stop,omitempty"`
 	Error     string `json:"error,omitempty"`
 }
+
+// The file methods of the guest. Each path is relative to the work
+// directory, with "/" as the separator.
+const (
+	MFsList  = "fs.list"  // FsPath -> FsList
+	MFsRead  = "fs.read"  // FsPath -> FsFile
+	MFsWrite = "fs.write" // FsWrite -> FsWritten
+)
+
+// TopicFsChange is the topic of the event with an FsChange that the guest
+// sends after files in the work directory change.
+const TopicFsChange = "fs.change"
+
+// MaxFile is the largest file that fs.read and fs.write take. A file and
+// its JSON escapes must fit into one frame.
+const MaxFile = 512 << 10
+
+// FsPath names a file or a directory.
+type FsPath struct {
+	Path string `json:"path"`
+}
+
+// FsEntry is one entry of a directory.
+type FsEntry struct {
+	Name    string `json:"name"`
+	Dir     bool   `json:"dir,omitempty"`
+	Size    int64  `json:"size"`
+	Symlink bool   `json:"symlink,omitempty"`
+}
+
+// FsList is the content of a directory: directories first, then by name.
+type FsList struct {
+	Path      string    `json:"path"`
+	Entries   []FsEntry `json:"entries"`
+	Truncated bool      `json:"truncated,omitempty"`
+}
+
+// FsFile is the text of a file and its SHA-256 in hex.
+type FsFile struct {
+	Path    string `json:"path"`
+	Content string `json:"content"`
+	Hash    string `json:"hash"`
+	Size    int64  `json:"size"`
+}
+
+// FsWrite replaces the text of a file. BaseHash is the hash that the editor
+// read, or empty for a new file.
+type FsWrite struct {
+	Path     string `json:"path"`
+	Content  string `json:"content"`
+	BaseHash string `json:"base_hash"`
+}
+
+// FsWritten is the result of a write. If Conflict is true, the file
+// changed since the read: nothing was written, and Current is its hash now,
+// or empty if the file is gone.
+type FsWritten struct {
+	Hash     string `json:"hash,omitempty"`
+	Conflict bool   `json:"conflict,omitempty"`
+	Current  string `json:"current,omitempty"`
+}
+
+// FsChange lists the paths that changed. All is true if the guest lost
+// track, and each open file must be read again.
+type FsChange struct {
+	Paths []string `json:"paths,omitempty"`
+	All   bool     `json:"all,omitempty"`
+}

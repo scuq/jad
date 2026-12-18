@@ -179,6 +179,21 @@ The setting is on the host, so no file in the repo can change it.
 If the secret of a login is not in the store, the session does not start, and the error names the secret.
 The audit log records the name of the secret for each session start, never the value.
 
+### Files of a repo
+
+The guest reads and writes the files of `/work` for the web interface.
+Each path is relative to `/work`, and the guest opens it through `os.Root`.
+So an absolute path, `..`, and a symlink that leads out of `/work` fail.
+The guest reads only UTF-8 text files up to 512 KiB, and does not write in `.git`.
+
+A write carries the SHA-256 of the text that the editor read.
+If the file changed since that read, the write fails with the current hash, and the file stays as it is.
+Else the guest writes a temporary file, syncs it, and renames it over the old file, with the old mode.
+The audit log records each write with its path and size.
+
+The guest watches `/work` without `.git` and `node_modules`, and reports the changed paths after 100 ms without a change.
+The page gets them through the topic of the files of the repo.
+
 ### Web interface
 
 The daemon serves the web interface at `https://127.0.0.1:7433` with TLS 1.3 and HTTP/2.

@@ -338,3 +338,60 @@ func TestLoginGoesIntoTheAgentSessionOnly(t *testing.T) {
 		t.Fatalf("Logins after remove = %+v", got.Logins)
 	}
 }
+
+func TestFilesThroughTheGuest(t *testing.T) {
+	e := newEnv(t, os.Getpid())
+	ctx := context.Background()
+	r, _, err := e.d.AddRepo(e.repo)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := e.d.Start(ctx, r.ID); err != nil {
+		t.Fatal(err)
+	}
+	g := guest.New(guest.Config{CtlSocket: filepath.Join(e.p.Instance(r.ID), "ctl.sock"), WorkDir: e.repo})
+	go func() { _ = g.Run() }()
+	waitFor(t, "guest connects", func() bool { return e.connected(t, r.ID) })
+
+	w, err := e.d.WriteFile(ctx, r.ID, "a.txt", "one\n", "")
+	if err != nil || w.Conflict {
+		t.Fatalf("WriteFile = %+v, %v", w, err)
+	}
+	f, err := e.d.ReadFile(ctx, r.ID, "a.txt")
+	if err != nil || f.Content != "one\n" || f.Hash != w.Hash {
+		t.Fatalf("ReadFile = %+v, %v", f, err)
+	}
+	if _, err := e.d.ReadFile(ctx, r.ID, "../x"); !errors.Is(err, ErrFile) {
+		t.Fatalf("a path out of the repo: %v", err)
+	}
+	l, err := e.d.ListFiles(ctx, r.ID, "")
+	if err != nil || len(l.Entries) == 0 {
+		t.Fatalf("ListFiles = %+v, %v", l, err)
+	}
+
+	// A change by another process reaches the topic files/ID.
+	_ = os.WriteFile(filepath.Join(e.repo, "a.txt"), []byte("two\n"), 0o644)
+	waitFor(t, "the change reaches the daemon", func() bool {
+		return e.d.fileChanges(r.ID).Paths["a.txt"] > 0
+	})
+	if w, err := e.d.WriteFile(ctx, r.ID, "a.txt", "three\n", f.Hash); err != nil || !w.Conflict {
+		t.Fatalf("stale write = %+v, %v", w, err)
+	}
+
+	srv := httptest.NewServer(e.d.Handler())
+	defer srv.Close()
+	req, _ := http.NewRequest("PUT", srv.URL+"/v1/repos/"+r.ID+"/file?path=a.txt", strings.NewReader(`{"content":"x","base_hash":"`+f.Hash+`"}`))
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusConflict {
+		t.Fatalf("PUT with a stale hash: %d", resp.StatusCode)
+	}
+	resp, _ = http.Get(srv.URL + "/v1/repos/" + r.ID + "/file?path=/etc/passwd")
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusBadRequest {
+		t.Fatalf("GET of an absolute path: %d", resp.StatusCode)
+	}
+}

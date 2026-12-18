@@ -28,6 +28,7 @@ type Config struct {
 	EgressSocket string // unix socket of the proxy of this instance
 	ReqSocket    string // unix socket for secrets and requests
 	ProxyListen  string // TCP address in the container for the proxy; empty for none
+	WorkDir      string // the repo, for the file methods and the watch; empty for none
 }
 
 // DefaultConfig is the layout in a repo container.
@@ -37,6 +38,7 @@ func DefaultConfig() Config {
 		EgressSocket: "/run/aditor/egress.sock",
 		ReqSocket:    "/run/aditor/req.sock",
 		ProxyListen:  "127.0.0.1:3128",
+		WorkDir:      "/work",
 	}
 }
 
@@ -52,11 +54,18 @@ type Server struct {
 	mu       sync.Mutex // sessions and nextID
 	sessions map[uint32]*session
 	nextID   uint32
+
+	root *os.Root // the work directory; nil without one
 }
 
 // New returns a guest that does nothing until Run.
 func New(cfg Config) *Server {
-	return &Server{cfg: cfg, sessions: map[uint32]*session{}}
+	s := &Server{cfg: cfg, sessions: map[uint32]*session{}}
+	if cfg.WorkDir != "" {
+		// Without the root, the file methods fail and sessions still run.
+		s.root, _ = os.OpenRoot(cfg.WorkDir)
+	}
+	return s
 }
 
 // Run serves until SIGTERM or SIGINT. Then it ends all sessions.
@@ -73,6 +82,13 @@ func (s *Server) Run() error {
 	signal.Notify(stop, syscall.SIGTERM, syscall.SIGINT)
 	go reapLoop()
 	go s.dialLoop()
+	done := make(chan struct{})
+	defer close(done)
+	if s.root != nil {
+		go func() {
+			_ = watchTree(s.cfg.WorkDir, func(c proto.FsChange) { s.sendEvent(proto.TopicFsChange, c) }, done)
+		}()
+	}
 	<-stop
 	s.endSessions()
 	return nil
@@ -171,6 +187,10 @@ func (s *Server) answer(req proto.Req) {
 		}
 	}
 	b, _ := json.Marshal(resp)
+	if len(b)+1 > proto.MaxFrame {
+		// Without an answer, the call of the daemon waits until its timeout.
+		b, _ = json.Marshal(proto.Resp{ID: req.ID, Error: "the answer is larger than one frame"})
+	}
 	_ = s.send(proto.TResp, b)
 }
 
@@ -229,6 +249,21 @@ func (s *Server) call(method string, params json.RawMessage) (any, error) {
 			return nil, fmt.Errorf("no session %d", p.ID)
 		}
 		return nil, ss.signal(syscall.Signal(p.Signal))
+	case proto.MFsList, proto.MFsRead:
+		var p proto.FsPath
+		if err := json.Unmarshal(params, &p); err != nil {
+			return nil, err
+		}
+		if method == proto.MFsList {
+			return s.fsList(p.Path)
+		}
+		return s.fsRead(p.Path)
+	case proto.MFsWrite:
+		var p proto.FsWrite
+		if err := json.Unmarshal(params, &p); err != nil {
+			return nil, err
+		}
+		return s.fsWrite(p)
 	}
 	return nil, fmt.Errorf("unknown method %q", method)
 }

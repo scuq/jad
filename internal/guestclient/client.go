@@ -105,6 +105,12 @@ func (c *Client) Close() { _ = c.conn.Close() }
 // Done is closed when the connection ended.
 func (c *Client) Done() <-chan struct{} { return c.done }
 
+// RemoteError is an error that the guest reported for a call, as opposed
+// to a failure of the connection.
+type RemoteError struct{ Msg string }
+
+func (e *RemoteError) Error() string { return e.Msg }
+
 // Call does one call. If out is not nil, Call decodes the result into it.
 func (c *Client) Call(ctx context.Context, method string, params, out any) error {
 	req := proto.Req{Method: method}
@@ -136,7 +142,7 @@ func (c *Client) Call(ctx context.Context, method string, params, out any) error
 	select {
 	case resp := <-ch:
 		if resp.Error != "" {
-			return errors.New(resp.Error)
+			return &RemoteError{Msg: resp.Error}
 		}
 		if out != nil {
 			return json.Unmarshal(resp.Result, out)

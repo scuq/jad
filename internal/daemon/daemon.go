@@ -69,6 +69,9 @@ type Daemon struct {
 
 	tmu   sync.Mutex
 	terms map[termKey]*termBuf // the output of each session
+
+	fmu   sync.Mutex
+	files map[string]*FileChanges // by repo
 }
 
 // instance is the daemon side of one container: the listener of ctl.sock
@@ -308,6 +311,7 @@ func (d *Daemon) detach(id string) {
 	}
 	_ = os.RemoveAll(in.dir)
 	d.dropTerms(id, nil)
+	d.dropFiles(id)
 }
 
 func (d *Daemon) setPid(id string, pid int) {
@@ -389,6 +393,8 @@ func (d *Daemon) handshake(in *instance, conn *net.UnixConn) {
 	d.log.Info("guest connected", "repo", in.repo, "version", c.Hello.Version)
 	d.changed(TopicRepos)
 	go d.resync(in.repo, c)
+	// The files can have changed while no guest was connected.
+	d.fileChanged(in.repo, proto.FsChange{All: true})
 	err = c.Serve()
 	in.mu.Lock()
 	if in.client == c {
@@ -412,6 +418,13 @@ func (h *handler) Term(session uint32, data []byte) {
 }
 
 func (h *handler) Event(ev proto.Event) {
+	if ev.Topic == proto.TopicFsChange {
+		var c proto.FsChange
+		if json.Unmarshal(ev.Data, &c) == nil {
+			h.d.fileChanged(h.repo, c)
+		}
+		return
+	}
 	if ev.Topic != proto.TopicSessionExit {
 		return
 	}

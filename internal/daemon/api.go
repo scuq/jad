@@ -10,6 +10,7 @@ import (
 
 	"github.com/scuq/aditor/internal/egress"
 	"github.com/scuq/aditor/internal/guestbin"
+	"github.com/scuq/aditor/internal/proto"
 	"github.com/scuq/aditor/internal/registry"
 	"github.com/scuq/aditor/internal/secret"
 	"github.com/scuq/aditor/internal/version"
@@ -54,6 +55,9 @@ func (d *Daemon) Handler() http.Handler {
 	mux.HandleFunc("PUT /v1/repos/{id}/logins/{agent}", d.hSetLogin)
 	mux.HandleFunc("DELETE /v1/repos/{id}/logins/{agent}", d.hSetLogin)
 	mux.HandleFunc("GET /v1/login-kinds", d.hLoginKinds)
+	mux.HandleFunc("GET /v1/repos/{id}/files", d.hListFiles)
+	mux.HandleFunc("GET /v1/repos/{id}/file", d.hReadFile)
+	mux.HandleFunc("PUT /v1/repos/{id}/file", d.hWriteFile)
 	mux.HandleFunc("GET /v1/fs", d.hFS)
 	mux.HandleFunc("GET /v1/egress/requests", d.hRequests)
 	mux.HandleFunc("POST /v1/egress/requests/{req}", d.hAnswer)
@@ -80,7 +84,8 @@ func writeErr(w http.ResponseWriter, err error) {
 	case errors.Is(err, registry.ErrNotFound), errors.Is(err, ErrNoSession):
 		code = http.StatusNotFound
 	case errors.Is(err, registry.ErrBadPath), errors.Is(err, ErrBadKind), errors.Is(err, egress.ErrBadInput),
-		errors.Is(err, secret.ErrBadInput), errors.Is(err, ErrBadLogin):
+		errors.Is(err, secret.ErrBadInput), errors.Is(err, ErrBadLogin),
+		errors.Is(err, ErrFile):
 		code = http.StatusBadRequest
 	case errors.Is(err, egress.ErrNoRule), errors.Is(err, egress.ErrNoRequest),
 		errors.Is(err, secret.ErrNoSecret), errors.Is(err, secret.ErrNoGrant),
@@ -456,4 +461,59 @@ func (d *Daemon) hSetLogin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, repo)
+}
+
+func (d *Daemon) hListFiles(w http.ResponseWriter, r *http.Request) {
+	id, ok := d.repo(w, r)
+	if !ok {
+		return
+	}
+	list, err := d.ListFiles(r.Context(), id, r.URL.Query().Get("path"))
+	if err != nil {
+		writeErr(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, list)
+}
+
+func (d *Daemon) hReadFile(w http.ResponseWriter, r *http.Request) {
+	id, ok := d.repo(w, r)
+	if !ok {
+		return
+	}
+	f, err := d.ReadFile(r.Context(), id, r.URL.Query().Get("path"))
+	if err != nil {
+		writeErr(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, f)
+}
+
+// hWriteFile answers 409 with the current hash if the file changed since
+// the read of the editor.
+func (d *Daemon) hWriteFile(w http.ResponseWriter, r *http.Request) {
+	id, ok := d.repo(w, r)
+	if !ok {
+		return
+	}
+	// The JSON escapes of a text can take up to six bytes for each byte.
+	r.Body = http.MaxBytesReader(w, r.Body, 6*proto.MaxFile+1024)
+	var in struct {
+		Content  string `json:"content"`
+		BaseHash string `json:"base_hash"`
+	}
+	if err := readJSON(r, &in); err != nil {
+		writeErr(w, err)
+		return
+	}
+	res, err := d.WriteFile(r.Context(), id, r.URL.Query().Get("path"), in.Content, in.BaseHash)
+	if err != nil {
+		writeErr(w, err)
+		return
+	}
+	if res.Conflict {
+		writeJSON(w, http.StatusConflict, map[string]any{"error": "the file changed since it was read", "current": res.Current, "conflict": true})
+		return
+	}
+	writeJSON(w, http.StatusOK, res)
 }

@@ -1,10 +1,9 @@
 # Now
 
 Focus:
-- F014 Guest file API: list, read, safe write, watch
+- F015
 
 Next:
-- F015
 - F016
 - F017
 
