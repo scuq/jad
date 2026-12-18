@@ -530,7 +530,7 @@
 
 <div class="shell" class:railmin={railMin}>
   <header class="top">
-    <span class="logo" aria-hidden="true"></span>
+    <img class="logo" src="/favicon.svg" alt="" width="22" height="22" />
     <strong class="brand">aditor</strong>
     <span class="muted sub">Workbench</span>
     <span class="spacer"></span>
@@ -857,12 +857,9 @@
     border-bottom: 1px solid var(--border);
   }
   .logo {
-    width: 14px;
-    height: 14px;
-    background: var(--accent);
-    transform: rotate(45deg);
-    border-radius: 2px;
-    margin-right: var(--space-1);
+    width: 22px;
+    height: 22px;
+    image-rendering: pixelated;
   }
   .brand {
     color: var(--fg-bright);
