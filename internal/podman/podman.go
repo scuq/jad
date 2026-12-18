@@ -17,6 +17,7 @@ const (
 	LabelGuest   = "io.aditor.guest"   // the hash of the guest binary
 	LabelGitMode = "io.aditor.gitmode" // the git mode at the creation of the container
 	LabelRecipe  = "io.aditor.recipe"  // on the image: the hash of the image recipe
+	LabelOverlay = "io.aditor.overlay" // on the image: the hash of the local overlay, if any
 )
 
 // ErrNotFound reports a container that does not exist.

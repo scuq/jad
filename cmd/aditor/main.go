@@ -20,7 +20,9 @@ daemon and host:
   install [--now] [--image MODE] [--linger=false]
                              write the unit, turn on linger, build the image
                              if needed; --now also (re)starts the daemon
-  image build [--no-cache]   build the image localhost/aditor:latest
+  image build [--no-cache]   build the base image, then ~/.config/aditor/image/
+                             on top of it, as localhost/aditor:latest
+  image init                 write an example overlay Containerfile
   doctor                     check the host
 
 repos (the daemon must run):

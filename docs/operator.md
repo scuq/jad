@@ -90,6 +90,8 @@ The mode applies at the next start of the container, so stop and start it.
    It builds the image again if the recipe changed, and restarts the daemon. The containers and their sessions continue.
 2. Stop and start each container to get the new guest and the new image.
 
+To add tools to the image, write `~/.config/aditor/image/Containerfile` (`aditor image init` gives an example) and run `aditor image build`. The README section Customize the image gives the rules.
+
 A container keeps the guest of the version that started it.
 A new feature of the guest fails with "unknown method" until the container starts again.
 

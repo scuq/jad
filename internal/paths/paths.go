@@ -66,6 +66,11 @@ func (p Paths) Logins() string { return filepath.Join(p.State, "logins.json") }
 // edits it. The daemon makes it at its first start.
 func (p Paths) EgressDefaults() string { return filepath.Join(p.Config, "egress-default.txt") }
 
+// ImageOverlay is the build context of the local layer on top of the
+// image (ADR-007). A folder grant never reaches it, because it is below
+// Config.
+func (p Paths) ImageOverlay() string { return filepath.Join(p.Config, "image") }
+
 // TLS is the directory of the local CA of the web interface.
 func (p Paths) TLS() string { return filepath.Join(p.Config, "tls") }
 

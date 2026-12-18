@@ -20,6 +20,8 @@ The installer sets up the unit, linger, and the image, and needs rootless podman
 
 **aditor** **image build** [**--no-cache**] [**--tag** *ref*]
 
+**aditor** **image init**
+
 **aditor** **doctor**
 
 **aditor** **status** | **ls**
@@ -95,7 +97,7 @@ The installer sets up the unit, linger, and the image, and needs rootless podman
 
 The daemon runs as the systemd user unit `aditor.service`.
 It keeps the list of registered repos and starts one container for each repo.
-Each command except `daemon`, `install`, `image build`, `doctor`, and `version` sends a request to the daemon through its control socket.
+Each command except `daemon`, `install`, `image build`, `image init`, `doctor`, and `version` sends a request to the daemon through its control socket.
 
 A repo container gets these mounts:
 
@@ -462,6 +464,21 @@ Each answer has a CSP with `sandbox` and `default-src 'none'`.
 So the page runs no script, has no origin of its own, and loads images only from the preview origin.
 The CSP `frame-src` of the web interface permits only the preview origin, so a link in a preview cannot load another site into the frame.
 
+### Customize the image
+
+`aditor image build` builds the base `localhost/aditor-base:latest` from the recipe in the binary.
+If `~/.config/aditor/image/Containerfile` exists, it then builds that file on top of the base as `localhost/aditor:latest`, with that directory as the build context and `--build-arg BASE=localhost/aditor-base:latest`.
+Without the file, the base gets the name `localhost/aditor:latest` too.
+
+`aditor image init` writes an example overlay.
+The build refuses an overlay whose last stage does not come `FROM ${BASE}`, or that ends with a `USER` other than `aditor`.
+So the guest, the user, and the hardening of the base stay, and the run options of the container are the same for each image (ADR-007).
+An earlier stage can come from another image, for a binary to copy.
+
+An upgrade with a new recipe builds the base again, and the overlay on top of it.
+`aditor install` and `aditor doctor` compare the labels `io.aditor.recipe` and `io.aditor.overlay` of the image with the binary and the overlay directory.
+The directory is below `~/.config/aditor`, so no folder grant reaches it, and an agent cannot change the next image.
+
 ### Stop and start
 
 `stop` stops and removes the container.
@@ -514,13 +531,13 @@ The tests prove these claims:
 : With `install`, turn on linger through `loginctl enable-linger` if it is off. The default is true.
 
 `--image` *mode*
-: With `install`, build the image: `auto` when it is missing or has the recipe of another version, `always`, or `never`. The default is `auto`.
+: With `install`, build the image: `auto` when it is missing or has the recipe of another version or an older overlay, `always`, or `never`. The default is `auto`.
 
 `--no-cache`
 : With `image build`, build all layers again.
 
 `--tag` *ref*
-: With `image build`, the image reference. The default is `localhost/aditor:latest`.
+: With `image build`, the final image reference. The default is `localhost/aditor:latest`. The base is always `localhost/aditor-base:latest`.
 
 `--for` *life*
 : With `egress allow`, `egress answer`, and `egress extend`, the lifetime of the rule. With `secret grant` and `secret extend`, the lifetime of the grant. The default is `15m`. With `folder grant` and `folder extend`, the lifetime of the folder grant. The default there is `1h`.
@@ -597,6 +614,9 @@ The tests prove these claims:
 `~/.config/aditor/tls/ca.pem`, `~/.config/aditor/tls/ca-key.pem`
 : The local CA of the web interface. The key has mode 0600.
 
+`~/.config/aditor/image/`
+: The local overlay of the image: a `Containerfile` and its build context. Optional.
+
 `/etc/pam.d/aditor`
 : The PAM service of the password login. Without it, PAM uses `/etc/pam.d/other`.
 
@@ -621,6 +641,14 @@ $ aditor start ~/src/example
 0123456789ab example running
 $ aditor session ~/src/example shell
 session 1 (shell) started
+```
+
+Add the PostgreSQL client to the image of all repos:
+
+```console
+$ aditor image init
+$ sed -i 's/^# RUN /RUN /; s/^#   */    /' ~/.config/aditor/image/Containerfile
+$ aditor image build
 ```
 
 Store an API key from a file and let a repo read it for one hour:
@@ -669,6 +697,7 @@ $ printf 'auth required pam_unix.so\naccount required pam_unix.so\n' | sudo tee 
 - A process that read a secret can keep it after the grant ends. Revoke ends the next read, not the copies.
 - A process with an open file or its working directory in a folder keeps that access after the grant ends. The daemon detaches the mount lazily.
 - A preview link works for each program that has it, until its token ends. The page does not show the link, and it sends no referrer.
+- A program that an overlay adds as root, with the setuid bit, does not gain privileges: each container runs with `no-new-privileges`.
 - The servers for TypeScript and Python come with the image of this version. An older image has only `gopls`. Run `aditor image build`, then stop and start the container.
 - A read-only folder grant needs util-linux 2.39 or later on the host. With an older version, each read-only grant fails.
 - A process with a writable grant of a directory can replace a subdirectory with a symlink. If it does so after the check of a grant of that subdirectory, the mount follows the symlink. Give a writable grant only for a directory whose subdirectories you do not grant later.

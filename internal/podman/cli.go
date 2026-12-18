@@ -179,19 +179,17 @@ func (c *CLI) VolumeRemove(ctx context.Context, name string) error {
 	return err
 }
 
-// Build builds the image ref from the Containerfile in dir and writes the
-// output of podman to out.
-func (c *CLI) Build(ctx context.Context, dir, ref string, labels map[string]string, noCache bool, out io.Writer) error {
+// Build builds the image ref from the Containerfile in dir, with dir as the
+// context, and writes the output of podman to out.
+func (c *CLI) Build(ctx context.Context, dir, ref string, labels, buildArgs map[string]string, noCache bool, out io.Writer) error {
 	args := []string{"build", "--tag", ref, "--file", filepath.Join(dir, "Containerfile")}
 	if noCache {
 		args = append(args, "--no-cache")
 	}
-	keys := make([]string, 0, len(labels))
-	for k := range labels {
-		keys = append(keys, k)
+	for _, k := range sortedKeys(buildArgs) {
+		args = append(args, "--build-arg", k+"="+buildArgs[k])
 	}
-	slices.Sort(keys)
-	for _, k := range keys {
+	for _, k := range sortedKeys(labels) {
 		args = append(args, "--label", k+"="+labels[k])
 	}
 	cmd := exec.CommandContext(ctx, c.Exe, append(args, dir)...)
@@ -212,4 +210,19 @@ func (c *CLI) ImageLabel(ctx context.Context, ref, key string) (string, error) {
 		return "", fmt.Errorf("podman image inspect: %w", err)
 	}
 	return labels[key], nil
+}
+
+// Tag gives the image src the name dst too.
+func (c *CLI) Tag(ctx context.Context, src, dst string) error {
+	_, err := c.run(ctx, "tag", src, dst)
+	return err
+}
+
+func sortedKeys(m map[string]string) []string {
+	keys := make([]string, 0, len(m))
+	for k := range m {
+		keys = append(keys, k)
+	}
+	slices.Sort(keys)
+	return keys
 }

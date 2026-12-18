@@ -212,7 +212,10 @@ func cmdDoctor() int {
 	exists, current, _ := imageState(ctx, daemon.DefaultImage)
 	report(exists, true, "image", daemon.DefaultImage+" exists (fix: aditor image build)")
 	if exists {
-		report(current, true, "image recipe", "the image has the recipe of this binary (fix: aditor image build)")
+		report(current, true, "image current", "the image has the recipe of this binary and the overlay on disk (fix: aditor image build)")
+	}
+	if h, err := overlayHash(overlayDir()); err == nil && h != "" {
+		report(true, true, "image overlay", overlayDir()+"/Containerfile builds on the base")
 	}
 
 	if err == nil {

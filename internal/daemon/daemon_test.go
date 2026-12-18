@@ -452,7 +452,10 @@ func TestFolderGrants(t *testing.T) {
 	if argv := strings.Join(e.rt.Created[0], " "); !strings.Contains(argv, "src="+dir+",dst=/folders,ro,bind-propagation=rslave") {
 		t.Fatalf("no folder mount in %s", argv)
 	}
-	for _, bad := range []string{e.repo, filepath.Join(e.repo, ".git"), e.p.Home, e.p.State} {
+	// The overlay of the image is below Config, so no grant can change the
+	// image that the next build makes (ADR-007).
+	_ = os.MkdirAll(e.p.ImageOverlay(), 0o700)
+	for _, bad := range []string{e.repo, filepath.Join(e.repo, ".git"), e.p.Home, e.p.State, e.p.ImageOverlay()} {
 		if _, err := e.d.GrantFolder(ctx, r.ID, bad, false, "1h"); !errors.Is(err, folder.ErrRefused) {
 			t.Errorf("grant of %s: %v", bad, err)
 		}
