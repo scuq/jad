@@ -485,3 +485,54 @@ func TestFolderGrants(t *testing.T) {
 		t.Fatal("the failed grant stays")
 	}
 }
+
+func TestLanguageServerRelay(t *testing.T) {
+	bin := t.TempDir()
+	// A server that sends each message back.
+	if err := os.WriteFile(filepath.Join(bin, "gopls"), []byte("#!/bin/sh\nexec cat\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+	e := newEnv(t, os.Getpid())
+	ctx := context.Background()
+	r, _, err := e.d.AddRepo(e.repo)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.d.StartLSP(ctx, r.ID, "go"); !errors.Is(err, ErrNoGuest) {
+		t.Fatalf("without a guest: %v", err)
+	}
+	if err := e.d.Start(ctx, r.ID); err != nil {
+		t.Fatal(err)
+	}
+	g := guest.New(guest.Config{CtlSocket: filepath.Join(e.p.Instance(r.ID), "ctl.sock"), WorkDir: e.repo})
+	go func() { _ = g.Run() }()
+	waitFor(t, "guest connects", func() bool { return e.connected(t, r.ID) })
+
+	if _, err := e.d.StartLSP(ctx, r.ID, "cobol"); !errors.Is(err, ErrLSP) {
+		t.Fatalf("unknown language: %v", err)
+	}
+	l, err := e.d.StartLSP(ctx, r.ID, "go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	msg := `{"jsonrpc":"2.0","id":1,"method":"initialize"}`
+	if err := l.Send(ctx, []byte(msg)); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case got := <-l.Recv():
+		if string(got) != msg {
+			t.Fatalf("echo = %s", got)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("no message from the server")
+	}
+	if err := l.Send(ctx, []byte("not json")); !errors.Is(err, ErrLSP) {
+		t.Fatalf("a message that is not JSON: %v", err)
+	}
+	l.Close()
+	if _, ok := <-l.Recv(); ok {
+		t.Fatal("the channel stays open after Close")
+	}
+}

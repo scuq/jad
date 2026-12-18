@@ -2,6 +2,7 @@ package guest
 
 import (
 	"os"
+	"os/exec"
 	"os/signal"
 	"strconv"
 	"strings"
@@ -61,4 +62,24 @@ func reapOrphans() {
 		var ws syscall.WaitStatus
 		_, _ = syscall.Wait4(pid, &ws, syscall.WNOHANG, nil)
 	}
+}
+
+// startOwn starts cmd and keeps the reaper away from it until waitOwn.
+func startOwn(cmd *exec.Cmd) error {
+	spawnMu.Lock()
+	defer spawnMu.Unlock()
+	err := cmd.Start()
+	if err == nil {
+		ownPids[cmd.Process.Pid] = true
+	}
+	return err
+}
+
+// waitOwn waits for a command of startOwn.
+func waitOwn(cmd *exec.Cmd) error {
+	err := cmd.Wait()
+	spawnMu.Lock()
+	delete(ownPids, cmd.Process.Pid)
+	spawnMu.Unlock()
+	return err
 }

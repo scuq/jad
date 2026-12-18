@@ -70,6 +70,12 @@ RUN set -eu; \
 RUN npm install -g @anthropic-ai/claude-code@${CLAUDE_VERSION} @openai/codex@${CODEX_VERSION} \
     && npm cache clean --force
 
+# Language servers for the editor: the guest starts them on stdio in /work.
+# gopls comes with the Go tools above. A layer of its own keeps the agents
+# layer in the cache when only these change.
+RUN npm install -g typescript typescript-language-server pyright \
+    && npm cache clean --force
+
 # No program in the image needs setuid or setgid. The container runs with
 # no-new-privileges, which makes the bits inert, but a removed bit cannot
 # come back if that flag changes.

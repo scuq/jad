@@ -69,6 +69,8 @@ type Daemon struct {
 	mounter   folder.Mounter
 	foldMu    sync.Mutex // one change of the folder mounts at a time
 	previews  *preview.Tokens
+	lmu       sync.Mutex
+	lsps      map[lspKey]*LSPConn
 	guestPath string
 
 	mu   sync.Mutex
@@ -132,7 +134,7 @@ func New(opt Options) (*Daemon, error) {
 	d := &Daemon{
 		opt: opt, log: log, reg: reg, audit: au, guestPath: guestPath,
 		inst: map[string]*instance{}, ops: map[string]*sync.Mutex{},
-		terms: map[termKey]*termBuf{}, previews: preview.NewTokens(),
+		terms: map[termKey]*termBuf{}, previews: preview.NewTokens(), lsps: map[lspKey]*LSPConn{},
 	}
 	// The manager drops the rules that ended while no daemon ran. No proxy
 	// socket is open yet: Reconcile and Start open them.
@@ -343,6 +345,7 @@ func (d *Daemon) detach(id string) {
 	_ = os.RemoveAll(in.dir)
 	d.dropTerms(id, nil)
 	d.dropFiles(id)
+	d.dropLSP(id, nil)
 }
 
 func (d *Daemon) setPid(id string, pid int) {
@@ -432,6 +435,8 @@ func (d *Daemon) handshake(in *instance, conn *net.UnixConn) {
 		in.client = nil
 	}
 	in.mu.Unlock()
+	// The guest ends its language servers with the connection.
+	d.dropLSP(in.repo, c)
 	d.log.Info("guest disconnected", "repo", in.repo, "err", err)
 	d.changed(TopicRepos)
 }
@@ -449,6 +454,10 @@ func (h *handler) Term(session uint32, data []byte) {
 }
 
 func (h *handler) Event(ev proto.Event) {
+	if ev.Topic == proto.TopicLspMsg || ev.Topic == proto.TopicLspExit {
+		h.d.lspEvent(h.repo, ev)
+		return
+	}
 	if ev.Topic == proto.TopicFsChange {
 		var c proto.FsChange
 		if json.Unmarshal(ev.Data, &c) == nil {

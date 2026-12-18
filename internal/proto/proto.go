@@ -333,3 +333,47 @@ type FsBytes struct {
 	Path string `json:"path"`
 	Data []byte `json:"data"`
 }
+
+// The language server methods and events. A server runs in the container,
+// and its JSON-RPC messages pass as they are, without the Content-Length
+// header of LSP.
+const (
+	MLspStart    = "lsp.start" // LspStart -> LspStarted
+	MLspSend     = "lsp.send"  // LspMsg -> nothing
+	MLspStop     = "lsp.stop"  // LspID -> nothing
+	TopicLspMsg  = "lsp.msg"   // LspMsg
+	TopicLspExit = "lsp.exit"  // LspExit
+)
+
+// MaxLspMsg is the largest message of a language server that passes. A
+// frame holds 1 MiB, and JSON escapes some bytes of the message.
+const MaxLspMsg = 512 << 10
+
+// LspStart names the language of a server: go, typescript, python, rust,
+// or c.
+type LspStart struct {
+	Lang string `json:"lang"`
+}
+
+// LspStarted is a server that runs.
+type LspStarted struct {
+	ID      uint32 `json:"id"`
+	Command string `json:"command"`
+}
+
+// LspID names a server.
+type LspID struct {
+	ID uint32 `json:"id"`
+}
+
+// LspMsg is one JSON-RPC message to or from a server.
+type LspMsg struct {
+	ID   uint32          `json:"id"`
+	Data json.RawMessage `json:"data"`
+}
+
+// LspExit reports the end of a server.
+type LspExit struct {
+	ID   uint32 `json:"id"`
+	Code int    `json:"code"`
+}

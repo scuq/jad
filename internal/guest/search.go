@@ -40,7 +40,7 @@ func (s *Server) rg(args []string, line func([]byte) bool) error {
 	if err != nil {
 		return err
 	}
-	if err := cmd.Start(); err != nil {
+	if err := startOwn(cmd); err != nil {
 		return err
 	}
 	sc := bufio.NewScanner(out)
@@ -55,7 +55,7 @@ func (s *Server) rg(args []string, line func([]byte) bool) error {
 	if stopped {
 		cancel()
 	}
-	err = cmd.Wait()
+	err = waitOwn(cmd)
 	var ee *exec.ExitError
 	switch {
 	case stopped, ctx.Err() == context.DeadlineExceeded:

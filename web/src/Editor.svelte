@@ -4,6 +4,7 @@
   import { errorText, send } from "./lib/auth";
   import { changedSince, dirsToRefresh, type FileChanges, join } from "./lib/editor";
   import { changedDirs, codeClass, codes, type GitStatus } from "./lib/git";
+  import * as lsp from "./lib/lsp";
   import { previewKind, previewURL } from "./lib/preview";
   import type { Realtime } from "./lib/realtime";
   import type { Repo } from "./lib/types";
@@ -52,6 +53,7 @@
   let gitCodes = $derived(codes(git.files));
   let gitDirs = $derived(changedDirs(git.files));
   let gitTimer: ReturnType<typeof setTimeout> | undefined;
+  let unbindLsp: (() => void) | undefined;
   let previewPath = $state<string | null>(null);
   let previewSrc = $state("");
   let previewVersion = 0;
@@ -112,6 +114,8 @@
     return () => {
       off();
       clearTimeout(gitTimer);
+      lsp.closeRepo(repo.id);
+      unbindLsp?.();
       ed?.dispose();
       diffEd?.dispose();
       headModel?.dispose();
@@ -198,6 +202,14 @@
         throw new Error("no editor element");
       }
       ed = m.create(host);
+      unbindLsp = lsp.bind(
+        m.monaco,
+        repo.id,
+        (text) => {
+          notice = text;
+        },
+        (path, line, col) => void openAt(path, line, col),
+      );
       // Ctrl-S and Cmd-S.
       ed.addCommand(m.monaco.KeyMod.CtrlCmd | m.monaco.KeyCode.KeyS, () => void save());
       ed.onDidChangeModelContent(() => {
@@ -233,6 +245,7 @@
       }
       const f = (await r.json()) as { content: string; hash: string };
       const model = mm.createModel(repo.id, path, f.content);
+      lsp.attach(mm.monaco, model);
       models.set(path, model);
       tabs.push({ path, hash: f.hash, gen, saved: model.getAlternativeVersionId(), dirty: false, stale: false });
     }
@@ -310,6 +323,9 @@
     t.gen = gen;
     notice = `Saved ${t.path}.`;
     gitSoon();
+    if (m) {
+      lsp.saved(m.monaco, model);
+    }
     if (previewPath === t.path) {
       void showPreview(t.path);
     }

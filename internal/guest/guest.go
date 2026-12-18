@@ -56,11 +56,15 @@ type Server struct {
 	nextID   uint32
 
 	root *os.Root // the work directory; nil without one
+
+	lmu     sync.Mutex // lsps and lspNext
+	lsps    map[uint32]*lspServer
+	lspNext uint32
 }
 
 // New returns a guest that does nothing until Run.
 func New(cfg Config) *Server {
-	s := &Server{cfg: cfg, sessions: map[uint32]*session{}}
+	s := &Server{cfg: cfg, sessions: map[uint32]*session{}, lsps: map[uint32]*lspServer{}}
 	if cfg.WorkDir != "" {
 		// Without the root, the file methods fail and sessions still run.
 		s.root, _ = os.OpenRoot(cfg.WorkDir)
@@ -126,6 +130,7 @@ func (s *Server) serve(c net.Conn) {
 	}
 	s.conn.Store(&c)
 	defer s.conn.Store(nil)
+	defer s.lspStopAll()
 
 	for {
 		t, payload, err := proto.Read(c)
@@ -262,6 +267,24 @@ func (s *Server) call(method string, params json.RawMessage) (any, error) {
 			return proto.FsBytes{Path: rel, Data: data}, err
 		}
 		return s.fsRead(p.Path)
+	case proto.MLspStart:
+		var p proto.LspStart
+		if err := json.Unmarshal(params, &p); err != nil {
+			return nil, err
+		}
+		return s.lspStart(p.Lang)
+	case proto.MLspSend:
+		var p proto.LspMsg
+		if err := json.Unmarshal(params, &p); err != nil {
+			return nil, err
+		}
+		return nil, s.lspSend(p)
+	case proto.MLspStop:
+		var p proto.LspID
+		if err := json.Unmarshal(params, &p); err != nil {
+			return nil, err
+		}
+		return nil, s.lspStop(p.ID)
 	case proto.MGitStatus:
 		return s.gitStatus()
 	case proto.MGitHead:

@@ -99,6 +99,7 @@ func New(opt Options) http.Handler {
 	})
 	mux.HandleFunc("GET /ws", s.events)
 	mux.HandleFunc("GET /ws/term", s.term)
+	mux.HandleFunc("GET /ws/lsp", s.lsp)
 	mux.HandleFunc("/", s.static)
 	return s.guard(mux)
 }

@@ -5,8 +5,8 @@
 aditor runs Claude Code, Codex, and a shell in one rootless podman container per repo.
 The daemon, containers, egress proxy, secrets, and agent logins work from the command line.
 A container reaches the network and the secrets only through the daemon, with rules and grants that end.
-The web interface on `127.0.0.1:7433` shows repos, terminals, an editor with git changes, network rules, secrets, and folders.
-Language servers come next.
+The web interface on `127.0.0.1:7433` shows repos, terminals, an editor with git and language servers, egress, secrets, and folders.
+The threat-model tests and docs come next.
 Build the image with `aditor image build` first.
 
 ## Usage
@@ -325,6 +325,30 @@ Choose a folder opens the folder dialog, and the grant takes the access and the 
 The dialog shows the reason of a refusal.
 The Settings view sets the git mode of the repo.
 
+### Language servers
+
+The editor gets diagnostics, hover, completion, and go to definition from a language server in the container:
+
+| Language of the file | Server |
+|---|---|
+| Go | `gopls` |
+| TypeScript, JavaScript | `typescript-language-server` |
+| Python | `pyright-langserver` |
+| Rust | `rust-analyzer`, if the image has it |
+| C, C++ | `clangd`, if the image has it |
+
+The page starts one server for each repo and language at the first open file of that language.
+The guest starts the server in `/work` with no shell, and the daemon passes its messages through the WebSocket `/ws/lsp`.
+No message of a server reaches the host otherwise.
+The server ends when the page closes, the container stops, or the daemon restarts.
+The audit log records each start.
+
+The page treats the server as untrusted.
+Hover text renders as Markdown, with no HTML and no command links.
+The page refuses each change of files that a server asks for, so a server changes no file.
+Go to definition opens only files of the repo.
+A message of more than 512 KiB does not pass.
+
 ### Previews
 
 The daemon serves previews of Markdown files and images on a second origin: the port after the port of the web interface.
@@ -507,6 +531,7 @@ $ printf 'auth required pam_unix.so\naccount required pam_unix.so\n' | sudo tee 
 - A process that read a secret can keep it after the grant ends. Revoke ends the next read, not the copies.
 - A process with an open file or its working directory in a folder keeps that access after the grant ends. The daemon detaches the mount lazily.
 - A preview link works for each program that has it, until its token ends. The page does not show the link, and it sends no referrer.
+- The servers for TypeScript and Python come with the image of this version. An older image has only `gopls`. Run `aditor image build`, then stop and start the container.
 - A read-only folder grant needs util-linux 2.39 or later on the host. With an older version, each read-only grant fails.
 - A process with a writable grant of a directory can replace a subdirectory with a symlink. If it does so after the check of a grant of that subdirectory, the mount follows the symlink. Give a writable grant only for a directory whose subdirectories you do not grant later.
 - A container keeps the guest of the aditor version that started it. After an update, a new feature of the guest, such as `creds` or the search, fails with "unknown method" until you stop and start the container.

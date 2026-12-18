@@ -32,12 +32,12 @@ func (s *Server) git(limit int64, args ...string) ([]byte, int, error) {
 	}
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr
-	if err := cmd.Start(); err != nil {
+	if err := startOwn(cmd); err != nil {
 		return nil, 0, err
 	}
 	data, rerr := io.ReadAll(io.LimitReader(out, limit+1))
 	_, _ = io.Copy(io.Discard, out)
-	err = cmd.Wait()
+	err = waitOwn(cmd)
 	if rerr != nil {
 		return nil, 0, rerr
 	}
