@@ -13,8 +13,12 @@
     active: boolean;
     /** Takes the keyboard when the terminal shows. A split shows two terminals and focuses one. */
     focus?: boolean;
+    /** Called on new output after the replay of the buffer, for the unread mark of the tab. */
+    onactivity?: () => void;
   }
-  let { sock, repo, session, active, focus = true }: Props = $props();
+  let { sock, repo, session, active, focus = true, onactivity }: Props = $props();
+  // The daemon replays its buffer after each reset: that is not new output.
+  let resetAt = Date.now();
 
   let el: HTMLDivElement;
   let exited = $state<number | null>(null);
@@ -83,8 +87,14 @@
       repo,
       session,
       {
-        data: (b) => t.write(b),
+        data: (b) => {
+          t.write(b);
+          if (!active && Date.now() - resetAt > 2000) {
+            onactivity?.();
+          }
+        },
         reset: () => {
+          resetAt = Date.now();
           t.reset();
           exited = null;
           error = "";

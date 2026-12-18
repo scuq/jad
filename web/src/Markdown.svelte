@@ -71,6 +71,10 @@
   .md :global(p) {
     white-space: pre-line;
   }
+  /* Prose keeps a readable line length; code and tables use the full width. */
+  .md > :global(:is(p, ul, ol, blockquote, h3, h4, h5, h6)) {
+    max-width: 92ch;
+  }
   .md :global(:is(h3, h4, h5, h6)) {
     color: var(--fg-bright);
     line-height: 1.35;
@@ -104,11 +108,11 @@
   .md :global(li::marker) {
     color: var(--text-secondary);
   }
-  .md :global(code),
+  .md :global(:not(pre) > code),
   .md :global(.file.code) {
     padding: 1px 5px;
     font: 12.5px var(--font-code);
-    background: var(--interactive-bg);
+    background: var(--inline-code-bg);
     border-radius: 4px;
     color: var(--fg-bright);
   }

@@ -369,6 +369,10 @@ A successful call is collapsed, a failed call stays open, and two or more succes
 Under each turn, the chat shows the time and the tokens in and out; the tooltip gives the cache reads and writes, the cost, and the number of requests.
 The header of the chat shows the version of Claude Code, the model, the effort, and the plan; its tooltip gives the working directory.
 Enter sends, Shift+Enter starts a new line, and Esc or Stop interrupts Claude.
+The message box grows with its text, and the tooltip of the box lists the keys.
+The chat follows new output only while it shows the end. When you read older messages, it stays in place and shows Jump to latest.
+Each chat keeps its scroll position when you switch sessions.
+A message of yours or a text of Claude has a copy button on hover or keyboard focus.
 The mode button under the message box opens the mode menu (ADR-011).
 It sets the permission mode: Manual asks before edits and most commands, Accept edits edits project files without asking, Plan explores and presents a plan before it edits, and Auto runs what Claude judges lower-risk and blocks the rest.
 The chat offers no mode that skips the prompts: the guest refuses `bypassPermissions` and `dontAsk`.
@@ -428,10 +432,15 @@ An option of that dialog also removes the home volume and the scratch directory.
 The Workspace view is the default.
 It shows the files and the editor at the left and the agent sessions of the repo at the right.
 The + button of the agent panel starts a Claude, Codex, or shell session.
-A double-click on a session tab renames it.
+A double-click on a session tab, or Rename in its context menu, renames it.
+The dot of a tab shows the state of the session: amber and pulsing while a chat works, an amber ring while a chat waits for an answer or a permission, green when a chat is ready, grey when the guest is disconnected or the session ended, and red when it failed.
+A white dot marks a session in the background with new output.
+A terminal session shows no activity state, because the daemon does not report one.
+Compact tabs, in the + menu, the context menu, or the command palette, shows each tab as its icon and its state dot.
 The panel can split into two sessions, open a session in a new window, and fill the work area.
 The layout buttons set a balanced layout, an agent focus, or an editor focus.
 Each repo keeps its panel widths and the state of its explorer in the browser.
+An editor without an open file shows Open file, Search the workspace, Review changes with the number of changed files, and Focus the agent.
 
 The host control drawer at the bottom shows the requests of all repos and the grants of the selected repo.
 A new request opens the drawer without a move of the keyboard focus, and the button at the top right opens and closes it.
@@ -573,6 +582,7 @@ A host repo has no sandbox.
 An agent, a build, a git hook, or a language server in it runs as your user, with all your files and your network.
 Network rules, folder grants, the git mode, the host skills mount, and the home volume do not apply.
 The workbench marks the repo with `host` in the repo list and "Host · no sandbox" in its bar.
+A repo in a container has the mark "Container" in its bar.
 
 ### Tests of the threat model
 

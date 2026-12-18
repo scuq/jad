@@ -9,7 +9,15 @@
   import NetworkPanel from "./NetworkPanel.svelte";
   import HostDrawer from "./HostDrawer.svelte";
   import { type Layout, type Preset, clamp, parseLayout, presetOf, presets } from "./lib/layout";
-  import { parseNames, sessionColor, sessionKind, sessionLabel } from "./lib/sessions";
+  import {
+    type ChatActivity,
+    parseNames,
+    sessionColor,
+    sessionKind,
+    sessionLabel,
+    tabState,
+    tabStateText,
+  } from "./lib/sessions";
   import Asterisk from "@lucide/svelte/icons/asterisk";
   import Braces from "@lucide/svelte/icons/braces";
   import ChevronsLeft from "@lucide/svelte/icons/chevrons-left";
@@ -177,9 +185,68 @@
     }
     renaming = null;
   }
+  function focusFirst(el: HTMLElement): void {
+    el.focus();
+  }
   function focusInput(el: HTMLInputElement): void {
     el.focus();
     el.select();
+  }
+
+  // What each open chat reports, and the sessions with output that the user did not see.
+  let activity = $state<Record<string, ChatActivity>>({});
+  let unread = $state<Record<string, boolean>>({});
+  let compactTabs = $state(localStorage.getItem("jad.tabs") === "compact");
+  function setCompactTabs(on: boolean): void {
+    compactTabs = on;
+    localStorage.setItem("jad.tabs", on ? "compact" : "full");
+  }
+  function isShown(repoId: string, id: number): boolean {
+    return sessionsShown && repoId === selected && (id === current || id === second);
+  }
+  function onChatState(repoId: string, id: number, a: ChatActivity): void {
+    untrack(() => {
+      const key = `${repoId}/${id}`;
+      const prev = activity[key];
+      activity[key] = a;
+      if (prev && a.settled && a.count > prev.count && !isShown(repoId, id) && !unread[key]) {
+        unread[key] = true;
+      }
+    });
+  }
+  function onTermActivity(repoId: string, id: number): void {
+    untrack(() => {
+      const key = `${repoId}/${id}`;
+      if (!unread[key] && !isShown(repoId, id)) {
+        unread[key] = true;
+      }
+    });
+  }
+  // A session that shows has no unread output.
+  $effect(() => {
+    for (const id of [current, second]) {
+      const key = `${selected}/${id}`;
+      if (id !== undefined && sessionsShown && untrack(() => unread[key])) {
+        delete unread[key];
+      }
+    }
+  });
+
+  // The context menu of a session tab.
+  let tabMenu = $state<{ id: number; x: number; y: number } | null>(null);
+  function openTabMenu(e: MouseEvent, id: number): void {
+    e.preventDefault();
+    tabMenu = { id, x: e.clientX, y: e.clientY };
+  }
+
+  /** Shows the agent panel and puts the keyboard in the session that shows. */
+  async function focusAgent(): Promise<void> {
+    showSessions();
+    await tick();
+    const el = document.querySelector<HTMLElement>(
+      ".side .slot:not(.hidden) textarea, .side .slot:not(.hidden) .xterm-helper-textarea",
+    );
+    el?.focus();
   }
 
   let plusOpen = $state(false);
@@ -189,9 +256,9 @@
   let splits = $state<Record<string, number>>({});
   let slot = $state(0);
 
-  function detach(): void {
-    if (current !== undefined) {
-      window.open(`/#detach=${selected}/${current}`, `jad-${selected}-${current}`, "popup,width=960,height=640");
+  function detach(id: number | undefined = current): void {
+    if (id !== undefined) {
+      window.open(`/#detach=${selected}/${id}`, `jad-${selected}-${id}`, "popup,width=960,height=640");
     }
   }
   // The repos with an editor. An editor stays while its repo runs, so its
@@ -540,6 +607,8 @@
     add("layout.agents", "Layout: Agent focus", () => usePreset("agents"), "A large agent panel");
     add("layout.editor", "Layout: Editor focus", () => usePreset("editor"), "A large editor");
     add("host", "Host control: Show or hide", () => (drawer = !drawer), "Requests and grants");
+    add("session.compact", compactTabs ? "Session tabs: Show names" : "Session tabs: Compact", () => setCompactTabs(!compactTabs), "Icons with their state, for many sessions");
+    add("session.focus", "Session: Focus the agent", () => void focusAgent());
     add("rail", "Repos: Collapse or expand the list", toggleRail);
     for (const r of repos) {
       if (r.id !== selected) {
@@ -707,8 +776,12 @@
         <strong class="rname">{repo.name}</strong>
         <span class="muted path">{repo.path}</span>
         {#if repo.host}
-          <span class="hosttag" title="Agents, builds, git hooks and language servers in this repo run as your user, with your files and network.">
+          <span class="hosttag" role="status" title="Host execution: agents, builds, git hooks and language servers in this repo run as your user, with your files and network. No sandbox.">
             <ShieldAlert size={14} aria-hidden="true" /> Host · no sandbox
+          </span>
+        {:else}
+          <span class="sandtag" title="Sandboxed execution: agents and tools run in the container of the repo, with the network rules and folder grants of jad.">
+            <ShieldIcon size={13} aria-hidden="true" /> Container
           </span>
         {/if}
         <span class="spacer"></span>
@@ -745,6 +818,8 @@
               onexplorer={(open, width) => setLayout(width === undefined ? { explorerOpen: open } : { explorerOpen: open, explorer: width }, width === undefined)}
               onmaximize={() => (view === "workspace" ? setLayout({ max: lay.max === "editor" ? "" : "editor" }) : (view = "workspace"))}
               onsearch={() => (searching = true)}
+              onquickopen={() => void quickOpen()}
+              onfocusagent={() => void focusAgent()}
             />
           </div>
         {/if}
@@ -808,20 +883,28 @@
                   onblur={() => endRename(true)}
                 />
               {:else}
+                {@const key = `${selected}/${s.id}`}
+                {@const st = tabState(s, repo.guest.connected, s.kind === "chat" ? activity[key] : undefined)}
                 <button
                   role="tab"
                   aria-selected={s.id === current || s.id === second}
                   class="atab k-{s.kind}"
                   class:selected={s.id === current || s.id === second}
                   class:tinted={tint !== null}
+                  class:compact={compactTabs}
+                  class:unread={unread[key]}
                   style:--tab-color={tint}
-                  title="{label}: {s.argv.join(' ')}. Double-click to rename."
+                  title="{label} ({tabStateText[st]}{unread[key] ? ', new output' : ''}): {s.argv.join(' ')}. Double-click or right-click to rename."
+                  aria-label="{label}, {tabStateText[st]}{unread[key] ? ', new output' : ''}"
                   onclick={() => pick(s.id)}
                   ondblclick={() => startRename(s.id)}
+                  oncontextmenu={(e) => openTabMenu(e, s.id)}
                 >
                   {#if s.kind === "claude" || s.kind === "chat" || s.kind === "login-claude"}<Asterisk size={14} />{:else if s.kind === "codex" || s.kind === "login-codex"}<Braces size={14} />{:else}<SquareTerminal size={14} />{/if}
-                  <span>{label}</span>
-                  {#if !s.running}<span class="muted">exited {s.exit_code}</span>{/if}
+                  {#if !compactTabs}<span class="tlabel">{label}</span>{/if}
+                  {#if st !== "running"}<span class="sdot st-{st}" aria-hidden="true"></span>{/if}
+                  {#if !s.running && !compactTabs}<span class="muted">exit {s.exit_code}</span>{/if}
+                  {#if unread[key]}<span class="udot" aria-hidden="true"></span>{/if}
                 </button>
               {/if}
             {/each}
@@ -843,13 +926,17 @@
                     <span class="check">{claudeChat ? "✓" : ""}</span>
                     Claude as a chat
                   </button>
+                  <button role="menuitemcheckbox" aria-checked={compactTabs} onclick={() => setCompactTabs(!compactTabs)} title="Show the session tabs as icons with their state, for many sessions">
+                    <span class="check">{compactTabs ? "✓" : ""}</span>
+                    Compact tabs
+                  </button>
                 </div>
               {/if}
             </div>
             <span class="spacer"></span>
             <button class="icon" class:on={second !== undefined} title={second !== undefined ? "Show one session" : "Split: show two sessions side by side"} aria-label="Split" disabled={list.length < 2} onclick={toggleSplit}><Columns2 size={16} /></button>
             <button class="icon" title="Rename the session" aria-label="Rename the session" disabled={current === undefined} onclick={() => current !== undefined && startRename(current)}><Pencil size={16} /></button>
-            <button class="icon" title="Open the session in a new window" aria-label="Detach the session" disabled={current === undefined} onclick={detach}><ExternalLink size={16} /></button>
+            <button class="icon" title="Open the session in a new window" aria-label="Detach the session" disabled={current === undefined} onclick={() => detach()}><ExternalLink size={16} /></button>
             {#if view === "workspace"}
               <button class="icon" title={lay.max === "agents" ? "Restore the layout" : "Maximize the agent panel"} aria-label={lay.max === "agents" ? "Restore the layout" : "Maximize the agent panel"} onclick={() => setLayout({ max: lay.max === "agents" ? "" : "agents" })}>
                 {#if lay.max === "agents"}<Minimize2 size={16} />{:else}<Maximize2 size={16} />{/if}
@@ -864,9 +951,9 @@
             <!-- svelte-ignore a11y_no_static_element_interactions -->
             <div class="slot" class:hidden={!shown} class:focused={second !== undefined && slot === half} style:order={half} onfocusin={() => (slot = half)}>
               {#if sessions[o.repo]?.find((x) => x.id === o.session)?.kind === "chat"}
-                <ChatView sock={ts} repo={o.repo} session={o.session} active={shown} focus={half === slot || second === undefined} onHistory={() => (pastOf = o.repo)} onOpenFile={(p, l, c) => openChatFile(o.repo, p, l, c)} />
+                <ChatView sock={ts} repo={o.repo} session={o.session} active={shown} focus={half === slot || second === undefined} onHistory={() => (pastOf = o.repo)} onOpenFile={(p, l, c) => openChatFile(o.repo, p, l, c)} onstate={(a) => onChatState(o.repo, o.session, a)} />
               {:else}
-                <TermView sock={ts} repo={o.repo} session={o.session} active={shown} focus={half === slot || second === undefined} />
+                <TermView sock={ts} repo={o.repo} session={o.session} active={shown} focus={half === slot || second === undefined} onactivity={() => onTermActivity(o.repo, o.session)} />
               {/if}
             </div>
           {/each}
@@ -949,8 +1036,37 @@
     if (plusOpen && !(e.target instanceof Element && e.target.closest(".plus"))) {
       plusOpen = false;
     }
+    if (tabMenu && !(e.target instanceof Element && e.target.closest(".tabmenu"))) {
+      tabMenu = null;
+    }
   }}
 />
+
+{#if tabMenu}
+  {@const tm = tabMenu}
+  <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
+  <div
+    class="menu tabmenu"
+    role="menu"
+    tabindex="-1"
+    style:left="{tm.x}px"
+    style:top="{tm.y}px"
+    onkeydown={(e) => {
+      if (e.key === "Escape") tabMenu = null;
+    }}
+  >
+    <button role="menuitem" use:focusFirst onclick={() => { tabMenu = null; startRename(tm.id); }}><Pencil size={14} />Rename…</button>
+    <button role="menuitem" onclick={() => { tabMenu = null; detach(tm.id); }}><ExternalLink size={14} />Open in a new window</button>
+    {#if view === "workspace"}
+      <button role="menuitem" onclick={() => { tabMenu = null; pick(tm.id); setLayout({ max: lay.max === "agents" ? "" : "agents" }); }}>
+        {#if lay.max === "agents"}<Minimize2 size={14} />Restore the layout{:else}<Maximize2 size={14} />Maximize the agent panel{/if}
+      </button>
+    {/if}
+    <button role="menuitemcheckbox" aria-checked={compactTabs} class="sep" onclick={() => { tabMenu = null; setCompactTabs(!compactTabs); }}>
+      <span class="check">{compactTabs ? "✓" : ""}</span>Compact tabs
+    </button>
+  </div>
+{/if}
 
 {#if palette}
   {@const pl = palette}
@@ -1220,7 +1336,9 @@
     border-color: var(--attention);
     color: var(--attention);
   }
-  .hosttag {
+  .hosttag,
+  .sandtag {
+    flex: none;
     display: inline-flex;
     align-items: center;
     gap: 4px;
@@ -1230,7 +1348,14 @@
     border-radius: 4px;
     color: var(--attention);
     font-size: 12px;
+    font-weight: 500;
     white-space: nowrap;
+  }
+  /* Sandboxed execution: a quiet neutral mark, so that the host warning stands out. */
+  .sandtag {
+    border-color: var(--border);
+    color: var(--fg-muted);
+    font-weight: 400;
   }
   .hostnote {
     max-width: 640px;
@@ -1280,6 +1405,11 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+  }
+  .presets .icon.on {
+    background: var(--hover);
+    color: var(--fg-bright);
+    box-shadow: inset 0 -2px 0 var(--accent);
   }
   .presets {
     display: flex;
@@ -1387,7 +1517,68 @@
   }
   .atab.k-claude :global(svg),
   .atab.k-chat :global(svg) {
-    color: var(--claude);
+    color: color-mix(in srgb, var(--claude) 80%, var(--fg-muted));
+  }
+  .atab {
+    position: relative;
+  }
+  .atab.compact {
+    gap: 4px;
+    padding: 0 8px;
+  }
+  .tlabel {
+    max-width: 180px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .atab.unread .tlabel {
+    color: var(--fg-bright);
+  }
+  /* The state of a session: only states that the daemon or the chat stream report. */
+  .sdot {
+    flex: none;
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--fg-muted);
+  }
+  .st-ready {
+    background: color-mix(in srgb, var(--success) 80%, var(--fg-muted));
+  }
+  .st-working {
+    background: var(--attention);
+    animation: tabpulse 1.4s ease-in-out infinite;
+  }
+  .st-waiting {
+    background: transparent;
+    box-shadow: 0 0 0 2px var(--attention);
+    width: 6px;
+    height: 6px;
+  }
+  .st-failed {
+    background: var(--error);
+  }
+  .st-ended {
+    background: transparent;
+    box-shadow: inset 0 0 0 1px var(--fg-muted);
+  }
+  .st-offline {
+    background: var(--line-number);
+  }
+  @keyframes tabpulse {
+    50% {
+      opacity: 0.35;
+    }
+  }
+  /* New output in a session that does not show. */
+  .udot {
+    position: absolute;
+    top: 6px;
+    right: 4px;
+    width: 5px;
+    height: 5px;
+    border-radius: 50%;
+    background: var(--fg-bright);
   }
   .atab.k-claude.selected,
   .atab.k-chat.selected {

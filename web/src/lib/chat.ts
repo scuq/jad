@@ -687,7 +687,11 @@ export function applyLine(st: ChatState, line: string): void {
           if (tool) {
             tool.result = cut(contentText(o.content));
             tool.error = o.is_error === true;
-            toolFacts(tool, obj(m.tool_use_result));
+            // tool_use_result belongs to the message: it tells only about a single result.
+            const results = (c as unknown[]).filter((x) => obj(x)?.type === "tool_result").length;
+            if (results === 1) {
+              toolFacts(tool, obj(m.tool_use_result));
+            }
           }
           for (const i of st.items) {
             if (i.kind === "perm" && i.toolUse === id && i.answer === "") {

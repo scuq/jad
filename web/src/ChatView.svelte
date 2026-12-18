@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount, tick } from "svelte";
   import ArrowDown from "@lucide/svelte/icons/arrow-down";
+  import ArrowDownToLine from "@lucide/svelte/icons/arrow-down-to-line";
   import ArrowUp from "@lucide/svelte/icons/arrow-up";
   import Asterisk from "@lucide/svelte/icons/asterisk";
   import Bot from "@lucide/svelte/icons/bot";
@@ -8,8 +9,11 @@
   import ChevronDown from "@lucide/svelte/icons/chevron-down";
   import ChevronRight from "@lucide/svelte/icons/chevron-right";
   import Clock from "@lucide/svelte/icons/clock";
+  import Copy from "@lucide/svelte/icons/copy";
+  import Gauge from "@lucide/svelte/icons/gauge";
   import MapIcon from "@lucide/svelte/icons/map";
   import ShieldQuestion from "@lucide/svelte/icons/shield-question-mark";
+  import Square from "@lucide/svelte/icons/square";
   import FileText from "@lucide/svelte/icons/file-text";
   import ImageIcon from "@lucide/svelte/icons/image";
   import Paperclip from "@lucide/svelte/icons/paperclip";
@@ -65,6 +69,7 @@
     turnTitle,
     workVerb,
   } from "./lib/chat";
+  import type { ChatActivity } from "./lib/sessions";
   import type { TermSocket } from "./lib/term";
 
   interface Props {
@@ -78,8 +83,10 @@
     onHistory?: () => void;
     /** Opens a file of the repo in the editor, at a line if given. */
     onOpenFile?: (path: string, line?: number, col?: number) => void;
+    /** Gets the state of the chat for the session tab, on each change. */
+    onstate?: (s: ChatActivity) => void;
   }
-  let { sock, repo, session, active, focus = true, onHistory, onOpenFile }: Props = $props();
+  let { sock, repo, session, active, focus = true, onHistory, onOpenFile, onstate }: Props = $props();
 
   /** A file to send with the next message. */
   interface Attached {
@@ -128,7 +135,14 @@
   let modeButton = $state<HTMLButtonElement>();
   let modelButton = $state<HTMLButtonElement>();
   let effortInput = $state<HTMLInputElement>();
-  let stick = true; // follow new output while the view is at the bottom
+  // Follow new output only while the view is near the bottom. New output
+  // below a view that the user scrolled up shows the Jump to latest button.
+  let stick = $state(true);
+  let unseen = $state(false);
+  // The scroll position of this chat, kept while another session shows.
+  let lastTop = 0;
+  // The daemon replays its buffer after each reset: that is not new output.
+  let resetAt = Date.now();
 
   let models = $derived<ChatModel[]>(info?.models ?? []);
   let model = $derived(currentModel(chat, models));
@@ -164,12 +178,15 @@
     if (effortRefused) {
       syncEffort();
     }
+    const had = queue.length > 0;
     queue = [];
     if (state && models.length === 0) {
       void loadInfo();
     }
-    if (stick) {
+    if (stick && active) {
       void tick().then(() => log?.scrollTo({ top: log.scrollHeight }));
+    } else if (had && !stick) {
+      unseen = true;
     }
   }
 
@@ -205,6 +222,7 @@
       reset: () => {
         // The whole buffer of the daemon follows.
         lines.reset();
+        resetAt = Date.now();
         queue = [];
         chat = newChat();
         exited = null;
@@ -238,7 +256,65 @@
   });
 
   function onScroll(): void {
+    // A hidden chat has no layout: its scroll events say nothing.
+    if (!active || log.clientHeight === 0) {
+      return;
+    }
     stick = log.scrollHeight - log.scrollTop - log.clientHeight < 40;
+    lastTop = log.scrollTop;
+    if (stick) {
+      unseen = false;
+    }
+  }
+
+  function jumpToLatest(): void {
+    stick = true;
+    unseen = false;
+    log?.scrollTo({ top: log.scrollHeight, behavior: "smooth" });
+  }
+
+  // A chat that shows again gets its own scroll position back, or follows
+  // the end if it did.
+  $effect(() => {
+    if (active) {
+      void tick().then(() => {
+        if (!log) {
+          return;
+        }
+        if (stick) {
+          log.scrollTo({ top: log.scrollHeight });
+          unseen = false;
+        } else {
+          log.scrollTop = lastTop;
+        }
+      });
+    }
+  });
+
+  // The session tab shows what the chat does.
+  $effect(() => {
+    onstate?.({
+      busy: chat.busy,
+      waiting: chat.items.some((i) => i.kind === "perm" && i.answer === ""),
+      ready: chat.version !== "" && !chat.busy && exited === null,
+      exited,
+      count: chat.items.length,
+      settled: Date.now() - resetAt > 2000,
+    });
+  });
+
+  /** Copies a text of the chat to the clipboard; copied marks the button for a moment. */
+  let copied = $state(-1);
+  let copyTimer = 0;
+  async function copyText(t: string, at: number): Promise<void> {
+    try {
+      await navigator.clipboard.writeText(t);
+      copied = at;
+      clearTimeout(copyTimer);
+      copyTimer = window.setTimeout(() => (copied = -1), 1500);
+    } catch (e) {
+      error = `Copy: ${e instanceof Error ? e.message : String(e)}`;
+    }
   }
 
   async function cmd(c: ChatCmd): Promise<boolean> {
@@ -612,6 +688,12 @@
     return true;
   }
 
+  /** Cuts the working directory off the paths in a tool summary. */
+  function shortPath(t: string): string {
+    const root = chat.cwd.replace(/\/+$/, "");
+    return root ? t.split(`${root}/`).join("") : t;
+  }
+
   function groupItems(ats: number[]): ToolItem[] {
     return ats.map((a) => chat.items[a]).filter((i): i is ToolItem => i?.kind === "tool");
   }
@@ -666,7 +748,7 @@
               <span class="chev"><ChevronRight size={12} /></span>
               <span class="gname">{toolLabel(row.name)}</span>
               <span class="gcount">{list.length} calls</span>
-              <span class="gsum">{list.map((t) => toolSummary(t.name, t.input).split(`${chat.cwd.replace(/\/+$/, "")}/`).join("")).join(" · ")}</span>
+              <span class="gsum">{list.map((t) => shortPath(toolSummary(t.name, t.input))).join(" · ")}</span>
               {#if ms !== undefined}<span class="meta">{msText(ms)}</span>{/if}
               <span class="ok"><Check size={12} /></span>
             </summary>
@@ -679,7 +761,12 @@
         <!-- gone -->
       {:else if it.kind === "user"}
         <div class="user">
-          {#if it.text}<div class="utext">{it.text}</div>{/if}
+          {#if it.text}
+            <button class="icon cbtn" title={copied === row.at ? "Copied" : "Copy the message"} aria-label="Copy the message" onclick={() => copyText(it.text, row.at)}>
+              {#if copied === row.at}<Check size={13} />{:else}<Copy size={13} />{/if}
+            </button>
+            <div class="utext">{it.text}</div>
+          {/if}
           {#if it.files}
             <div class="chips">
               {#each it.files as f, j (j)}
@@ -708,6 +795,11 @@
           {#if start}<span class="mark" aria-hidden="true"><Asterisk size={14} /></span>{/if}
           {#if it.kind === "text"}
             <div class="text" class:live={it.live}><Markdown text={it.text} cwd={chat.cwd} {onfile} /></div>
+            {#if !it.live}
+              <button class="icon cbtn" title={copied === row.at ? "Copied" : "Copy the text as Markdown"} aria-label="Copy the text" onclick={() => copyText(it.text, row.at)}>
+                {#if copied === row.at}<Check size={13} />{:else}<Copy size={13} />{/if}
+              </button>
+            {/if}
           {:else if it.kind === "tool" && it.name === "AskUserQuestion"}
             <QuestionCard item={null} input={it.input} result={it.result} />
           {:else if it.kind === "tool"}
@@ -776,6 +868,9 @@
       {/if}
     {/each}
     {#if chat.busy && !chat.live}<div class="working" title="Claude is working"><span class="pulse"></span>{verb}…</div>{/if}
+    {#if unseen && !stick}
+      <button class="jump" onclick={jumpToLatest} title="Scroll to the newest output"><ArrowDownToLine size={13} />Jump to latest</button>
+    {/if}
   </div>
   {#if exited !== null}
     <div class="banner" class:bad={exited !== 0} role={exited !== 0 ? "alert" : undefined}>
@@ -822,169 +917,178 @@
     </section>
   {/if}
   <div class="compose">
-    <textarea
-      bind:this={input}
-      bind:value={text}
-      onkeydown={onKey}
-      oninput={grow}
-      onpaste={onPaste}
-      rows="2"
-      placeholder="Message Claude. Enter sends, Shift+Enter adds a line, Shift+Tab switches the mode."
-      aria-label="Message to Claude"
-      disabled={exited !== null}
-    ></textarea>
-    {#if files.length > 0}
-      <div class="chips attached">
-        {#each files as f, j (j)}
-          <span class="chip" title="{f.name} ({f.mediaType})">
-            {#if f.mediaType.startsWith("image/")}<ImageIcon size={12} />{:else}<FileText size={12} />{/if}
-            <span class="cname">{f.name}</span>
-            <span class="muted">{kb(f.bytes.length)}</span>
-            <button class="x" aria-label="Remove {f.name}" title="Remove {f.name}" onclick={() => files.splice(j, 1)}><X size={12} /></button>
-          </span>
-        {/each}
-      </div>
-    {/if}
-    <div class="bar">
-      <span class="pop">
-        <button
-          bind:this={modeButton}
-          class="pick"
-          class:warn={warnMode}
-          aria-haspopup="menu"
-          aria-expanded={menu === "mode"}
-          title="Mode, effort and Ultracode. Shift+Tab switches the mode, Alt+P switches Plan and Auto."
-          disabled={exited !== null}
-          onclick={() => openMenu("mode")}
-        >
-          {modeInfo[chat.mode]?.name ?? chat.mode}<ChevronDown size={12} />
-        </button>
-        {#if menu === "mode"}
-          <div class="popup" role="menu" aria-label="Mode" tabindex="-1" onkeydown={onMenuKey}>
-            <div class="head">Mode</div>
-            {#each chatModes as m (m)}
-              {@const off = m === "auto" && noAuto}
-              <button
-                role="menuitemradio"
-                aria-checked={chat.mode === m}
-                class="entry"
-                disabled={off}
-                title={off ? "This model has no auto mode" : ""}
-                onclick={() => setMode(m)}
-              >
-                <span class="tick">{#if chat.mode === m}<Check size={14} />{/if}</span>
+    <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
+    <div class="box" class:off={exited !== null} onclick={(e) => { if (e.target === e.currentTarget) input?.focus(); }}>
+      {#if files.length > 0}
+        <div class="chips attached">
+          {#each files as f, j (j)}
+            <span class="chip" title="{f.name} ({f.mediaType})">
+              {#if f.mediaType.startsWith("image/")}<ImageIcon size={12} />{:else}<FileText size={12} />{/if}
+              <span class="cname">{f.name}</span>
+              <span class="meta">{kb(f.bytes.length)}</span>
+              <button class="x" aria-label="Remove {f.name}" title="Remove {f.name}" onclick={() => files.splice(j, 1)}><X size={12} /></button>
+            </span>
+          {/each}
+        </div>
+      {/if}
+      <textarea
+        bind:this={input}
+        bind:value={text}
+        onkeydown={onKey}
+        oninput={grow}
+        onpaste={onPaste}
+        rows="1"
+        placeholder={exited !== null ? "The chat has ended." : "Message Claude…"}
+        title="Enter sends · Shift+Enter adds a line · Shift+Tab switches the mode · Alt+P switches Plan and Auto · Esc stops Claude"
+        aria-label="Message to Claude"
+        disabled={exited !== null}
+      ></textarea>
+      <div class="bar">
+        <button class="icon tool" title="Attach files: images, PDF and text, 512 KB in total" aria-label="Attach files" disabled={exited !== null} onclick={() => picker.click()}><Paperclip size={15} /></button>
+        <input bind:this={picker} type="file" multiple hidden onchange={onPick} />
+        <span class="pop">
+          <button
+            bind:this={modeButton}
+            class="pick"
+            class:warn={warnMode}
+            aria-haspopup="menu"
+            aria-expanded={menu === "mode"}
+            title="Permission mode, effort and Ultracode (Shift+Tab switches the mode, Alt+P switches Plan and Auto)"
+            disabled={exited !== null}
+            onclick={() => openMenu("mode")}
+          >
+            {modeInfo[chat.mode]?.name ?? chat.mode}<ChevronDown size={12} />
+          </button>
+          {#if menu === "mode"}
+            <div class="popup" role="menu" aria-label="Mode" tabindex="-1" onkeydown={onMenuKey}>
+              <div class="head">Mode</div>
+              {#each chatModes as m (m)}
+                {@const off = m === "auto" && noAuto}
+                <button
+                  role="menuitemradio"
+                  aria-checked={chat.mode === m}
+                  class="entry"
+                  disabled={off}
+                  title={off ? "This model has no auto mode" : ""}
+                  onclick={() => setMode(m)}
+                >
+                  <span class="tick">{#if chat.mode === m}<Check size={14} />{/if}</span>
+                  <span class="etext">
+                    <strong>{modeInfo[m]?.name}</strong>
+                    <span class="muted">{modeInfo[m]?.desc}</span>
+                  </span>
+                </button>
+              {/each}
+              <div class="hint muted">Shift+Tab to switch · Alt+P Plan/Auto</div>
+              <div class="sep"></div>
+              <label class="effort">
+                <span>Effort{effortAt >= 0 ? ` (${effortNames[chat.effort]})` : ""}</span>
+                <input
+                  type="range"
+                  min="0"
+                  max="4"
+                  step="1"
+                  value={effortAt >= 0 ? effortAt : 1}
+                  class:unknown={effortAt < 0}
+                  disabled={noEffort}
+                  aria-valuetext={effortAt >= 0 ? effortNames[chat.effort] : "unknown"}
+                  bind:this={effortInput}
+                  onchange={setEffort}
+                  onclick={clickEffort}
+                />
+              </label>
+              <div class="ticks muted" aria-hidden="true">
+                {#each efforts as e (e)}<span>{effortNames[e]}</span>{/each}
+              </div>
+              {#if noEffort}
+                <div class="hint muted">This model has no effort setting</div>
+              {:else if effortNote}
+                <div class="hint bad" role="alert">{effortNote}</div>
+              {/if}
+              <div class="sep"></div>
+              <div class="ultra">
                 <span class="etext">
-                  <strong>{modeInfo[m]?.name}</strong>
-                  <span class="muted">{modeInfo[m]?.desc}</span>
+                  <strong>Ultracode</strong>
+                  <span class="muted">Standing multi-agent workflows on every task. Uses many more tokens.</span>
                 </span>
-              </button>
-            {/each}
-            <div class="hint muted">Shift+Tab to switch · Alt+P Plan/Auto</div>
-            <div class="sep"></div>
-            <label class="effort">
-              <span>Effort{effortAt >= 0 ? ` (${effortNames[chat.effort]})` : ""}</span>
-              <input
-                type="range"
-                min="0"
-                max="4"
-                step="1"
-                value={effortAt >= 0 ? effortAt : 1}
-                class:unknown={effortAt < 0}
-                disabled={noEffort}
-                aria-valuetext={effortAt >= 0 ? effortNames[chat.effort] : "unknown"}
-                bind:this={effortInput}
-                onchange={setEffort}
-                onclick={clickEffort}
-              />
-            </label>
-            <div class="ticks muted" aria-hidden="true">
-              {#each efforts as e (e)}<span>{effortNames[e]}</span>{/each}
+                <button
+                  role="switch"
+                  aria-checked={chat.ultracode}
+                  aria-label="Ultracode"
+                  class="switch"
+                  class:on={chat.ultracode}
+                  disabled={!chat.ultracodeAvailable}
+                  title={chat.ultracodeAvailable ? "" : "Ultracode is not available"}
+                  onclick={() => void cmd({ op: "ultracode", on: !chat.ultracode })}
+                ><span></span></button>
+              </div>
             </div>
-            {#if noEffort}
-              <div class="hint muted">This model has no effort setting</div>
-            {:else if effortNote}
-              <div class="hint bad" role="alert">{effortNote}</div>
-            {/if}
-            <div class="sep"></div>
-            <div class="ultra">
-              <span class="etext">
-                <strong>Ultracode</strong>
-                <span class="muted">Standing multi-agent workflows on every task. Uses many more tokens.</span>
-              </span>
-              <button
-                role="switch"
-                aria-checked={chat.ultracode}
-                aria-label="Ultracode"
-                class="switch"
-                class:on={chat.ultracode}
-                disabled={!chat.ultracodeAvailable}
-                title={chat.ultracodeAvailable ? "" : "Ultracode is not available"}
-                onclick={() => void cmd({ op: "ultracode", on: !chat.ultracode })}
-              ><span></span></button>
-            </div>
-          </div>
-        {/if}
-      </span>
-      <span class="pop">
-        <button
-          bind:this={modelButton}
-          class="pick"
-          aria-haspopup="menu"
-          aria-expanded={menu === "model"}
-          title="The model: {chat.model || 'not known yet'}"
-          disabled={exited !== null}
-          onclick={() => openMenu("model")}
-        >
-          {modelLabel}<ChevronDown size={12} />
-        </button>
-        {#if menu === "model"}
-          <div class="popup" role="menu" aria-label="Model" tabindex="-1" onkeydown={onMenuKey}>
-            <div class="head">Model</div>
-            {#if models.length === 0}
-              <button role="menuitem" class="entry" disabled>Loading models…</button>
-            {/if}
-            {#each models.filter((m) => moreModels || !m.overflow) as m (m.value)}
-              <button role="menuitemradio" aria-checked={model?.value === m.value} class="entry" onclick={() => setModel(m)}>
-                <span class="tick">{#if model?.value === m.value}<Check size={14} />{/if}</span>
-                <span class="etext">
-                  <strong>{m.display_name || m.value}</strong>
-                  {#if m.description}<span class="muted">{m.description}</span>{/if}
-                </span>
-              </button>
-            {/each}
-            {#if models.some((m) => m.overflow)}
-              <button role="menuitem" class="entry more" onclick={() => (moreModels = !moreModels)}>
-                <span class="tick"></span>{moreModels ? "Fewer models" : "More models"}
-              </button>
-            {/if}
-          </div>
-        {/if}
-      </span>
-      {#if chat.ultracode}
-        <button class="badge" title="Ultracode is on: it uses many more tokens" onclick={() => openMenu("mode")}>Ultracode</button>
-      {/if}
-      <button class="icon" title="Attach files: images, PDF and text, 512 KB in total" aria-label="Attach files" disabled={exited !== null} onclick={() => picker.click()}><Paperclip size={14} /></button>
-      <input bind:this={picker} type="file" multiple hidden onchange={onPick} />
-      {#if onHistory}
-        <button class="icon" title="Past chats" aria-label="Past chats" onclick={onHistory}><Clock size={14} /></button>
-      {/if}
-      {#if chat.agents.length > 0}
-        <button
-          class="pick"
-          class:live={running > 0}
-          aria-expanded={agentsOpen || running > 0}
-          title="The agent map: the agents of this chat and their models"
-          onclick={() => (agentsOpen = !agentsOpen)}
-        ><Bot size={14} />{running > 0 ? `${running} running` : chat.agents.length === 1 ? "1 agent" : `${chat.agents.length} agents`}</button>
-      {/if}
-      <span class="spacer"></span>
-      {#if cache.kind !== "unknown" && exited === null}
-        <span class="cache" class:cold={cache.kind === "cold"} title={cacheText(cache)}>
-          {cache.kind === "warm" ? `Cache ${cache.minutesLeft} min` : "Cache cold"}
+          {/if}
         </span>
-      {/if}
-      {#if chat.busy}<button onclick={() => cmd({ op: "interrupt" })} disabled={exited !== null}>Stop</button>{/if}
-      <button class="send" onclick={submit} disabled={exited !== null || (text.trim() === "" && files.length === 0)}>Send</button>
+        <span class="pop">
+          <button
+            bind:this={modelButton}
+            class="pick"
+            aria-haspopup="menu"
+            aria-expanded={menu === "model"}
+            title="The model: {chat.model || 'not known yet'}"
+            disabled={exited !== null}
+            onclick={() => openMenu("model")}
+          >
+            {modelLabel}<ChevronDown size={12} />
+          </button>
+          {#if menu === "model"}
+            <div class="popup" role="menu" aria-label="Model" tabindex="-1" onkeydown={onMenuKey}>
+              <div class="head">Model</div>
+              {#if models.length === 0}
+                <button role="menuitem" class="entry" disabled>Loading models…</button>
+              {/if}
+              {#each models.filter((m) => moreModels || !m.overflow) as m (m.value)}
+                <button role="menuitemradio" aria-checked={model?.value === m.value} class="entry" onclick={() => setModel(m)}>
+                  <span class="tick">{#if model?.value === m.value}<Check size={14} />{/if}</span>
+                  <span class="etext">
+                    <strong>{m.display_name || m.value}</strong>
+                    {#if m.description}<span class="muted">{m.description}</span>{/if}
+                  </span>
+                </button>
+              {/each}
+              {#if models.some((m) => m.overflow)}
+                <button role="menuitem" class="entry more" onclick={() => (moreModels = !moreModels)}>
+                  <span class="tick"></span>{moreModels ? "Fewer models" : "More models"}
+                </button>
+              {/if}
+            </div>
+          {/if}
+        </span>
+        {#if !noEffort && effortAt >= 0}
+          <button class="pick effortpick" title="Effort: {effortNames[chat.effort]}. Change it in the mode menu." aria-label="Effort {effortNames[chat.effort]}" disabled={exited !== null} onclick={() => openMenu("mode")}><Gauge size={13} />{effortNames[chat.effort]}</button>
+        {/if}
+        {#if chat.ultracode}
+          <button class="badge" title="Ultracode is on: it uses many more tokens" onclick={() => openMenu("mode")}>Ultracode</button>
+        {/if}
+        {#if chat.agents.length > 0}
+          <button
+            class="pick"
+            class:live={running > 0}
+            aria-expanded={agentsOpen || running > 0}
+            title="The agent map: the agents of this chat and their models"
+            onclick={() => (agentsOpen = !agentsOpen)}
+          ><Bot size={14} />{running > 0 ? `${running} running` : chat.agents.length === 1 ? "1 agent" : `${chat.agents.length} agents`}</button>
+        {/if}
+        <span class="spacer"></span>
+        {#if cache.kind !== "unknown" && exited === null}
+          <span class="cache" class:cold={cache.kind === "cold"} title={cacheText(cache)}>
+            {cache.kind === "warm" ? `Cache ${cache.minutesLeft} min` : "Cache cold"}
+          </span>
+        {/if}
+        {#if onHistory}
+          <button class="icon tool" title="Past chats" aria-label="Past chats" onclick={onHistory}><Clock size={15} /></button>
+        {/if}
+        {#if chat.busy && exited === null}
+          <button class="stop" onclick={() => cmd({ op: "interrupt" })} title="Stop Claude (Esc)" aria-label="Stop Claude"><Square size={11} fill="currentColor" />Stop</button>
+        {/if}
+        <button class="send" onclick={submit} title="Send (Enter)" aria-label="Send" disabled={exited !== null || (text.trim() === "" && files.length === 0)}><ArrowUp size={16} /></button>
+      </div>
     </div>
   </div>
 </div>
@@ -1078,6 +1182,7 @@
   .pane {
     /* The chat uses the semantic tokens of the Noir chat (app.css). */
     --border: var(--chat-border);
+    position: relative;
     display: flex;
     flex-direction: column;
     height: 100%;
@@ -1098,6 +1203,7 @@
     font-size: 14px;
     line-height: 1.6;
     overflow-anchor: none;
+    scrollbar-gutter: stable;
   }
   .meta {
     font-size: 11px;
@@ -1140,6 +1246,7 @@
     margin-right: 6px;
   }
   .user {
+    position: relative;
     margin-top: 20px;
     padding: 8px 12px;
     border-radius: 4px;
@@ -1160,6 +1267,10 @@
   .a.start {
     margin-top: 16px;
   }
+  /* Rows with a chevron line up their chevron with the start of the prose. */
+  .a > :global(details) {
+    margin-left: -6px;
+  }
   .mark {
     position: absolute;
     left: 0;
@@ -1169,6 +1280,9 @@
   }
   .text {
     padding: 0 2px;
+  }
+  .a:has(> .text) {
+    padding-right: 28px;
   }
   .a:has(> .text) + .a,
   .a + .a:has(> .text) {
@@ -1351,7 +1465,7 @@
     margin-top: 6px;
   }
   .chips.attached {
-    margin-top: 4px;
+    padding: 8px 10px 0;
   }
   .chip {
     display: inline-flex;
@@ -1387,8 +1501,7 @@
     display: flex;
     gap: var(--space-1);
   }
-  .allow,
-  .send {
+  .allow {
     border-color: var(--accent);
     color: var(--fg-bright);
   }
@@ -1416,28 +1529,74 @@
     color: var(--fg-muted);
   }
   .compose {
-    border-top: 1px solid var(--border);
-    padding: var(--space-1) var(--space-2);
-    background: var(--chrome);
+    flex: none;
+    padding: 4px 12px 12px;
+    background: var(--chat-bg);
+    container-type: inline-size;
+  }
+  /* The send controls stay; in a narrow panel the details give way first. */
+  .bar > :global(*) {
+    flex: none;
+  }
+  .bar > .pop {
+    flex: 0 1 auto;
+    min-width: 0;
+  }
+  .bar > .pop > .pick {
+    max-width: 100%;
+  }
+  @container (max-width: 460px) {
+    .bar > .cache,
+    .bar > .effortpick {
+      display: none;
+    }
+  }
+  @container (max-width: 340px) {
+    .bar > .tool[aria-label="Past chats"] {
+      display: none;
+    }
+  }
+  /* The message box and its toolbar are one control. */
+  .box {
+    display: flex;
+    flex-direction: column;
+    background: var(--interactive-bg);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    transition: border-color var(--ease);
+    cursor: text;
+  }
+  .box:focus-within {
+    border-color: color-mix(in srgb, var(--accent) 55%, var(--border));
+  }
+  .box.off {
+    opacity: 0.7;
   }
   textarea {
+    display: block;
     width: 100%;
     box-sizing: border-box;
     resize: none;
-    min-height: 3em;
+    min-height: 44px;
     overflow-y: auto;
-    font: inherit;
-    color: var(--fg);
-    background: var(--terminal-bg);
-    border: 1px solid var(--border);
-    border-radius: var(--radius);
-    padding: 6px 8px;
+    font: 14px / 1.5 var(--font-ui);
+    color: var(--text-primary);
+    background: none;
+    border: 0;
+    padding: 10px 12px 4px;
+  }
+  textarea:focus-visible {
+    outline: none;
+  }
+  textarea::placeholder {
+    color: var(--text-secondary);
   }
   .bar {
     display: flex;
     align-items: center;
-    gap: var(--space-1);
-    margin-top: 4px;
+    gap: 4px;
+    padding: 4px 6px 6px;
+    cursor: default;
   }
   .spacer {
     flex: 1;
@@ -1450,10 +1609,106 @@
     display: inline-flex;
     align-items: center;
     gap: 4px;
-    max-width: 220px;
+    max-width: 200px;
+    min-height: 26px;
+    padding: 0 6px;
     overflow: hidden;
     white-space: nowrap;
     text-overflow: ellipsis;
+    border: 0;
+    background: none;
+    font-size: 12px;
+    color: var(--text-secondary);
+  }
+  .pick:hover:not(:disabled),
+  .pick[aria-expanded="true"] {
+    background: var(--hover);
+    color: var(--fg-bright);
+  }
+  .tool {
+    min-width: 26px;
+    min-height: 26px;
+  }
+  .send {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 28px;
+    height: 28px;
+    min-height: 0;
+    padding: 0;
+    border: 0;
+    border-radius: 6px;
+    background: var(--accent);
+    color: #fff;
+  }
+  .send:hover:not(:disabled) {
+    background: var(--accent-soft);
+  }
+  .send:disabled {
+    background: var(--hover);
+    color: var(--text-secondary);
+    opacity: 0.6;
+  }
+  .stop {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    height: 28px;
+    min-height: 0;
+    padding: 0 10px;
+    border: 1px solid var(--fg-muted);
+    border-radius: 6px;
+    background: var(--chrome);
+    color: var(--fg-bright);
+    font-size: 12px;
+  }
+  .stop:hover {
+    border-color: var(--fg-bright);
+    background: var(--hover);
+  }
+  /* Sticks to the bottom of the log while newer output is below the view. */
+  .jump {
+    position: sticky;
+    bottom: 4px;
+    z-index: 5;
+    align-self: center;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    margin-top: -26px;
+    min-height: 26px;
+    padding: 0 12px;
+    border: 1px solid var(--border);
+    border-radius: 13px;
+    background: var(--chrome);
+    color: var(--fg-bright);
+    font-size: 12px;
+    box-shadow: 0 4px 14px rgb(0 0 0 / 45%);
+  }
+  .jump:hover {
+    background: var(--hover);
+  }
+  /* The copy button of a message shows on hover and on keyboard focus. */
+  .cbtn {
+    position: absolute;
+    top: 0;
+    right: 0;
+    min-width: 24px;
+    min-height: 24px;
+    opacity: 0;
+    background: var(--chat-bg);
+    transition: opacity var(--ease);
+  }
+  .user .cbtn {
+    top: 4px;
+    right: 4px;
+    background: var(--user-message-bg);
+  }
+  .a:hover > .cbtn,
+  .user:hover > .cbtn,
+  .cbtn:focus-visible {
+    opacity: 1;
   }
   .pick.warn,
   .badge {

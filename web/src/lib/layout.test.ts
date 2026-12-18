@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { fileKind } from "./fileicon";
 import { defaultLayout, parseLayout, presetOf, presets } from "./layout";
-import { parseNames, sessionLabel } from "./sessions";
+import { parseNames, sessionLabel, tabState, tabStateText } from "./sessions";
 import type { SessionInfo } from "./types";
 
 describe("parseLayout", () => {
@@ -61,5 +61,21 @@ describe("fileKind", () => {
     expect(fileKind("Makefile")).toBe("script");
     expect(fileKind(".bashrc")).toBe("plain");
     expect(fileKind("logo.PNG")).toBe("image");
+  });
+});
+
+describe("tabState", () => {
+  const s = { id: 1, name: "", kind: "chat", argv: [], running: true, exit_code: 0, started: 0 };
+  const a = { busy: false, waiting: false, ready: false, exited: null, count: 0, settled: true };
+  it("shows only states that the daemon and the chat report", () => {
+    expect(tabState({ ...s, running: false, exit_code: 1 }, true)).toBe("failed");
+    expect(tabState({ ...s, running: false }, true)).toBe("ended");
+    expect(tabState(s, false, { ...a, busy: true })).toBe("offline");
+    expect(tabState(s, true, { ...a, exited: 2 })).toBe("failed");
+    expect(tabState(s, true, { ...a, busy: true, waiting: true })).toBe("waiting");
+    expect(tabState(s, true, { ...a, busy: true })).toBe("working");
+    expect(tabState(s, true, { ...a, ready: true })).toBe("ready");
+    expect(tabState(s, true)).toBe("running");
+    expect(tabStateText.offline).toBe("disconnected");
   });
 });

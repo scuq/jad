@@ -56,8 +56,9 @@
   --tool-bg: #202020;
   --interactive-bg: #262626;
   --chat-border: #353535;
-  --text-primary: #dedede;
-  --text-secondary: #a0a0a0;
+  --inline-code-bg: #2c2c2c;
+  --text-primary: #e2e2e2;
+  --text-secondary: #a6a6a6;
   --space-1: 4px;
   --space-2: 8px;
   --row: 28px;

@@ -19,6 +19,10 @@
   import FileImage from "@lucide/svelte/icons/file-image";
   import FileTerminal from "@lucide/svelte/icons/file-terminal";
   import FileText from "@lucide/svelte/icons/file-text";
+  import Bot from "@lucide/svelte/icons/bot";
+  import FileSearch from "@lucide/svelte/icons/file-search";
+  import GitCompare from "@lucide/svelte/icons/git-compare";
+  import TextSearch from "@lucide/svelte/icons/text-search";
   import Folder from "@lucide/svelte/icons/folder";
   import FolderOpen from "@lucide/svelte/icons/folder-open";
   import Maximize2 from "@lucide/svelte/icons/maximize-2";
@@ -55,8 +59,33 @@
     onexplorer: (open: boolean, width?: number) => void;
     onmaximize: () => void;
     onsearch: () => void;
+    /** Opens the quick open list of the files of the repo. */
+    onquickopen?: () => void;
+    /** Shows the agent panel and focuses its session. */
+    onfocusagent?: () => void;
   }
-  let { rt, repo, active, explorerOpen, explorerWidth, maximized, onexplorer, onmaximize, onsearch }: Props = $props();
+  let {
+    rt,
+    repo,
+    active,
+    explorerOpen,
+    explorerWidth,
+    maximized,
+    onexplorer,
+    onmaximize,
+    onsearch,
+    onquickopen,
+    onfocusagent,
+  }: Props = $props();
+  // The modifier key of the shortcuts, as the platform names it.
+  const mod = /Mac|iPhone|iPad/.test(navigator.platform) ? "⌘" : "Ctrl";
+
+  function reviewChanges(): void {
+    if (!explorerOpen) {
+      onexplorer(true);
+    }
+    showChanges = true;
+  }
   let editorEl = $state<HTMLDivElement>();
 
   // The splitter keeps the explorer between 160 px and 520 px.
@@ -606,7 +635,24 @@
       {/if}
     </div>
     {#if tabs.length === 0}
-      <p class="muted hint">Select a file. Ctrl-S saves. F1 lists the commands of the editor.</p>
+      <div class="empty">
+        <svg class="mascot" viewBox="0 0 16 16" width="56" height="56" shape-rendering="crispEdges" aria-hidden="true">
+          <path fill="currentColor" d="M6 1h4v1H6z M5 2h6v1H5z M4 3h8v1H4z M3 4h10v1H3z M2 5h2v1H2z M6 5h8v1H6z M1 6h4v1H1z M7 6h8v1H7z M1 7h5v1H1z M8 7h7v1H8z M1 8h4v1H1z M7 8h8v1H7z M1 9h3v1H1z M6 9h3v1H6z M12 9h3v1H12z M1 10h8v1H1z M12 10h3v1H12z M2 11h12v1H2z M3 12h10v1H3z M4 13h2v1H4z M10 13h2v1H10z M4 14h2v1H4z M10 14h2v1H10z" />
+        </svg>
+        <div class="actions">
+          {#if onquickopen}
+            <button onclick={onquickopen}><FileSearch size={14} /><span>Open file</span><kbd>{mod}+P</kbd></button>
+          {/if}
+          <button onclick={onsearch}><TextSearch size={14} /><span>Search the workspace</span><kbd>{mod}+Shift+F</kbd></button>
+          {#if git.repo}
+            <button onclick={reviewChanges} disabled={git.files.length === 0}><GitCompare size={14} /><span>Review changes</span><span class="count">{git.files.length}</span></button>
+          {/if}
+          {#if onfocusagent}
+            <button onclick={onfocusagent}><Bot size={14} /><span>Focus the agent</span></button>
+          {/if}
+        </div>
+        <p class="tip">{mod}+S saves · F1 lists the commands of the editor</p>
+      </div>
     {/if}
   </section>
 </div>
@@ -893,10 +939,65 @@
     border: 0;
     background: var(--bg);
   }
-  .hint {
+  /* The editor without a file: the mascot and four actions, nothing else. */
+  .empty {
     position: absolute;
-    top: 64px;
-    left: var(--space-2);
+    inset: 64px 0 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 16px;
+    background: var(--bg);
+    pointer-events: none;
+  }
+  .empty > * {
+    pointer-events: auto;
+  }
+  .mascot {
+    color: color-mix(in srgb, var(--accent) 55%, var(--bg));
+  }
+  .actions {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    width: 260px;
+  }
+  .actions button {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    height: 28px;
+    padding: 0 8px;
+    border: 0;
+    background: none;
+    color: var(--fg-muted);
+  }
+  .actions button:hover:not(:disabled),
+  .actions button:focus-visible {
+    background: var(--hover);
+    color: var(--fg-bright);
+  }
+  .actions button span:first-of-type {
+    flex: 1;
+    text-align: left;
+  }
+  .actions kbd,
+  .count {
+    font-size: 11px;
+  }
+  .count {
+    min-width: 18px;
+    padding: 0 5px;
+    border-radius: 9px;
+    background: var(--chrome);
+    color: var(--fg);
+    text-align: center;
+  }
+  .tip {
+    margin: 0;
+    font-size: 11px;
+    color: var(--line-number);
   }
   .spacer {
     flex: 1;

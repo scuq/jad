@@ -18,6 +18,10 @@ Before 1.0.0, a minor version may break the command line, the state files, or th
 
 ### Changed
 
+- The chat composer is one box with the mode, model, effort and attach controls, an icon send button, and a Stop button while Claude works. The chat follows new output only at the end, shows Jump to latest, keeps its scroll position per session, and has copy buttons on messages.
+- Session tabs show the state of the session (working, waiting for you, ready, disconnected, ended, failed) and new output in the background. A context menu renames a tab, and Compact tabs shows only icons.
+- An editor without a file shows the jad mascot and Open file, Search the workspace, Review changes and Focus the agent, with their shortcuts.
+- A repo in a container shows the mark "Container" beside the place of "Host · no sandbox", and the active layout button is marked.
 - The chat has a compact Noir look: a two-line header, Markdown with tables and colored code blocks with a copy button, file names that open the editor, compact tool rows that group runs of one tool, one card per question that collapses to the answer, and the time and tokens under each turn.
 
 ### Fixed

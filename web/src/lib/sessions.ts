@@ -67,3 +67,57 @@ const colors: Record<string, string> = {
 export function sessionColor(name: string | undefined): string | null {
   return (name && Object.hasOwn(colors, name) && colors[name]) || null;
 }
+
+/** What a chat session reports to its tab: only states that the stream of Claude shows. */
+export interface ChatActivity {
+  /** A turn runs. */
+  busy: boolean;
+  /** A permission request or a question waits for the user. */
+  waiting: boolean;
+  /** Claude started and waits for a message. */
+  ready: boolean;
+  /** The exit code once the process ended, else null. */
+  exited: number | null;
+  /** The number of items of the chat, to see new output. */
+  count: number;
+  /** False while the daemon replays its buffer: new items then are not new output. */
+  settled: boolean;
+}
+
+/** The state that the indicator of a session tab shows. */
+export type TabState = "failed" | "ended" | "offline" | "waiting" | "working" | "ready" | "running";
+
+/**
+ * Returns the state of a session tab from the session list of the daemon,
+ * the guest connection, and for a chat what the chat stream reports. A
+ * terminal session has no activity state: it is only running.
+ */
+export function tabState(s: SessionInfo, connected: boolean, chat?: ChatActivity): TabState {
+  if (!s.running) {
+    return s.exit_code !== 0 ? "failed" : "ended";
+  }
+  if (!connected) {
+    return "offline";
+  }
+  if (chat?.exited != null) {
+    return chat.exited !== 0 ? "failed" : "ended";
+  }
+  if (chat?.waiting) {
+    return "waiting";
+  }
+  if (chat?.busy) {
+    return "working";
+  }
+  return chat?.ready ? "ready" : "running";
+}
+
+/** The text of a tab state, for the tooltip and screen readers. */
+export const tabStateText: Record<TabState, string> = {
+  failed: "failed",
+  ended: "ended",
+  offline: "disconnected",
+  waiting: "waits for you",
+  working: "working",
+  ready: "ready",
+  running: "running",
+};
