@@ -28,6 +28,9 @@ Rules
 - Put the record id in each commit message that works on it: "F012: add login form".
 - A feature names the files it touches: `pmm set F012 files=src/a.py,src/b/`.
 - A feature is done only when its Acceptance section is written and met.
+- Load the skill scuq-scraibe before you write or change documentation or
+  prose: README, docs/, CHANGELOG, comments, UI text, and error messages.
+  Run its linter on each Markdown file that you change.
 - Record a decision only when it changes future work. Fill Context, Decision
   and Consequences. Never edit an accepted decision; supersede it.
 - Keep NOW.md under 40 lines. No session journal. Git holds the history.

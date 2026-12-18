@@ -8,7 +8,10 @@ Before 1.0.0, a minor version may break the command line, the state files, or th
 
 ### Added
 
-- A middle click on a session tab or an editor tab closes it, and the context menu of a session tab has Close. A session that still runs asks first, then ends with SIGHUP and SIGKILL after 5 seconds. The daemon API has `DELETE /v1/repos/ID/sessions/N`.
+- A middle click on a session tab or an editor tab closes the tab.
+- The context menu of a session tab has Close.
+- If a session still runs when you close its tab, the workbench asks first. The session then gets SIGHUP, and SIGKILL after 5 seconds.
+- `DELETE /v1/repos/ID/sessions/N` in the daemon API closes a session.
 
 ## [0.2.0] - 2026-12-19
 

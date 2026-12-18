@@ -434,7 +434,9 @@ The Workspace view is the default.
 It shows the files and the editor at the left and the agent sessions of the repo at the right.
 The + button of the agent panel starts a Claude, Codex, or shell session.
 A double-click on a session tab, or Rename in its context menu, renames it.
-A middle click on a session tab, or Close in its context menu, closes it. A session that still runs asks first, then gets SIGHUP, and SIGKILL after 5 seconds.
+A middle click on a session tab, or Close in its context menu, closes the tab.
+If the session still runs, the workbench asks first.
+The session then gets SIGHUP, and SIGKILL after 5 seconds.
 The dot of a tab shows the state of the session: amber and pulsing while a chat works, an amber ring while a chat waits for an answer or a permission, green when a chat is ready, grey when the guest is disconnected or the session ended, and red when it failed.
 The tab of a Claude session also takes the color that `/color` sets in it.
 A white dot marks a session in the background with new output.
