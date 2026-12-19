@@ -4,13 +4,9 @@
 
 jad runs Claude Code, Codex, and a shell in one rootless podman container per repo.
 A container reaches the network, secrets, and host folders only through the daemon, with grants that end.
-The web interface on `127.0.0.1:7433` shows repos, terminals, an editor, egress, secrets, and folders.
-The command line does the same, and `make integration` tests the isolation.
+The web interface on `127.0.0.1:7433` and the command line show repos, terminals, an editor, egress, secrets, and folders.
 A host repo is the exception: it runs on the host without a container and has no sandbox (ADR-014).
-`docs/` explains the architecture, threat model, and operation.
-`CHANGELOG.md` lists the changes of each release, and the versions follow Semantic Versioning.
-Install or upgrade the latest release with `curl -fsSL https://github.com/scuq/jad/releases/latest/download/install.sh | sh`.
-The installer sets up the unit, linger, and the image, and needs rootless podman, systemd, and glibc 2.31 or newer.
+To install or upgrade, run the install command of the Examples.
 
 ## Usage
 
@@ -102,6 +98,7 @@ The installer sets up the unit, linger, and the image, and needs rootless podman
 ## Description
 
 The daemon runs as the systemd user unit `jad.service`.
+The installer sets up the unit, linger, and the image, and needs rootless podman, systemd, and glibc 2.31 or newer.
 It keeps the list of registered repos and starts one container for each repo.
 Each command except `daemon`, `install`, `image build`, `image init`, `doctor`, and `version` sends a request to the daemon through its control socket.
 
@@ -144,7 +141,8 @@ A change of a skill on the host shows at once in each container that runs, and n
 The guest makes the links in the home directory at its start, as the agent user.
 It leaves a directory or a link of the agent in that place, and says so in the log of the container.
 A link inside a skill that leads outside the skills directory does not resolve in the container.
-Codex writes its own skills into `~/.codex/skills`, so that directory stays in the home volume of each repo: put the skills for Codex in `~/.agents/skills` on the host.
+Codex writes its own skills into `~/.codex/skills`, so that directory stays in the home volume of each repo.
+Put the skills for Codex in `~/.agents/skills` on the host.
 
 The mount is on for each repo.
 `jad skills REPO off` and the Settings view turn it off, at the next start of the container.
@@ -361,23 +359,34 @@ The page has a rail with all repos and the state of their containers.
 For the selected repo, it shows a tab for each session and starts a new `shell`, `claude`, or `codex` session.
 
 Claude runs as its terminal UI or as a chat.
-Claude as a chat, in the + menu or the command palette, chooses which one + claude starts; the page keeps the choice.
+Claude as a chat, in the + menu or the command palette, chooses which one + claude starts. The page keeps the choice.
 A chat session runs `claude -p` with stream-json input and output on pipes (ADR-010).
-The chat view shows your messages, the text of Claude as it streams, a row for each tool call, and a prompt with Allow and Deny for each permission request.
+The chat view shows your messages and the text of Claude as it streams.
+It also shows a row for each tool call, and a prompt with Allow and Deny for each permission request.
 The text of Claude renders as Markdown: headings, lists, tables, links, inline code, and code blocks with colors and a copy button.
 Raw HTML in the text stays text, a link opens only an `https` URL, and an image shows only its alt text.
 A file name of the repo in the text, as `src/app.ts:12`, opens the file in the editor at that line.
-A tool row shows the tool, the short command, and the state; select it to see the arguments, the output, the time, and the exit code when Claude gives them.
-A successful call is collapsed, a failed call stays open, and two or more successful calls of one tool in a row show as one row.
-Under each turn, the chat shows the time and the tokens in and out; the tooltip gives the cache reads and writes, the cost, and the number of requests.
-The header of the chat shows the version of Claude Code, the model, the effort, and the plan; its tooltip gives the working directory.
+A tool row shows the tool, the short command, and the state.
+Select it to see the arguments, the output, the time, and the exit code when Claude gives them.
+A successful call is collapsed, and a failed call stays open.
+Two or more successful calls of one tool in a row show as one row.
+Under each turn, the chat shows the time and the tokens in and out.
+The tooltip gives the cache reads and writes, the cost, and the number of requests.
+The header of the chat shows the version of Claude Code, the model, the effort, and the plan.
+Its tooltip gives the working directory.
 Enter sends, Shift+Enter starts a new line, and Esc or Stop interrupts Claude.
 The message box grows with its text, and the tooltip of the box lists the keys.
 The chat follows new output only while it shows the end. When you read older messages, it stays in place and shows Jump to latest.
 Each chat keeps its scroll position when you switch sessions.
 A message of yours or a text of Claude has a copy button on hover or keyboard focus.
 The mode button under the message box opens the mode menu (ADR-011).
-It sets the permission mode: Manual asks before edits and most commands, Accept edits edits project files without asking, Plan explores and presents a plan before it edits, and Auto runs what Claude judges lower-risk and blocks the rest.
+It sets the permission mode:
+
+- Manual asks before edits and most commands.
+- Accept edits edits project files without asking.
+- Plan explores and presents a plan before it edits.
+- Auto runs what Claude judges lower-risk and blocks the rest.
+
 The chat offers no mode that skips the prompts: the guest refuses `bypassPermissions` and `dontAsk`.
 A new chat starts in the mode of its repo, Auto by default.
 `jad chat-mode REPO MODE` and Mode of new chats in the Settings view change it, and the audit log records each change.
@@ -385,30 +394,47 @@ The mode applies to the next chat, also to a resumed chat.
 Shift+Tab in the message box goes to the next mode, and Alt+P switches between Plan and Auto.
 When Claude presents a plan, Approve plan lets it start and Keep planning sends it back.
 Open preview shows the plan rendered as Markdown in a dialog, from the preview origin.
-The daemon keeps the text of that preview in memory for one hour; it never becomes a file of the repo.
+The daemon keeps the text of that preview in memory for one hour.
+It never becomes a file of the repo.
 When Claude asks questions (AskUserQuestion), the chat shows a card with the options of each question.
 Pick one option, or more for a question with multiple choice, or type your own answer in Other, then select Answer.
 An option with a preview shows it beside the options.
 Skip tells Claude that you did not answer.
 An option that Claude recommends has the mark Recommended.
-After the answer, the card collapses to the question and the answer; select it to see all options again.
+After the answer, the card collapses to the question and the answer.
+Select it to see all options again.
 The menu also sets the effort (Low, Medium, High, Extra high, or Max) and turns Ultracode on or off.
 Ultracode runs multi-agent workflows on each task and uses many more tokens.
 The model button chooses one of the models that Claude offers.
-These settings are for one chat; a new chat starts with the defaults of Claude.
+These settings are for one chat.
+A new chat starts with the defaults of Claude.
 The paperclip, a paste, or a drop on the chat attaches files: images (PNG, JPEG, GIF, WebP), PDF, and text.
-A message takes at most 8 files and 512 KB of files in total; the page scales a larger image down to JPEG.
-Resume a past chat, in the + menu, the command palette, or the clock button of the chat, lists the past chats of Claude in the repo, newest first, and a click resumes one.
-A chat that is open in a session cannot be resumed a second time: the click goes to its tab.
+A message takes at most 8 files and 512 KB of files in total.
+The page scales a larger image down to JPEG.
+Resume a past chat lists the past chats of Claude in the repo, newest first.
+It is in the + menu, the command palette, and the clock button of the chat.
+A click resumes one.
+If a chat is open in a session, you cannot resume it a second time.
+The click goes to its tab.
 A resumed chat shows at most the last 192 KB of its old messages.
 The page sends only these commands, and the guest writes the input of Claude from them, so a page cannot write raw input to Claude.
 The audit log records each permission answer (`chat.perm`, with the number of answers to questions), each change of the mode, model, effort, and Ultracode (`chat.mode`, `chat.model`, `chat.effort`, `chat.ultracode`), and each resume (`chat.resume`).
 For a message with files, `chat.send` records the count, the size, and the media types.
 The audit log never gets the text of a message or the name or content of a file.
-The agent map lists each agent that Claude starts in the chat: its state, its description and type, background or not, the model that it asked for and the model that answers, its tokens, tool uses and time, and its summary.
-It opens by itself while an agent runs; the agents button opens it at other times.
+The agent map lists each agent that Claude starts in the chat.
+For each agent, it shows:
+
+- The state, the description, and the type.
+- If the agent runs in the background.
+- The model that it asked for and the model that answers.
+- The tokens, the tool uses, and the time.
+- The summary.
+
+It opens by itself while an agent runs.
+The agents button opens it at other times.
 The messages of an agent stay out of the chat: the chat shows only its tool card.
-The cache indicator shows how long the prompt cache of the chat stays warm: 5 minutes or 1 hour after the last request, as Claude wrote the cache.
+The cache indicator shows how long the prompt cache of the chat stays warm.
+The time is 5 minutes or 1 hour after the last request, as Claude wrote the cache.
 A message to a cold cache writes the whole conversation to the cache again, and that costs more.
 Slash commands of the terminal UI do not work in a chat.
 The 512 KiB buffer holds the recent part of a chat: after a reload, a long chat shows only its end.
@@ -442,7 +468,14 @@ A double-click on a session tab, or Rename in its context menu, renames it.
 A middle click on a session tab, or Close in its context menu, closes the tab.
 If the session still runs, the workbench asks first.
 The session then gets SIGHUP, and SIGKILL after 5 seconds.
-The dot of a tab shows the state of the session: amber and pulsing while a chat works, an amber ring while a chat waits for an answer or a permission, green when a chat is ready, grey when the guest is disconnected or the session ended, and red when it failed.
+The dot of a tab shows the state of the session:
+
+- Amber and pulsing: a chat works.
+- An amber ring: a chat waits for an answer or a permission.
+- Green: a chat is ready.
+- Grey: the guest is disconnected or the session ended.
+- Red: the session failed.
+
 The tab of a Claude session also takes the color that `/color` sets in it.
 A white dot marks a session in the background with new output.
 A terminal session shows no activity state, because the daemon does not report one.
@@ -566,12 +599,14 @@ The daemon keeps at most 16 such texts of up to 256 KiB each, and each ends afte
 ### Customize the image
 
 `jad image build` builds the base `localhost/jad-base:latest` from the recipe in the binary.
-If `~/.config/jad/image/Containerfile` exists, it then builds that file on top of the base as `localhost/jad:latest`, with that directory as the build context and `--build-arg BASE=localhost/jad-base:latest`.
+If `~/.config/jad/image/Containerfile` exists, it then builds that file on top of the base as `localhost/jad:latest`.
+The build context is that directory, with `--build-arg BASE=localhost/jad-base:latest`.
 Without the file, the base gets the name `localhost/jad:latest` too.
 
 `jad image init` writes an example overlay.
 The build refuses an overlay whose last stage does not come `FROM ${BASE}`, or that ends with a `USER` other than `jad`.
-So the guest, the user, and the hardening of the base stay, and the run options of the container are the same for each image (ADR-007).
+So the guest, the user, and the hardening of the base stay.
+The run options of the container are the same for each image (ADR-007).
 An earlier stage can come from another image, for a binary to copy.
 
 An upgrade with a new recipe builds the base again, and the overlay on top of it.
@@ -593,7 +628,8 @@ The choice stays: to change it, remove the repo and add it again.
 `start` runs the guest as the systemd user unit `jad-host-ID`.
 The terminals, the editor, the chat, git, search, the language servers, `creds`, and `request` work as in a container.
 Each session starts in the repo directory, with your real home directory and the `PATH` of your login shell.
-The agents use your own logins and settings on the host: jad gives a host repo no stored login and writes no file into your home directory.
+The agents use your own logins and settings on the host.
+jad gives a host repo no stored login and writes no file into your home directory.
 `stop` stops the unit and all processes of the repo.
 
 A host repo has no sandbox.
@@ -835,4 +871,4 @@ $ printf 'auth required pam_unix.so\naccount required pam_unix.so\n' | sudo tee 
 
 ## See also
 
-docs/architecture.md, docs/operator.md, docs/spikes.md, docs/threat-model.md, pam(8), podman-run(1), systemd-run(1)
+CHANGELOG.md, docs/architecture.md, docs/operator.md, docs/spikes.md, docs/threat-model.md, pam(8), podman-run(1), systemd-run(1)
