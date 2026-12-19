@@ -6,6 +6,8 @@ Before 1.0.0, a minor version may break the command line, the state files, or th
 
 ## [Unreleased]
 
+## [0.2.4] - 2026-12-19
+
 ### Fixed
 
 - If a host repo runs the guest of an older build, the status bar and the MCP panel tell you to restart the repo. Before, the MCP panel failed with `chat: bad command: op "mcp_status"`.
@@ -134,7 +136,8 @@ The first release.
 - `aditor install --image` and `--linger`, and a doctor check for an image of an older recipe.
 - A local layer of the image in `~/.config/aditor/image/Containerfile`, and `aditor image init` for an example.
 
-[Unreleased]: https://github.com/scuq/jad/compare/v0.2.3...HEAD
+[Unreleased]: https://github.com/scuq/jad/compare/v0.2.4...HEAD
+[0.2.4]: https://github.com/scuq/jad/compare/v0.2.3...v0.2.4
 [0.2.3]: https://github.com/scuq/jad/compare/v0.2.2...v0.2.3
 [0.2.2]: https://github.com/scuq/jad/compare/v0.2.1...v0.2.2
 [0.2.1]: https://github.com/scuq/jad/compare/v0.2.0...v0.2.1
