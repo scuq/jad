@@ -37,7 +37,7 @@ func watchTree(dir string, emit func(proto.FsChange), stop <-chan struct{}) erro
 		return err
 	}
 	defer w.Close()
-	count := 0
+	count, budget := 0, watchBudget()
 	full := false
 	add := func(root string) {
 		_ = filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
@@ -47,12 +47,13 @@ func watchTree(dir string, emit func(proto.FsChange), stop <-chan struct{}) erro
 			if p != dir && skipDir(d.Name()) {
 				return filepath.SkipDir
 			}
-			if count >= maxWatch {
+			cost := watchCost(p)
+			if count+cost > budget {
 				full = true
 				return filepath.SkipAll
 			}
 			if w.Add(p) == nil {
-				count++
+				count += cost
 			}
 			return nil
 		})

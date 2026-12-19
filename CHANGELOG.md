@@ -6,6 +6,10 @@ Before 1.0.0, a minor version may break the command line, the state files, or th
 
 ## [Unreleased]
 
+### Fixed
+
+- On macOS, a new session in a large host repo failed with `too many open files`. The file watcher of the guest now uses at most half the open-file limit. After the upgrade, restart the repo.
+
 ## [0.2.5] - 2026-12-19
 
 ### Added
