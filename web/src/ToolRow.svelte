@@ -13,7 +13,7 @@
   import Search from "@lucide/svelte/icons/search";
   import Terminal from "@lucide/svelte/icons/terminal";
   import Wrench from "@lucide/svelte/icons/wrench";
-  import { msText, type ToolItem, toolHead, toolSummary } from "./lib/chat";
+  import { errorPreview, msText, type ToolItem, toolHead, toolSummary } from "./lib/chat";
   import { type FileRef, fileRef } from "./lib/markdown";
 
   interface Props {
@@ -55,7 +55,10 @@
     return p ? fileRef(p, cwd) : null;
   });
   let head = $derived(toolHead(item.name, short));
-  let state = $derived(item.result === null ? "running" : item.error ? "failed" : "done");
+  let phase = $derived(item.result === null ? "running" : item.error ? "failed" : "done");
+  let open = $state(false);
+  /** The first lines of the error that a collapsed failed row shows. */
+  let peek = $derived(phase === "failed" ? errorPreview(item.result ?? "") : null);
 
   function json(v: unknown): string {
     try {
@@ -66,20 +69,20 @@
   }
 </script>
 
-<details class="tool s-{state}" open={item.error}>
+<details class="tool s-{phase}" bind:open>
   <summary title={short}>
     {#if head.icon}<span class="ico"><Icon size={13} /></span>{/if}
     {#if head.label}<span class="name">{head.label}</span>{/if}
     <span class="cmd" class:code={head.code}>{short === item.name ? "" : short}</span>
     {#if item.ms !== undefined}<span class="meta">{msText(item.ms)}</span>{/if}
     {#if item.exit !== undefined && item.exit !== 0}<span class="meta bad">exit {item.exit}</span>{/if}
-    {#if state === "running"}<span class="st spin" title="Running" aria-label="Running"><Loader size={12} /></span>{:else if state === "failed"}<span class="st" title="Failed" aria-label="Failed"><CircleX size={12} /></span>{/if}
+    {#if phase === "running"}<span class="st spin" title="Running" aria-label="Running"><Loader size={12} /></span>{:else if phase === "failed"}<span class="st" title="Failed" aria-label="Failed"><CircleX size={12} /></span>{/if}
     <span class="chev" aria-hidden="true"><ChevronRight size={12} /></span>
   </summary>
   <div class="body">
     <div class="facts">
       <span>{item.name}</span>
-      <span>{state}</span>
+      <span>{phase}</span>
       {#if item.ms !== undefined}<span>{msText(item.ms)}</span>{/if}
       {#if item.exit !== undefined}<span>exit code {item.exit}</span>{/if}
       {#if file && onfile}{@const f = file}<button class="open" onclick={() => onfile(f)}>Open {f.path}</button>{/if}
@@ -92,6 +95,9 @@
     {/if}
   </div>
 </details>
+{#if peek && peek.text && !open}
+  <button class="peek" title="Show all of the output" onclick={() => (open = true)}>{peek.text}{peek.more ? "\n…" : ""}</button>
+{/if}
 
 <style>
   /* A collapsed row is a quiet note in the conversation: muted text, no
@@ -184,6 +190,26 @@
     to {
       transform: rotate(360deg);
     }
+  }
+  .peek {
+    display: block;
+    width: 100%;
+    margin: 0;
+    padding: 2px 8px 4px 22px;
+    background: none;
+    border: none;
+    border-radius: var(--radius);
+    color: var(--error);
+    font: 12px / 1.5 var(--font-code);
+    text-align: left;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    cursor: pointer;
+    opacity: 0.85;
+  }
+  .peek:hover {
+    background: var(--tool-bg);
+    opacity: 1;
   }
   .body {
     padding: 2px 8px 8px;

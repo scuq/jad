@@ -732,6 +732,22 @@ export function headerParts(
   };
 }
 
+/**
+ * Gives the first lines of the output of a failed tool call for its collapsed row.
+ * It removes the line "Exit code N", because the row shows the exit code.
+ * more is true if the output has more lines.
+ */
+export function errorPreview(result: string, lines = 2): { text: string; more: boolean } {
+  const all = result.replace(/^\s*Exit code -?\d+[ \t]*(\r?\n|$)/, "").split(/\r?\n/);
+  while (all.length > 0 && (all[0] ?? "").trim() === "") {
+    all.shift();
+  }
+  while (all.length > 0 && (all.at(-1) ?? "").trim() === "") {
+    all.pop();
+  }
+  return { text: all.slice(0, lines).join("\n"), more: all.length > lines };
+}
+
 /** Takes the time and the exit code of a tool call from its tool_use_result. */
 function toolFacts(t: ToolItem, r: Obj | null): void {
   const ms = num(r?.durationMs) || num(r?.duration_ms);

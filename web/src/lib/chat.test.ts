@@ -17,6 +17,7 @@ import {
   classify,
   currentModel,
   endAgents,
+  errorPreview,
   exitText,
   filesBytesMax,
   headerLine,
@@ -1082,5 +1083,22 @@ describe("header and labels", () => {
     expect(toolHead("Bash", "Bash")).toEqual({ label: "Run", icon: true, code: false });
     expect(recommended("Svelte (Recommended)")).toEqual({ text: "Svelte", rec: true });
     expect(recommended("React")).toEqual({ text: "React", rec: false });
+  });
+});
+
+describe("errorPreview", () => {
+  it("drops the exit code line and keeps two lines", () => {
+    expect(errorPreview("Exit code 1\nno match\nidea\nfeature\n")).toEqual({
+      text: "no match\nidea",
+      more: true,
+    });
+  });
+  it("keeps short output whole", () => {
+    expect(errorPreview("Exit code 2\nboom")).toEqual({ text: "boom", more: false });
+    expect(errorPreview("a\nb\n")).toEqual({ text: "a\nb", more: false });
+  });
+  it("gives nothing for empty output", () => {
+    expect(errorPreview("")).toEqual({ text: "", more: false });
+    expect(errorPreview("Exit code 1")).toEqual({ text: "", more: false });
   });
 });

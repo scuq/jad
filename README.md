@@ -384,7 +384,8 @@ A tool row shows the tool and the short command in grey, at the indent of the te
 A shell command shows without a label or an icon, and an agent shows its icon and its description.
 An amber spinner marks a call that runs, and a red icon and a red bar mark a failed call.
 Select it to see the arguments, the output, the time, and the exit code when Claude gives them.
-A successful call is collapsed, and a failed call stays open.
+Each call is collapsed. A failed call also shows the first two lines of its error under the row.
+A click on these lines opens the row with all of the output.
 Two or more successful calls of one tool in a row show as one row.
 Under each turn, the chat shows the time and the tokens in and out.
 The tooltip gives the cache reads and writes, the cost, and the number of requests.
