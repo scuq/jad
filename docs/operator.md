@@ -93,6 +93,11 @@ An own login for one repo:
 Add `--write` only when the agent must change the folder.
 `jad folder revoke REPO GRANT` removes it at once.
 
+### Change the mode of new chats
+
+`jad chat-mode REPO MODE` sets `default`, `acceptEdits`, `plan`, or `auto`.
+A new chat of the repo starts in that mode. The default is `auto`.
+
 ### Change the git mode
 
 `jad git-mode REPO MODE` sets `read-only`, `guarded`, or `read-write`.

@@ -486,6 +486,36 @@ func TestSetGitModeAppliesAtStart(t *testing.T) {
 	}
 }
 
+func TestSetChatMode(t *testing.T) {
+	e := newEnv(t, os.Getpid())
+	r, _, err := e.d.AddRepo(e.repo)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r.StartChatMode() != "auto" {
+		t.Fatalf("mode of a new repo = %q", r.StartChatMode())
+	}
+	for _, bad := range []string{"bypassPermissions", "dontAsk", ""} {
+		if _, err := e.d.SetChatMode(r.ID, bad); !errors.Is(err, registry.ErrBadChatMode) {
+			t.Errorf("mode %q: %v", bad, err)
+		}
+	}
+	if code, body := e.call(t, "PUT", "/v1/repos/"+r.ID+"/chat-mode", `{"mode":"plan"}`); code != 200 || !strings.Contains(body, `"chat_mode":"plan"`) {
+		t.Fatalf("PUT chat-mode = %d %s", code, body)
+	}
+	if code, _ := e.call(t, "PUT", "/v1/repos/"+r.ID+"/chat-mode", `{"mode":"bypassPermissions"}`); code != 400 {
+		t.Fatalf("PUT bypassPermissions = %d", code)
+	}
+	st, err := e.d.StatusOf(context.Background(), r.ID)
+	if err != nil || st.StartChatMode() != "plan" {
+		t.Fatalf("status = %+v, %v", st, err)
+	}
+	audit, _ := os.ReadFile(e.p.Audit())
+	if !bytes.Contains(audit, []byte(`"repo.chatmode"`)) {
+		t.Fatalf("audit log:\n%s", audit)
+	}
+}
+
 func TestFolderGrants(t *testing.T) {
 	e := newEnv(t, os.Getpid())
 	ctx := context.Background()
@@ -647,6 +677,9 @@ func TestChatSessionTakesTheClaudeLoginAndCommands(t *testing.T) {
 	b, _ := os.ReadFile(out)
 	if !bytes.Contains(b, []byte("login=login-value-77 args=-p --input-format stream-json")) || bytes.Contains(b, []byte("raw input")) {
 		t.Fatalf("chat process saw:\n%s", b)
+	}
+	if !bytes.Contains(b, []byte("--permission-mode auto")) {
+		t.Fatalf("a new chat does not start in auto:\n%s", b)
 	}
 
 	if err := e.d.Chat(ctx, r.ID, info.ID, proto.ChatCmd{Op: proto.ChatPerm, Request: "made-up", Allow: true}); !errors.Is(err, ErrChat) {

@@ -1,5 +1,6 @@
 <script lang="ts">
   import { errorText, send } from "./lib/auth";
+  import { chatModes, modeInfo } from "./lib/chat";
   import { gitModes, type Repo } from "./lib/types";
 
   interface Props {
@@ -10,12 +11,21 @@
   let error = $state("");
   let saved = $derived(repo.git_mode || "guarded");
   let running = $derived(repo.container ? repo.run_git_mode || "" : "");
+  let chatMode = $derived(repo.chat_mode || "auto");
   let skills = $derived(repo.no_skills ? "off" : "on");
   let runSkills = $derived(repo.container ? repo.run_skills || "off" : "");
 
   async function setSkills(on: boolean): Promise<void> {
     error = "";
     const r = await send(`/api/v1/repos/${repo.id}/skills`, "PUT", { on });
+    if (!r.ok) {
+      error = await errorText(r);
+    }
+  }
+
+  async function setChatMode(mode: string): Promise<void> {
+    error = "";
+    const r = await send(`/api/v1/repos/${repo.id}/chat-mode`, "PUT", { mode });
     if (!r.ok) {
       error = await errorText(r);
     }
@@ -50,6 +60,19 @@
     {:else if running}
       <p class="ok">The container runs with {running}.</p>
     {/if}
+  </section>
+  <section>
+    <h3>Mode of new chats</h3>
+    <p class="muted">A new Claude chat starts in this permission mode. The mode button under the message box changes the mode of one chat.</p>
+    <fieldset>
+      <legend class="muted">Mode</legend>
+      {#each chatModes as m (m)}
+        <label>
+          <input type="radio" name="chatmode-{repo.id}" value={m} checked={chatMode === m} onchange={() => setChatMode(m)} />
+          <span class="mode">{modeInfo[m]?.name ?? m}</span><span class="muted">{modeInfo[m]?.desc ?? ""}</span>
+        </label>
+      {/each}
+    </fieldset>
   </section>
   <section>
     <h3>Host skills</h3>

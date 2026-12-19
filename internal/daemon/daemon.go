@@ -953,6 +953,11 @@ func (d *Daemon) StartSession(ctx context.Context, id, kind string, cols, rows u
 		return proto.SessionInfo{}, err
 	}
 	detail := map[string]any{"kind": kind}
+	if m := r.StartChatMode(); kind == "chat" && m != "default" {
+		// Claude Code names the default mode manual on its command line.
+		argv = append(slices.Clone(argv), "--permission-mode", m)
+		detail["mode"] = m
+	}
 	env, login, err := d.prepareLogin(ctx, c, r, sessionAgent(kind))
 	if err != nil {
 		d.record("user", "session.start", id, detail, err)

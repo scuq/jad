@@ -92,6 +92,8 @@ git mode (the daemon must run):
                              read-write; it applies at the next start
   skills REPO on|off         mount ~/.claude/skills and ~/.agents/skills of the
                              host read-only; on by default; next start
+  chat-mode REPO MODE        the permission mode of a new chat: default,
+                             acceptEdits, plan, or auto; auto by default
 
 LIFE is 5m, 15m, 1h, stop (until the container stops), or permanent.
 
@@ -130,6 +132,8 @@ func run(args []string) int {
 		return cmdGitMode(args[1:])
 	case "skills":
 		return cmdSkills(args[1:])
+	case "chat-mode":
+		return cmdChatMode(args[1:])
 	case "status", "ls", "add", "rm", "start", "stop", "sessions", "session":
 		return cmdClient(args[0], args[1:])
 	case "version":

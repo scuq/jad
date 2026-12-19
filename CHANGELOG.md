@@ -6,8 +6,13 @@ Before 1.0.0, a minor version may break the command line, the state files, or th
 
 ## [Unreleased]
 
+### Added
+
+- Each repo has a mode of new chats: `jad chat-mode REPO MODE` or Mode of new chats in the Settings view. A new chat starts in that mode.
+
 ### Changed
 
+- A new chat starts in Auto, not Manual. Set the mode of new chats to `default` to keep Manual.
 - If the session tabs do not fit, the tab bar shows < and > buttons and no scrollbar. The + menu and the buttons on the right stay in view.
 
 ## [0.2.1] - 2026-12-19

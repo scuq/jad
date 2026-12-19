@@ -10,6 +10,8 @@ export interface Repo {
   git_mode?: string;
   /** The git mode of the container, if one exists. */
   run_git_mode?: string;
+  /** The permission mode of a new chat; empty is auto. */
+  chat_mode?: string;
   /** The repo does not get the host skills. */
   no_skills?: boolean;
   /** on or off: the host skills of the container, if one exists. */

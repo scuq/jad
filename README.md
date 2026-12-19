@@ -88,6 +88,8 @@ The installer sets up the unit, linger, and the image, and needs rootless podman
 
 **jad** **skills** *repo* **on** | **off**
 
+**jad** **chat-mode** *repo* **default** | **acceptEdits** | **plan** | **auto**
+
 **jad** **secret** **requests**
 
 **jad** **secret** **answer** [**--for** *life*] *request* **allow** | **deny**
@@ -377,6 +379,9 @@ A message of yours or a text of Claude has a copy button on hover or keyboard fo
 The mode button under the message box opens the mode menu (ADR-011).
 It sets the permission mode: Manual asks before edits and most commands, Accept edits edits project files without asking, Plan explores and presents a plan before it edits, and Auto runs what Claude judges lower-risk and blocks the rest.
 The chat offers no mode that skips the prompts: the guest refuses `bypassPermissions` and `dontAsk`.
+A new chat starts in the mode of its repo, Auto by default.
+`jad chat-mode REPO MODE` and Mode of new chats in the Settings view change it, and the audit log records each change.
+The mode applies to the next chat, also to a resumed chat.
 Shift+Tab in the message box goes to the next mode, and Alt+P switches between Plan and Auto.
 When Claude presents a plan, Approve plan lets it start and Keep planning sends it back.
 Open preview shows the plan rendered as Markdown in a dialog, from the preview origin.

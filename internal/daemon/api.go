@@ -72,6 +72,7 @@ func (d *Daemon) Handler() http.Handler {
 	mux.HandleFunc("POST /v1/logins/{agent}/cancel", d.hLoginCancel)
 	mux.HandleFunc("PUT /v1/repos/{id}/git-mode", d.hGitMode)
 	mux.HandleFunc("PUT /v1/repos/{id}/skills", d.hSkills)
+	mux.HandleFunc("PUT /v1/repos/{id}/chat-mode", d.hChatMode)
 	mux.HandleFunc("GET /v1/repos/{id}/folders", d.hFolders)
 	mux.HandleFunc("POST /v1/repos/{id}/preview", d.hPreview)
 	mux.HandleFunc("POST /v1/repos/{id}/preview/doc", d.hPreviewDoc)
@@ -135,6 +136,7 @@ func writeErr(w http.ResponseWriter, err error) {
 		code = http.StatusNotFound
 	case errors.Is(err, registry.ErrBadPath), errors.Is(err, ErrBadKind), errors.Is(err, egress.ErrBadInput),
 		errors.Is(err, secret.ErrBadInput), errors.Is(err, ErrBadLogin), errors.Is(err, registry.ErrBadGitMode), errors.Is(err, ErrBadSkills),
+		errors.Is(err, registry.ErrBadChatMode),
 		errors.Is(err, ErrFile), errors.Is(err, folder.ErrRefused), errors.Is(err, folder.ErrBadInput), errors.Is(err, ErrChat),
 		errors.Is(err, preview.ErrBadDoc), errors.Is(err, ErrHostRepo):
 		code = http.StatusBadRequest
@@ -834,6 +836,26 @@ func (d *Daemon) hSkills(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	repo, err := d.SetSkills(id, *in.On)
+	if err != nil {
+		writeErr(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, repo)
+}
+
+func (d *Daemon) hChatMode(w http.ResponseWriter, r *http.Request) {
+	id, ok := d.repo(w, r)
+	if !ok {
+		return
+	}
+	var in struct {
+		Mode string `json:"mode"`
+	}
+	if err := readJSON(r, &in); err != nil {
+		writeErr(w, err)
+		return
+	}
+	repo, err := d.SetChatMode(id, in.Mode)
 	if err != nil {
 		writeErr(w, err)
 		return

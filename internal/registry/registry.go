@@ -47,6 +47,8 @@ type Repo struct {
 	Image   string    `json:"image,omitempty"`
 	Memory  string    `json:"memory,omitempty"`
 	CPUs    string    `json:"cpus,omitempty"`
+	// ChatMode is the permission mode of a new chat. Empty is auto.
+	ChatMode string `json:"chat_mode,omitempty"`
 	// NoSkills turns off the mount of the host skills (ADR-009).
 	NoSkills bool `json:"no_skills,omitempty"`
 	// Host runs the repo on the host, without a container (ADR-014). It is
@@ -284,6 +286,46 @@ func (m GitMode) Effective() GitMode {
 		return m
 	}
 	return GitGuarded
+}
+
+// ErrBadChatMode reports a chat mode that the chat does not offer.
+var ErrBadChatMode = errors.New("bad chat mode")
+
+// ChatModes are the permission modes that a new chat can start in. The chat
+// offers no mode that skips the prompts (ADR-011).
+var ChatModes = []string{"default", "acceptEdits", "plan", "auto"}
+
+// DefaultChatMode is the mode of a new chat in a repo with no chat mode.
+const DefaultChatMode = "auto"
+
+// StartChatMode returns the permission mode of a new chat in the repo.
+func (r Repo) StartChatMode() string {
+	if slices.Contains(ChatModes, r.ChatMode) {
+		return r.ChatMode
+	}
+	return DefaultChatMode
+}
+
+// SetChatMode sets the permission mode of the new chats of the repo.
+func (s *Store) SetChatMode(id, m string) (Repo, error) {
+	if !slices.Contains(ChatModes, m) {
+		return Repo{}, fmt.Errorf("%w: %q (use default, acceptEdits, plan, or auto)", ErrBadChatMode, m)
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	r, ok := s.repos[id]
+	if !ok {
+		return Repo{}, ErrNotFound
+	}
+	old := r.ChatMode
+	r.ChatMode = m
+	s.repos[id] = r
+	if err := s.save(); err != nil {
+		r.ChatMode = old
+		s.repos[id] = r
+		return Repo{}, err
+	}
+	return r, nil
 }
 
 // SetSkills turns the mount of the host skills on or off. It applies at the

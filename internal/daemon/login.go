@@ -420,6 +420,17 @@ func (d *Daemon) SetSkills(id string, on bool) (registry.Repo, error) {
 	return r, err
 }
 
+// SetChatMode sets the permission mode of the new chats of the repo. It
+// applies to the next chat.
+func (d *Daemon) SetChatMode(id, m string) (registry.Repo, error) {
+	r, err := d.reg.SetChatMode(id, m)
+	d.record("user", "repo.chatmode", id, map[string]any{"mode": m}, err)
+	if err == nil {
+		d.changed(TopicRepos)
+	}
+	return r, err
+}
+
 // SetGitMode sets the git mode of the repo. It applies at the next start of
 // the container.
 func (d *Daemon) SetGitMode(id string, m registry.GitMode) (registry.Repo, error) {

@@ -156,6 +156,22 @@ func cmdSkills(args []string) int {
 	return 0
 }
 
+func cmdChatMode(args []string) int {
+	if len(args) != 2 {
+		fmt.Fprintln(os.Stderr, "usage: jad chat-mode REPO default|acceptEdits|plan|auto")
+		return 2
+	}
+	p, err := paths.Resolve()
+	if err != nil {
+		return fail("%v", err)
+	}
+	c := newClient(p.DaemonSocket())
+	if err := c.do("PUT", "/v1/repos/"+repoID(args[0])+"/chat-mode", map[string]string{"mode": args[1]}, nil); err != nil {
+		return fail("%v", err)
+	}
+	return 0
+}
+
 func cmdGitMode(args []string) int {
 	if len(args) != 2 {
 		fmt.Fprintln(os.Stderr, "usage: jad git-mode REPO read-only|guarded|read-write")
