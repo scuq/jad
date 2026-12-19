@@ -5,7 +5,7 @@
 jad runs Claude Code, Codex, and a shell in one rootless podman container per repo.
 A container reaches the network, secrets, and host folders only through the daemon, with grants that end.
 The web interface on `127.0.0.1:7433` and the command line show repos, terminals, an editor, egress, secrets, and folders.
-A host repo is the exception: it runs on the host without a container and has no sandbox (ADR-014).
+A host repo runs with no container and no sandbox (ADR-014), and macOS runs host repos only (ADR-015).
 To install or upgrade, run the install command of the Examples.
 
 ## Usage
@@ -99,6 +99,7 @@ To install or upgrade, run the install command of the Examples.
 
 The daemon runs as the systemd user unit `jad.service`.
 The installer sets up the unit, linger, and the image, and needs rootless podman, systemd, and glibc 2.31 or newer.
+On macOS, the daemon runs as the LaunchAgent `io.jad.daemon`, and the section macOS gives the differences.
 It keeps the list of registered repos and starts one container for each repo.
 Each command except `daemon`, `install`, `image build`, `image init`, `doctor`, and `version` sends a request to the daemon through its control socket.
 
@@ -644,6 +645,26 @@ Network rules, folder grants, the git mode, the host skills mount, and the home 
 The workbench marks the repo with `host` in the repo list and "Host · no sandbox" in its bar.
 A repo in a container has the mark "Container" in its bar.
 
+### macOS
+
+On macOS, jad runs host repos only (ADR-015).
+On macOS, podman runs its containers in a Linux virtual machine (VM).
+The sockets of the guest and their peer check do not cross the VM boundary.
+So the daemon has no container runtime, and `jad add` without `--host` fails.
+
+The differences from Linux:
+
+- The installer puts `jad-darwin-amd64` or `jad-darwin-arm64` in `~/.local/bin` and runs `jad install --now`.
+- `install` writes the LaunchAgent `~/Library/LaunchAgents/io.jad.daemon.plist` and starts it with `launchctl bootstrap`. There is no image, no linger, and no menu entry.
+- `install` trusts the local CA in the login keychain with `security add-trusted-cert`. macOS asks for your password. Safari, Chrome, Edge, and Brave use this trust.
+<!-- ste-lint: disable-next-line synonym-rotation -->
+- `start` runs the guest of a host repo as the launchd job `io.jad.host-ID`. Its property list and its log are in `~/.local/state/jad/launchd/`.
+- `stop` ends the process group of the guest. A process that started a session of its own, such as a terminal session, stays until the guest ends it.
+- The sockets are in `~/Library/Caches/jad/run`, or in `$XDG_RUNTIME_DIR/jad` if the variable is set.
+- `open` uses the app window of Chrome, Chromium, Brave, Edge, or Vivaldi from `/Applications` or `~/Applications`. Without one, `open` gives the page to open(1).
+- The macOS build has no PAM, so the login page refuses each password. Log in with `jad open`.
+- The daemon log is `~/Library/Logs/jad/daemon.log`.
+
 ### Tests of the threat model
 
 `make integration` runs a daemon in the test process with real rootless podman and the image `localhost/jad:latest`.
@@ -731,7 +752,7 @@ The tests prove these claims:
 ## Environment
 
 `XDG_RUNTIME_DIR`
-: Necessary. The sockets go into `$XDG_RUNTIME_DIR/jad`.
+: Necessary on Linux. The sockets go into `$XDG_RUNTIME_DIR/jad`. On macOS without it, the sockets go into `~/Library/Caches/jad/run`.
 
 `XDG_STATE_HOME`, `XDG_CONFIG_HOME`, `XDG_DATA_HOME`
 : The base of the state directory, of the unit directory, and of the menu entry. The defaults are `~/.local/state`, `~/.config`, and `~/.local/share`.
@@ -794,6 +815,12 @@ The tests prove these claims:
 
 `~/.local/share/applications/jad.desktop`, `~/.local/share/icons/hicolor/scalable/apps/jad.svg`
 : The menu entry and the icon that `install` writes.
+
+`~/Library/LaunchAgents/io.jad.daemon.plist`
+: The LaunchAgent that `install` writes on macOS.
+
+`~/.local/state/jad/launchd/`
+: On macOS, the property list and the log of the launchd job of each host repo.
 
 ## Examples
 
@@ -872,7 +899,9 @@ $ printf 'auth required pam_unix.so\naccount required pam_unix.so\n' | sudo tee 
 - A backup of `secrets.json` without `secret.key` cannot be decrypted.
 - The connection log is in memory. A restart of the daemon clears it.
 - Without linger, a logout stops the containers. `jad doctor` shows the setting.
+- macOS has no container repos and no password login (ADR-015).
+- On macOS, the launchd jobs run in the graphical login session. Without a login at the screen, as with SSH only, `start` of a host repo fails.
 
 ## See also
 
-CHANGELOG.md, docs/architecture.md, docs/operator.md, docs/spikes.md, docs/threat-model.md, pam(8), podman-run(1), systemd-run(1)
+CHANGELOG.md, docs/architecture.md, docs/operator.md, docs/spikes.md, docs/threat-model.md, launchctl(1), pam(8), podman-run(1), security(1), systemd-run(1)

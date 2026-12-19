@@ -20,7 +20,9 @@ daemon and host:
   install [--now] [--image MODE] [--linger=false] [--trust=false]
                              write the unit, turn on linger, trust the local
                              CA in Chromium and Firefox, build the image if
-                             needed; --now also (re)starts the daemon
+                             needed; --now also (re)starts the daemon. On
+                             macOS: write the launch agent and trust the
+                             local CA in the login keychain
   image build [--no-cache]   build the base image, then ~/.config/jad/image/
                              on top of it, as localhost/jad:latest
   image init                 write an example overlay Containerfile

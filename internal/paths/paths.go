@@ -2,7 +2,6 @@
 package paths
 
 import (
-	"errors"
 	"os"
 	"path/filepath"
 )
@@ -11,25 +10,25 @@ import (
 // with temporary directories.
 type Paths struct {
 	State   string // repos, audit log, guest binary, scratch directories
-	Runtime string // sockets, below XDG_RUNTIME_DIR
+	Runtime string // sockets, below XDG_RUNTIME_DIR, or ~/Library/Caches on macOS
 	Config  string // the secret store and the master key
 	Home    string // the home directory of the user; repos must be below it
 }
 
-// Resolve reads the XDG variables. XDG_RUNTIME_DIR is necessary: without a
-// systemd user session there is no place for the sockets.
+// Resolve reads the XDG variables. On Linux, XDG_RUNTIME_DIR is necessary:
+// without a systemd user session there is no place for the sockets.
 func Resolve() (Paths, error) {
 	home, err := os.UserHomeDir()
 	if err != nil {
 		return Paths{}, err
 	}
-	rt := os.Getenv("XDG_RUNTIME_DIR")
-	if rt == "" {
-		return Paths{}, errors.New("XDG_RUNTIME_DIR is not set: jad needs a systemd user session")
+	rt, err := runtimeDir(home)
+	if err != nil {
+		return Paths{}, err
 	}
 	return Paths{
 		State:   filepath.Join(xdg("XDG_STATE_HOME", home, ".local/state"), "jad"),
-		Runtime: filepath.Join(rt, "jad"),
+		Runtime: rt,
 		Config:  filepath.Join(xdg("XDG_CONFIG_HOME", home, ".config"), "jad"),
 		Home:    home,
 	}, nil

@@ -11,6 +11,7 @@ import (
 	"os"
 	"os/signal"
 	"os/user"
+	"runtime"
 	"syscall"
 	"time"
 
@@ -77,7 +78,12 @@ func cmdDaemon(args []string) int {
 	}
 	var d *daemon.Daemon
 	hub := realtime.New(func(ctx context.Context, topic string) (any, error) { return d.Snapshot(ctx, topic) }, log)
-	d, err = daemon.New(daemon.Options{Paths: p, Runtime: podman.NewCLI(), Log: log, OnChange: hub.Changed})
+	var rt podman.Runtime = podman.NewCLI()
+	if runtime.GOOS == "darwin" {
+		// macOS runs host repos only (ADR-015).
+		rt = podman.None{}
+	}
+	d, err = daemon.New(daemon.Options{Paths: p, Runtime: rt, Log: log, OnChange: hub.Changed})
 	if err != nil {
 		_ = ln.Close()
 		return fail("%v", err)

@@ -1,5 +1,6 @@
 #!/bin/sh
-# Install or upgrade jad from a GitHub release (ADR-007).
+# Install or upgrade jad from a GitHub release (ADR-007), on Linux or on
+# macOS (ADR-015).
 #
 #   curl -fsSL https://github.com/scuq/jad/releases/latest/download/install.sh | sh
 #
@@ -19,8 +20,12 @@ die() {
 	exit 1
 }
 
-[ "$(uname -s)" = Linux ] || die "jad runs on Linux only"
-[ "$(id -u)" -ne 0 ] || die "run this as your normal user, not as root: jad uses rootless podman"
+case $(uname -s) in
+Linux) os=linux ;;
+Darwin) os=darwin ;;
+*) die "jad runs on Linux and macOS only" ;;
+esac
+[ "$(id -u)" -ne 0 ] || die "run this as your normal user, not as root"
 
 case $(uname -m) in
 x86_64 | amd64) arch=amd64 ;;
@@ -28,19 +33,28 @@ aarch64 | arm64) arch=arm64 ;;
 *) die "no release binary for $(uname -m): build from source (docs/operator.md)" ;;
 esac
 
-missing=
-for c in podman systemctl systemd-run loginctl curl sha256sum; do
-	command -v "$c" >/dev/null 2>&1 || missing="$missing $c"
-done
-if [ -n "$missing" ]; then
-	echo "jad install: missing:$missing" >&2
-	echo "  Debian, Ubuntu: sudo apt install podman curl" >&2
-	echo "  Fedora:         sudo dnf install podman curl" >&2
-	echo "  Arch:           sudo pacman -S podman curl" >&2
-	exit 1
+if [ "$os" = darwin ]; then
+	# macOS runs host repos only, through launchd (ADR-015).
+	for c in launchctl security curl shasum; do
+		command -v "$c" >/dev/null 2>&1 || die "missing: $c"
+	done
+	sha256check() { shasum -a 256 -c "$@"; }
+else
+	missing=
+	for c in podman systemctl systemd-run loginctl curl sha256sum; do
+		command -v "$c" >/dev/null 2>&1 || missing="$missing $c"
+	done
+	if [ -n "$missing" ]; then
+		echo "jad install: missing:$missing" >&2
+		echo "  Debian, Ubuntu: sudo apt install podman curl" >&2
+		echo "  Fedora:         sudo dnf install podman curl" >&2
+		echo "  Arch:           sudo pacman -S podman curl" >&2
+		exit 1
+	fi
+	command -v certutil >/dev/null 2>&1 ||
+		echo "note: without certutil (Debian, Ubuntu: libnss3-tools; Fedora: nss-tools; Arch: nss), trust the local CA in the browser yourself"
+	sha256check() { sha256sum -c "$@"; }
 fi
-command -v certutil >/dev/null 2>&1 ||
-	echo "note: without certutil (Debian, Ubuntu: libnss3-tools; Fedora: nss-tools; Arch: nss), trust the local CA in the browser yourself"
 
 if [ -n "${JAD_BASE_URL:-}" ]; then
 	base=$JAD_BASE_URL
@@ -52,12 +66,12 @@ fi
 
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT INT TERM
-name=jad-linux-$arch
+name=jad-$os-$arch
 echo "downloading $base/$name"
 curl -fsSL -o "$tmp/$name" "$base/$name"
 curl -fsSL -o "$tmp/SHA256SUMS" "$base/SHA256SUMS"
 grep "  $name\$" "$tmp/SHA256SUMS" >"$tmp/sum" || die "SHA256SUMS has no line for $name"
-(cd "$tmp" && sha256sum -c sum) || die "the checksum of $name does not match"
+(cd "$tmp" && sha256check sum) || die "the checksum of $name does not match"
 
 # A new file and a rename, so a running daemon keeps its old binary until
 # the restart.
@@ -74,5 +88,7 @@ case ":$PATH:" in
 *) echo "note: $prefix/bin is not on PATH; add it in your shell profile" ;;
 esac
 
-# The unit, the menu entry, linger, the image, the start, and the checks.
+# Linux: the unit, the menu entry, linger, the image, the start, and the
+# checks. macOS: the launch agent, the keychain trust, the start, and the
+# checks.
 exec "$prefix/bin/jad" install --now "$@"

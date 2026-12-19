@@ -6,6 +6,9 @@
 #   make check      Go checks and client checks
 
 GO      ?= go
+# CGO=0 builds without the password login, as for macOS (ADR-015):
+#   GOOS=darwin GOARCH=arm64 make build CGO=0
+CGO     ?= 1
 PREFIX  ?= $(HOME)/.local
 VERSION ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo 0.0.0-dev)
 LDFLAGS  = -s -w -X github.com/scuq/jad/internal/version.Version=$(VERSION)
@@ -19,9 +22,10 @@ all: build
 
 # jad links libpam through cgo for the password login (ADR-005).
 build: web guest
-	CGO_ENABLED=1 $(GOBUILD) -o jad ./cmd/jad
+	CGO_ENABLED=$(CGO) $(GOBUILD) -o jad ./cmd/jad
 
-# The guest runs in the container, which has the architecture of the host.
+# The guest runs in the container, which has the architecture of the host,
+# or on the host in a host repo. GOOS and GOARCH apply to it too.
 guest:
 	CGO_ENABLED=0 $(GOBUILD) -o $(GUEST) ./cmd/jad-guest
 
@@ -47,6 +51,7 @@ fmt-check:
 
 test: guest $(DIST)/index.html fmt-check
 	$(GO) vet ./...
+	GOOS=darwin GOARCH=arm64 CGO_ENABLED=0 $(GO) vet ./...
 	$(GO) test ./...
 
 # The threat-model suite starts real rootless containers from the image

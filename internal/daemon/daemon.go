@@ -59,7 +59,8 @@ type Options struct {
 	OnChange func(prefix string)
 	// Mounter mounts the folder grants; folder.Unshare if nil.
 	Mounter folder.Mounter
-	// Host starts the guests of host repos (ADR-014); Systemd if nil.
+	// Host starts the guests of host repos (ADR-014); Systemd on Linux and
+	// Launchd on macOS if nil (ADR-015).
 	Host HostRunner
 }
 
@@ -125,7 +126,7 @@ func New(opt Options) (*Daemon, error) {
 	opt.Image = cmpOr(opt.Image, DefaultImage)
 	opt.SessionDir = cmpOr(opt.SessionDir, WorkDir)
 	if opt.Host == nil {
-		opt.Host = Systemd{}
+		opt.Host = defaultHost(opt.Paths)
 	}
 	log := opt.Log
 	if log == nil {
@@ -640,6 +641,9 @@ func (d *Daemon) AddRepo(path string) (registry.Repo, bool, error) { return d.Ad
 
 // AddRepoAs registers a directory, with host as a host repo (ADR-014).
 func (d *Daemon) AddRepoAs(path string, host bool) (registry.Repo, bool, error) {
+	if _, none := d.opt.Runtime.(podman.None); none && !host {
+		return registry.Repo{}, false, podman.ErrNoContainers
+	}
 	r, created, err := d.reg.AddAs(path, host)
 	if created {
 		d.record("user", "repo.add", r.ID, map[string]any{"path": r.Path, "host": host}, nil)

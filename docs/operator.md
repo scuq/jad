@@ -3,7 +3,8 @@
 ## BLUF
 
 This guide gives the tasks of the user who runs jad on a workstation: install, daily approvals, updates, backup, and fault finding.
-jad needs rootless podman, systemd with linger, and a browser that trusts the local CA.
+On Linux, jad needs rootless podman, systemd with linger, and a browser that trusts the local CA.
+On macOS, jad runs host repos only, through launchd.
 Run `jad doctor` first, and fix each failed check.
 
 ## Install
@@ -12,11 +13,23 @@ The host needs rootless podman, systemd with user services, and glibc 2.31 or ne
 
 1. Install the latest release: `curl -fsSL https://github.com/scuq/jad/releases/latest/download/install.sh | sh`.
    The script puts the binary in `~/.local/bin`, checks it against `SHA256SUMS`, and runs `jad install --now`.
+<!-- ste-lint: disable-next-line synonym-rotation -->
    That writes the unit and the menu entry, turns on linger, builds the image, starts the daemon, and runs `jad doctor`.
    `JAD_VERSION=v0.1.0` installs a given release, and `PREFIX` another directory.
 2. `jad install` trusts `~/.config/jad/tls/ca.pem` in Chromium and in each Firefox profile, if `certutil` is on PATH (`libnss3-tools`, `nss-tools`, or `nss`).
    Restart the browser. For another browser, trust `ca.pem` yourself, as the Examples of the README show.
 3. Open the web interface: `jad open`.
+
+### macOS
+
+macOS 12 or later, on amd64 or arm64, runs host repos only (ADR-015).
+
+1. Install the latest release with the same `curl` command.
+   The script puts `jad-darwin-ARCH` in `~/.local/bin` and runs `jad install --now`.
+   That writes the LaunchAgent `io.jad.daemon`, trusts the local CA in the login keychain, starts the daemon, and runs `jad doctor`.
+2. Type your password when macOS asks for it to trust the certificate.
+3. Add a repo with `jad add --host DIR`.
+4. Open the web interface: `jad open`. The password login does not work on macOS.
 
 ### From source
 

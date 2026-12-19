@@ -5,6 +5,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"time"
 )
@@ -28,7 +29,11 @@ func SetHostEnv(runDir string) {
 func loginPath() string {
 	shell := os.Getenv("SHELL")
 	if !filepath.IsAbs(shell) {
+		// launchd gives a job no SHELL. zsh is the login shell of macOS.
 		shell = "/bin/bash"
+		if runtime.GOOS == "darwin" {
+			shell = "/bin/zsh"
+		}
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()

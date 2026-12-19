@@ -96,4 +96,5 @@ It can read the key file, the state, and the audit log, and it can use `daemon.s
 - The `read-write` git mode lets the agent plant hooks. Use it only for a repo whose hooks you check.
 - A program that ignores `HTTPS_PROXY` has no network, and some tools fail with no clear reason.
 - A restart of the daemon closes all open proxy connections.
+- On macOS, each repo is a host repo (ADR-015). macOS has no boundary between a repo and the user. The daemon reads the peer process ID of `ctl.sock` through `LOCAL_PEERPID` and accepts only the main process of the launchd job `io.jad.host-ID`.
 - A host repo has no boundary (ADR-014): its processes run as the user. The daemon gives it no stored login, and its guest refuses to read or write the home directory for the daemon (`TestHostRepo`). A user who adds a host repo accepts the risk of its content and its agents.

@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/scuq/jad/internal/guest"
+	"github.com/scuq/jad/internal/podman"
 	"github.com/scuq/jad/internal/proto"
 	"github.com/scuq/jad/internal/registry"
 )
@@ -158,5 +159,25 @@ func TestHostUnitRepo(t *testing.T) {
 		if got := hostUnitRepo(unit); got != want {
 			t.Errorf("hostUnitRepo(%q) = %q, want %q", unit, got, want)
 		}
+	}
+}
+
+// TestHostOnly: a daemon without containers (ADR-015) adds host repos and
+// refuses container repos.
+func TestHostOnly(t *testing.T) {
+	e := newEnv(t, os.Getpid())
+	e.d.opt.Runtime = podman.None{}
+	e.d.opt.Host = &fakeHost{pid: os.Getpid(), running: map[string]bool{}}
+	if _, _, err := e.d.AddRepoAs(e.repo, false); !errors.Is(err, podman.ErrNoContainers) {
+		t.Fatalf("container repo: err = %v, want ErrNoContainers", err)
+	}
+	if _, created, err := e.d.AddRepoAs(e.repo, true); err != nil || !created {
+		t.Fatalf("host repo: %v", err)
+	}
+	if _, err := e.d.Status(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.d.Reconcile(context.Background()); err != nil {
+		t.Fatal(err)
 	}
 }

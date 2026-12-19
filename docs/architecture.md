@@ -39,6 +39,7 @@ It gets the process ID of the peer with `SO_PEERCRED` and compares it with `podm
 It records each refusal as `guest.refused` in the audit log.
 
 A host repo (ADR-014) has no container.
+On macOS, each repo is a host repo, and its guest is the launchd job `io.jad.host-ID` (ADR-015).
 Its guest runs `jad-guest run-host RUNDIR WORKDIR` in the unit `jad-host-ID`, with the sockets in `$XDG_RUNTIME_DIR/jad/i/ID` and the repo as the work directory.
 The daemon accepts `ctl.sock` only from the main process of that unit.
 The directory `bin` there holds `creds` and `request`, first in the `PATH` of the sessions.
@@ -73,6 +74,7 @@ A grant names one repo and one secret, and ends after a lifetime.
 
 The login of an agent is a secret too.
 A repo uses its own login, else the login for all repos.
+<!-- ste-lint: disable-next-line synonym-rotation -->
 At the start of a `claude` or `codex` session, the daemon puts the value into the environment of that session only.
 The kind `codex-chatgpt` is a file: the daemon writes it to `~/.codex/auth.json` in the container through the guest.
 Codex refreshes that file, so the daemon copies a newer file of the same account back to the store.

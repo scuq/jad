@@ -11,6 +11,7 @@ import (
 	"os/exec"
 	"os/signal"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"time"
 
@@ -76,6 +77,9 @@ func cmdInstall(args []string) int {
 	}
 	if strings.ContainsAny(exe, "\"\\\n%`$") {
 		return fail("the path %q has a character that a systemd unit or a menu entry cannot hold", exe)
+	}
+	if runtime.GOOS == "darwin" {
+		return installDarwin(exe, *now, *trust)
 	}
 	cfg := os.Getenv("XDG_CONFIG_HOME")
 	if !filepath.IsAbs(cfg) {
@@ -237,6 +241,9 @@ func writeFile(path string, b []byte) error {
 }
 
 func cmdDoctor() int {
+	if runtime.GOOS == "darwin" {
+		return doctorDarwin()
+	}
 	failed := false
 	report := func(ok bool, warnOnly bool, name, detail string) {
 		level := "ok  "

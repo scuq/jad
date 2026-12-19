@@ -12,6 +12,7 @@ import (
 	"github.com/scuq/jad/internal/egress"
 	"github.com/scuq/jad/internal/folder"
 	"github.com/scuq/jad/internal/guestbin"
+	"github.com/scuq/jad/internal/podman"
 	"github.com/scuq/jad/internal/preview"
 	"github.com/scuq/jad/internal/proto"
 	"github.com/scuq/jad/internal/registry"
@@ -138,7 +139,7 @@ func writeErr(w http.ResponseWriter, err error) {
 		errors.Is(err, secret.ErrBadInput), errors.Is(err, ErrBadLogin), errors.Is(err, registry.ErrBadGitMode), errors.Is(err, ErrBadSkills),
 		errors.Is(err, registry.ErrBadChatMode),
 		errors.Is(err, ErrFile), errors.Is(err, folder.ErrRefused), errors.Is(err, folder.ErrBadInput), errors.Is(err, ErrChat),
-		errors.Is(err, preview.ErrBadDoc), errors.Is(err, ErrHostRepo):
+		errors.Is(err, preview.ErrBadDoc), errors.Is(err, ErrHostRepo), errors.Is(err, podman.ErrNoContainers):
 		code = http.StatusBadRequest
 	case errors.Is(err, egress.ErrNoRule), errors.Is(err, egress.ErrNoRequest),
 		errors.Is(err, secret.ErrNoSecret), errors.Is(err, secret.ErrNoGrant),

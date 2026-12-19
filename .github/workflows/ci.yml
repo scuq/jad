@@ -39,3 +39,5 @@ jobs:
           node-version: 22
       - run: make check
       - run: make build
+      - name: Build for macOS (ADR-015)
+        run: GOOS=darwin GOARCH=arm64 make build CGO=0

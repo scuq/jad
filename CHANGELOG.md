@@ -10,6 +10,7 @@ Before 1.0.0, a minor version may break the command line, the state files, or th
 
 - A Claude or chat tab shows the title of its conversation, as Claude Code generates it or `/rename` sets it. A name that you give the tab comes first.
 - Each repo has a mode of new chats: `jad chat-mode REPO MODE` or Mode of new chats in the Settings view. A new chat starts in that mode.
+- jad runs on macOS with host repos only. The release has `jad-darwin-amd64` and `jad-darwin-arm64`, and `install.sh` installs them. `jad install` writes the LaunchAgent `io.jad.daemon` and trusts the local CA in the login keychain. The login is through `jad open` only (ADR-015).
 
 ### Changed
 
