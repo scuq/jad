@@ -8,6 +8,7 @@ Before 1.0.0, a minor version may break the command line, the state files, or th
 
 ### Added
 
+- A Claude or chat tab shows the title of its conversation, as Claude Code generates it or `/rename` sets it. A name that you give the tab comes first.
 - Each repo has a mode of new chats: `jad chat-mode REPO MODE` or Mode of new chats in the Settings view. A new chat starts in that mode.
 
 ### Changed

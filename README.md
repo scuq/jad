@@ -466,6 +466,8 @@ An option of that dialog also removes the home volume and the scratch directory.
 The Workspace view is the default.
 It shows the files and the editor at the left and the agent sessions of the repo at the right.
 The + button of the agent panel starts a Claude, Codex, or shell session.
+A Claude or chat tab shows the title of its conversation: the title of `/rename`, else the title that Claude Code generates.
+Without a title, the tab shows the kind and a number, as Claude chat 2.
 A double-click on a session tab, or Rename in its context menu, renames it.
 A middle click on a session tab, or Close in its context menu, closes the tab.
 If the session still runs, the workbench asks first.

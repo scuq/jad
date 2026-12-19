@@ -86,6 +86,8 @@ export interface SessionInfo {
   started: number;
   /** The /color of a Claude session, as "green"; absent without one. */
   color?: string;
+  /** The title of the conversation of a Claude session; absent without one. */
+  title?: string;
 }
 
 /** The session kinds that the daemon starts. */

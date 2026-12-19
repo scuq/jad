@@ -159,6 +159,9 @@ type SessionInfo struct {
 	Cols     uint16   `json:"cols"`
 	Rows     uint16   `json:"rows"`
 	Color    string   `json:"color,omitempty"` // the /color of a Claude session
+	// Title is the title of the conversation of a Claude session: the
+	// /rename of the user, else the title that Claude Code generated.
+	Title string `json:"title,omitempty"`
 }
 
 // ChatCmd is one command of the user for a chat session (ADR-010, ADR-011).

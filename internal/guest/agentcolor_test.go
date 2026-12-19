@@ -71,6 +71,35 @@ func TestColorWatch(t *testing.T) {
 		t.Fatalf("new session: got %q", got)
 	}
 
+	if w.title() != "" {
+		t.Fatalf("title without a title line: %q", w.title())
+	}
+	write("projects/-work/"+other+".jsonl", `{"type":"ai-title","aiTitle":"Jad  installation\nand resume","sessionId":"`+other+`"}`+"\n", true)
+	w.update(home, 42)
+	if got := w.title(); got != "Jad installation and resume" {
+		t.Fatalf("ai title: got %q", got)
+	}
+	write("projects/-work/"+other+".jsonl", `{"type":"custom-title","customTitle":"tabs"}`+"\n"+`{"type":"ai-title","aiTitle":"later"}`+"\n", true)
+	w.update(home, 42)
+	if got := w.title(); got != "tabs" {
+		t.Fatalf("rename wins over the generated title: got %q", got)
+	}
+	write("projects/-work/"+other+".jsonl", `{"type":"custom-title","customTitle":""}`+"\n", true)
+	w.update(home, 42)
+	if got := w.title(); got != "later" {
+		t.Fatalf("an empty rename clears it: got %q", got)
+	}
+
+	// A chat gives its session id directly.
+	var wc colorWatch
+	wc.follow(home, other)
+	if got := wc.title(); got != "later" {
+		t.Fatalf("follow: got %q", got)
+	}
+	if got := wc.follow(home, "../x"); got != "cyan" || wc.sid != other {
+		t.Fatalf("follow takes a bad session id: %q, %q", got, wc.sid)
+	}
+
 	write("sessions/43.json", `{"pid":43,"sessionId":"../../x*"}`, false)
 	var w2 colorWatch
 	if got := w2.update(home, 43); got != "" {

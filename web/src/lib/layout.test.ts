@@ -43,6 +43,11 @@ describe("sessionLabel", () => {
       "Codex 1",
     ]);
   });
+  it("takes the title of the conversation after a given name", () => {
+    const t = { ...s(3, "claude"), title: "Jad installation" };
+    expect(sessionLabel(list, t, {}, "r")).toBe("Jad installation");
+    expect(sessionLabel(list, t, { "r/3": "review" }, "r")).toBe("review");
+  });
   it("takes a given name", () => {
     expect(sessionLabel(list, s(3, "claude"), { "r/3": " review " }, "r")).toBe("review");
     expect(sessionLabel(list, s(3, "claude"), { "x/3": "review" }, "r")).toBe("Claude 2");

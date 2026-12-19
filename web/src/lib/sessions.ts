@@ -10,8 +10,9 @@ const titles: Record<string, string> = {
 };
 
 /**
- * Returns the tab label of a session: the name that the user gave it, or the
- * kind and its count among the sessions of that kind, as "Claude 2".
+ * Returns the tab label of a session: the name that the user gave it, the
+ * title of the Claude conversation, or the kind and its count among the
+ * sessions of that kind, as "Claude 2".
  */
 export function sessionLabel(
   list: SessionInfo[],
@@ -23,9 +24,13 @@ export function sessionLabel(
   if (given) {
     return given;
   }
+  const title = s.title?.trim();
+  if (title) {
+    return title;
+  }
   const same = list.filter((x) => x.kind === s.kind).sort((a, b) => a.id - b.id);
-  const title = titles[s.kind] ?? s.kind;
-  return `${title} ${same.findIndex((x) => x.id === s.id) + 1}`;
+  const kind = titles[s.kind] ?? s.kind;
+  return `${kind} ${same.findIndex((x) => x.id === s.id) + 1}`;
 }
 
 /** Returns the session kind that a + menu entry starts: claude starts a chat

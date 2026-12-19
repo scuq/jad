@@ -23,13 +23,26 @@ var agentColors = map[string]bool{
 // colorWatch follows the transcript of one Claude process. Claude Code keeps
 // ~/.claude/sessions/PID.json with the id of its session, and writes a line
 // {"type":"agent-color","agentColor":"green"} to the transcript of that
-// session for each /color. Both files are internal to Claude Code: without
-// them, the session has no color and nothing else changes.
+// session for each /color. It also writes {"type":"ai-title"} when it
+// generates a title, and {"type":"custom-title"} for each /rename. These
+// files are internal to Claude Code: without them, the session has no color
+// and no title, and nothing else changes.
 type colorWatch struct {
-	sid   string // the Claude session id that path belongs to
-	path  string // the transcript; empty until it is found
-	off   int64  // the bytes of the transcript already read
-	color string
+	sid    string // the Claude session id that path belongs to
+	path   string // the transcript; empty until it is found
+	off    int64  // the bytes of the transcript already read
+	color  string
+	ai     string // the last generated title
+	custom string // the last title of /rename
+}
+
+// title returns the title of the conversation: the title of /rename, else
+// the generated one.
+func (w *colorWatch) title() string {
+	if w.custom != "" {
+		return w.custom
+	}
+	return w.ai
 }
 
 // update reads what Claude Code wrote since the last call and returns the
@@ -42,12 +55,21 @@ func (w *colorWatch) update(home string, pid int) string {
 	var meta struct {
 		SessionID string `json:"sessionId"`
 	}
-	if json.Unmarshal(b, &meta) != nil || !validSessionID(meta.SessionID) {
+	if json.Unmarshal(b, &meta) != nil {
 		return w.color
 	}
-	if meta.SessionID != w.sid {
+	return w.follow(home, meta.SessionID)
+}
+
+// follow reads what Claude Code wrote to the transcript of the session sid
+// since the last call and returns the current color.
+func (w *colorWatch) follow(home, sid string) string {
+	if !validSessionID(sid) {
+		return w.color
+	}
+	if sid != w.sid {
 		// A new or resumed conversation: its transcript holds its color.
-		*w = colorWatch{sid: meta.SessionID}
+		*w = colorWatch{sid: sid}
 	}
 	if w.path == "" {
 		m, _ := filepath.Glob(filepath.Join(home, ".claude", "projects", "*", w.sid+".jsonl"))
@@ -64,8 +86,8 @@ func (w *colorWatch) update(home string, pid int) string {
 	if _, err := f.Seek(w.off, io.SeekStart); err != nil {
 		return w.color
 	}
-	// A line of /color is short. A longer line, as of a request, goes by in
-	// pieces of the buffer size and is not parsed.
+	// A line of /color or of a title is short. A longer line, as of a
+	// request, goes by in pieces of the buffer size and is not parsed.
 	r := bufio.NewReaderSize(f, 64<<10)
 	long := false
 	for {
@@ -79,16 +101,27 @@ func (w *colorWatch) update(home string, pid int) string {
 			break // a line without its newline yet: read it again next time
 		}
 		w.off += int64(len(line))
-		if !long && bytes.Contains(line, []byte(`"agent-color"`)) {
+		if !long && (bytes.Contains(line, []byte(`"agent-color"`)) || bytes.Contains(line, []byte(`-title"`))) {
 			var e struct {
-				Type  string `json:"type"`
-				Color string `json:"agentColor"`
+				Type   string `json:"type"`
+				Color  string `json:"agentColor"`
+				AI     string `json:"aiTitle"`
+				Custom string `json:"customTitle"`
 			}
-			if json.Unmarshal(line, &e) == nil && e.Type == "agent-color" {
-				if agentColors[e.Color] {
-					w.color = e.Color
-				} else if e.Color == "default" || e.Color == "" {
-					w.color = ""
+			if json.Unmarshal(line, &e) == nil {
+				switch e.Type {
+				case "agent-color":
+					if agentColors[e.Color] {
+						w.color = e.Color
+					} else if e.Color == "default" || e.Color == "" {
+						w.color = ""
+					}
+				case "ai-title":
+					if v := cleanTitle(e.AI); v != "" {
+						w.ai = v
+					}
+				case "custom-title":
+					w.custom = cleanTitle(e.Custom) // an empty /rename clears it
 				}
 			}
 		}
@@ -111,8 +144,9 @@ func validSessionID(s string) bool {
 	return true
 }
 
-// colorLoop gives each running Claude session the color that /color set in
-// it, and tells the daemon of each change.
+// colorLoop gives each running Claude session and chat the color that
+// /color set in it and the title of its conversation, and tells the daemon
+// of each change.
 func (s *Server) colorLoop(done <-chan struct{}) {
 	watches := map[uint32]*colorWatch{}
 	t := time.NewTicker(2 * time.Second)
@@ -125,7 +159,7 @@ func (s *Server) colorLoop(done <-chan struct{}) {
 		}
 		seen := map[uint32]bool{}
 		for _, ss := range s.list() {
-			if ss.meta.Kind != "claude" {
+			if ss.meta.Kind != "claude" && ss.chat == nil {
 				continue
 			}
 			ss.mu.Lock()
@@ -140,10 +174,18 @@ func (s *Server) colorLoop(done <-chan struct{}) {
 				w = &colorWatch{}
 				watches[ss.id] = w
 			}
-			c := w.update(s.cfg.Home, ss.cmd.Process.Pid)
+			var c string
+			if ss.chat != nil {
+				// A chat knows its session id from the init line of Claude.
+				c = w.follow(s.cfg.Home, ss.chat.stateCopy().ClaudeID)
+			} else {
+				c = w.update(s.cfg.Home, ss.cmd.Process.Pid)
+			}
+			title := w.title()
 			ss.mu.Lock()
-			changed := ss.meta.Color != c
+			changed := ss.meta.Color != c || ss.meta.Title != title
 			ss.meta.Color = c
+			ss.meta.Title = title
 			info := ss.meta
 			ss.mu.Unlock()
 			if changed {
