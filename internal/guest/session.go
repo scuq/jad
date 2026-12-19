@@ -55,8 +55,10 @@ func (s *Server) startSession(p proto.SessionStart) (proto.SessionInfo, error) {
 		}
 	}
 	argv := p.Argv
+	var project map[string]mcpProject
 	if p.Kind == KindChat {
-		argv = chatArgv(argv, p.Resume)
+		project = readMCPJSON(p.Dir)
+		argv = chatArgv(argv, p.Resume, projectNames(project))
 	}
 	cmd := exec.Command(argv[0], argv[1:]...)
 	cmd.Env = append(os.Environ(), p.Env...)
@@ -87,7 +89,7 @@ func (s *Server) startSession(p proto.SessionStart) (proto.SessionInfo, error) {
 	if ch != nil {
 		// A resumed chat keeps its id, so it counts as open at once.
 		ch.state.ClaudeID = p.Resume
-		ch.start()
+		ch.setupMCP(p.Dir, cmd.Env, argv[0], project)
 	}
 
 	s.mu.Lock()
@@ -101,6 +103,10 @@ func (s *Server) startSession(p proto.SessionStart) (proto.SessionInfo, error) {
 	s.mu.Unlock()
 	if len(history) > 0 {
 		ss.emit(history)
+	}
+	if ch != nil {
+		ch.inject = ss.emit
+		ch.start()
 	}
 	go ss.readLoop()
 	return ss.info(), nil

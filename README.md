@@ -406,6 +406,32 @@ Skip tells Claude that you did not answer.
 An option that Claude recommends has the mark Recommended.
 After the answer, the card collapses to the question and the answer.
 Select it to see all options again.
+The MCP button in the header of the chat opens the list of MCP servers (ADR-016).
+It shows the connected servers and all servers, for example MCP 3/4.
+The button is amber if a server needs a sign-in or an approval, and red if a server failed.
+For each server, the list shows the state, the scope, the transport, the command or the host, and the number of tools.
+Turn off, Turn on, and Reconnect change a server for this chat only.
+Remove removes a server of the scope local, user, or project from the configuration of Claude Code.
+Add a server writes a new server with `claude mcp add-json`, in the scope local, project, or user.
+A chat does not start a server of `.mcp.json` of the repo until you approve it, because the server runs its command in the chat.
+The list shows such a server as Approval necessary, with its full command or URL.
+Approve and start starts it, and the next chats of the repo also start it.
+If its configuration in `.mcp.json` changes, the server needs a new approval.
+The terminal UI keeps its own approvals.
+To sign in to a server with OAuth, click Sign in, then open the sign-in page.
+After the sign-in, the browser shows an error page on `localhost`, because Claude Code waits for the redirect in the container.
+Copy the address of that page into the list and click Send.
+When an MCP server asks you for input, the chat shows a card with its message and a form.
+Send gives the values to the server, and Decline or Cancel gives none.
+The chat offers an LSP plugin of `claude-plugins-official` under these conditions:
+
+- The repo has files of its language.
+- Its language server is on PATH.
+- The plugin is not installed.
+
+Install runs `claude plugin install` and loads the plugin into the chat.
+Not now hides the offer in this view, and Never for this repo hides it in this browser.
+A plugin install and a remote MCP server need their hosts in the egress list of the repo.
 The menu also sets the effort (Low, Medium, High, Extra high, or Max) and turns Ultracode on or off.
 Ultracode runs multi-agent workflows on each task and uses many more tokens.
 The model button chooses one of the models that Claude offers.
@@ -422,6 +448,8 @@ The click goes to its tab.
 A resumed chat shows at most the last 192 KB of its old messages.
 The page sends only these commands, and the guest writes the input of Claude from them, so a page cannot write raw input to Claude.
 The audit log records each permission answer (`chat.perm`, with the number of answers to questions), each change of the mode, model, effort, and Ultracode (`chat.mode`, `chat.model`, `chat.effort`, `chat.ultracode`), and each resume (`chat.resume`).
+It also records each change of an MCP server (`chat.mcp`, with the op and the name), each answer to an MCP server (`chat.elicit`, with the action), and each plugin install (`chat.plugin`).
+It never gets a URL, a header, an environment value, or a value of an answer.
 For a message with files, `chat.send` records the count, the size, and the media types.
 The audit log never gets the text of a message or the name or content of a file.
 The agent map lists each agent that Claude starts in the chat.

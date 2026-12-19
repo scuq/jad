@@ -21,6 +21,10 @@
   import { errorText, send } from "./lib/auth";
   import { docPreviewURL } from "./lib/preview";
   import PlanPreview from "./PlanPreview.svelte";
+  import ElicitCard from "./ElicitCard.svelte";
+  import McpPanel from "./McpPanel.svelte";
+  import PluginOffer from "./PluginOffer.svelte";
+  import Plug from "@lucide/svelte/icons/plug";
   import Markdown from "./Markdown.svelte";
   import QuestionCard from "./QuestionCard.svelte";
   import ToolRow from "./ToolRow.svelte";
@@ -39,6 +43,8 @@
     type ChatInfo,
     type ChatModel,
     type ChatState,
+    type ElicitItem,
+    mcpLevel,
     chatModes,
     chatRows,
     checkFiles,
@@ -295,7 +301,7 @@
   $effect(() => {
     onstate?.({
       busy: chat.busy,
-      waiting: chat.items.some((i) => i.kind === "perm" && i.answer === ""),
+      waiting: chat.items.some((i) => (i.kind === "perm" || i.kind === "elicit") && i.answer === ""),
       ready: chat.version !== "" && !chat.busy && exited === null,
       exited,
       count: chat.items.length,
@@ -402,6 +408,51 @@
     input.style.height = "auto";
     const max = Math.max(80, (pane?.clientHeight ?? 400) * 0.4);
     input.style.height = `${Math.min(input.scrollHeight + 2, max)}px`;
+  }
+
+  /** Answers the elicitation request of an MCP server. */
+  async function answerElicit(
+    e: ElicitItem,
+    action: "accept" | "decline" | "cancel",
+    content?: Record<string, unknown>,
+  ): Promise<boolean> {
+    if (await cmd({ op: "elicit", request: e.request, action, ...(content ? { content } : {}) })) {
+      e.answer = action;
+      return true;
+    }
+    return false;
+  }
+
+  // The MCP panel; an OAuth sign-in opens it, as it needs the redirect URL.
+  let mcpOpen = $state(false);
+  let mcpList = $derived(chat.mcp ?? []);
+  let mcpUp = $derived(mcpList.filter((s) => s.status === "connected").length);
+  $effect(() => {
+    if (chat.mcpAuth) {
+      mcpOpen = true;
+    }
+  });
+
+  // The plugin offer: "Never for this repo" stays in localStorage, "Not now" for this view.
+  const neverKey = $derived(`jad.pluginNever.${repo}`);
+  let never = $state<string[]>([]);
+  let notNow = $state<string[]>([]);
+  $effect(() => {
+    try {
+      const v: unknown = JSON.parse(localStorage.getItem(neverKey) ?? "[]");
+      never = Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : [];
+    } catch {
+      never = [];
+    }
+  });
+  let offer = $derived(chat.pluginOffers.find((o) => !never.includes(o.name) && !notNow.includes(o.name)) ?? null);
+
+  function dismissOffer(name: string, forever: boolean): void {
+    notNow = [...notNow, name];
+    if (forever) {
+      never = [...never, name];
+      localStorage.setItem(neverKey, JSON.stringify(never));
+    }
   }
 
   async function answer(p: PermItem, allow: boolean, message?: string): Promise<void> {
@@ -731,7 +782,27 @@
           {#if !head.model && !head.plan}<span>Starting…</span>{/if}
         </span>
       </span>
+      <button
+        class="mcpchip {mcpList.length > 0 ? mcpLevel(mcpList) : 'none'}"
+        title="MCP servers: {mcpList.length === 0 ? 'none' : `${mcpUp} of ${mcpList.length} connected`}"
+        onclick={() => (mcpOpen = true)}
+      >
+        <Plug size={12} />MCP{#if mcpList.length > 0}<span>{mcpUp}/{mcpList.length}</span>{/if}
+      </button>
     </header>
+    {#if offer}
+      {@const o = offer}
+      <PluginOffer
+        offer={o}
+        status={chat.plugin?.name === o.name ? chat.plugin.status : ""}
+        error={chat.plugin?.name === o.name ? chat.plugin.error : ""}
+        oninstall={() => void cmd({ op: "plugin_install", plugin: o.name })}
+        ondismiss={(forever) => dismissOffer(o.name, forever)}
+      />
+    {/if}
+    {#if chat.plugin?.status === "installed"}
+      <p class="meta plugin-done">Plugin {chat.plugin.name} is installed.</p>
+    {/if}
     {#if chat.items.length === 0}
       <p class="meta empty">Write a message below.</p>
     {/if}
@@ -807,6 +878,8 @@
             <QuestionCard item={null} input={it.input} result={it.result} />
           {:else if it.kind === "tool"}
             <ToolRow item={it} cwd={chat.cwd} {onfile} />
+          {:else if it.kind === "elicit"}
+            <ElicitCard item={it} onanswer={(a, c) => answerElicit(it, a, c)} />
           {:else if it.kind === "perm" && it.name === "ExitPlanMode"}
             <section class="perm plan" class:open={it.answer === ""}>
               <div class="ph">
@@ -880,6 +953,9 @@
       <p>{exitText(exited, chat.stderr)}</p>
       {#if chat.stderr.length > 0}<pre class="stderr">{chat.stderr.join("\n")}</pre>{/if}
     </div>
+  {/if}
+  {#if mcpOpen}
+    <McpPanel servers={chat.mcp} auth={chat.mcpAuth} {cmd} onclose={() => (mcpOpen = false)} />
   {/if}
   {#if planView}
     {@const pv = planView}
@@ -1223,6 +1299,34 @@
   .logo {
     display: inline-flex;
     color: var(--claude);
+  }
+  .mcpchip {
+    margin-left: auto;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    font: inherit;
+    font-size: 12px;
+    color: var(--fg-muted);
+    background: none;
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 1px 6px;
+    cursor: pointer;
+  }
+  .mcpchip:hover {
+    color: var(--fg);
+  }
+  .mcpchip.warn {
+    color: var(--attention);
+    border-color: var(--attention);
+  }
+  .mcpchip.bad {
+    color: var(--error);
+    border-color: var(--error);
+  }
+  .plugin-done {
+    margin: 0 0 10px;
   }
   .hlines {
     display: flex;

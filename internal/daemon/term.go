@@ -258,6 +258,21 @@ func (d *Daemon) Chat(ctx context.Context, repo string, id uint32, cmd proto.Cha
 		d.record("user", "chat.effort", repo, map[string]any{"session": id, "effort": cutAudit(cmd.Effort)}, err)
 	case proto.ChatUltracode:
 		d.record("user", "chat.ultracode", repo, map[string]any{"session": id, "on": cmd.On}, err)
+	case proto.ChatMCPToggle, proto.ChatMCPReconnect, proto.ChatMCPAuth, proto.ChatMCPCallback,
+		proto.ChatMCPApprove, proto.ChatMCPRemove:
+		// Never the URL of a sign-in: it carries the code.
+		d.record("user", "chat.mcp", repo, map[string]any{"session": id, "op": cmd.Op, "server": cutAudit(cmd.Server), "on": cmd.On}, err)
+	case proto.ChatMCPAddOp:
+		// Never the command, the URL, the environment or the headers.
+		f := map[string]any{"session": id, "op": cmd.Op}
+		if cmd.MCP != nil {
+			f["server"], f["scope"], f["transport"] = cutAudit(cmd.MCP.Name), cutAudit(cmd.MCP.Scope), cutAudit(cmd.MCP.Transport)
+		}
+		d.record("user", "chat.mcp", repo, f, err)
+	case proto.ChatElicit:
+		d.record("user", "chat.elicit", repo, map[string]any{"session": id, "request": cutAudit(cmd.Request), "action": cutAudit(cmd.Action)}, err)
+	case proto.ChatPluginInstall:
+		d.record("user", "chat.plugin", repo, map[string]any{"session": id, "plugin": cutAudit(cmd.Plugin)}, err)
 	case proto.ChatSend:
 		if len(cmd.Files) > 0 {
 			size, types := 0, []string{}

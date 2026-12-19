@@ -169,7 +169,7 @@ type SessionInfo struct {
 // stdin of the chat.
 type ChatCmd struct {
 	ID      uint32     `json:"id"`
-	Op      string     `json:"op"`                // ChatSend, ChatPerm, ChatInterrupt, ChatMode, ChatModel, ChatEffort or ChatUltracode
+	Op      string     `json:"op"`                // one of the ChatXxx ops below
 	Text    string     `json:"text,omitempty"`    // send: the message
 	Files   []ChatFile `json:"files,omitempty"`   // send: the attached files
 	Request string     `json:"request,omitempty"` // perm: the request_id of the can_use_tool request
@@ -181,7 +181,29 @@ type ChatCmd struct {
 	Mode    string            `json:"mode,omitempty"`   // mode: default, acceptEdits, plan or auto
 	Model   string            `json:"model,omitempty"`  // model: a value of ChatState.Models
 	Effort  string            `json:"effort,omitempty"` // effort: low, medium, high, xhigh or max
-	On      bool              `json:"on,omitempty"`     // ultracode: on or off
+	On      bool              `json:"on,omitempty"`     // ultracode, mcp_toggle: on or off
+	// Server is the name of an MCP server for the ops mcp_*, as in
+	// ChatState.MCP.
+	Server string `json:"server,omitempty"`
+	URL    string `json:"url,omitempty"` // mcp_callback: the redirect URL of an OAuth sign-in
+	// Action and Content answer an elicitation request (ADR-016): accept,
+	// decline or cancel, and with accept the values of the form.
+	Action  string          `json:"action,omitempty"`
+	Content json.RawMessage `json:"content,omitempty"`
+	MCP     *ChatMCPAdd     `json:"mcp,omitempty"`    // mcp_add: the new server
+	Plugin  string          `json:"plugin,omitempty"` // plugin_install: a name of ChatState.PluginOffers
+}
+
+// ChatMCPAdd is an MCP server that the user adds (ADR-016).
+type ChatMCPAdd struct {
+	Name      string            `json:"name"`
+	Scope     string            `json:"scope"`     // local, user or project
+	Transport string            `json:"transport"` // stdio, http or sse
+	Command   string            `json:"command,omitempty"`
+	Args      []string          `json:"args,omitempty"`
+	Env       map[string]string `json:"env,omitempty"`
+	URL       string            `json:"url,omitempty"`
+	Headers   map[string]string `json:"headers,omitempty"`
 }
 
 // ChatFile is one file attached to a message. JSON sends Data as base64.
@@ -200,6 +222,18 @@ const (
 	ChatModel     = "model"
 	ChatEffort    = "effort"
 	ChatUltracode = "ultracode"
+
+	// MCP and plugins (ADR-016).
+	ChatMCPStatus     = "mcp_status"     // ask claude for the server list again
+	ChatMCPToggle     = "mcp_toggle"     // Server, On
+	ChatMCPReconnect  = "mcp_reconnect"  // Server
+	ChatMCPAuth       = "mcp_auth"       // Server: start an OAuth sign-in
+	ChatMCPCallback   = "mcp_callback"   // Server, URL: end an OAuth sign-in
+	ChatMCPApprove    = "mcp_approve"    // Server: start a server of .mcp.json
+	ChatMCPAddOp      = "mcp_add"        // MCP
+	ChatMCPRemove     = "mcp_remove"     // Server
+	ChatElicit        = "elicit"         // Request, Action, Content
+	ChatPluginInstall = "plugin_install" // Plugin
 )
 
 // ChatState is what the guest knows of the settings of a chat.
@@ -217,6 +251,34 @@ type ChatState struct {
 	// The spinnerVerbs setting of claude: the words of the working line.
 	SpinnerMode  string   `json:"spinner_mode,omitempty"`  // "append" or "replace"; "" if not set
 	SpinnerVerbs []string `json:"spinner_verbs,omitempty"` // nil if not set
+	// MCP is the last server list: the servers of claude and the servers
+	// of .mcp.json that wait for an approval. nil until known.
+	MCP []ChatMCPServer `json:"mcp,omitempty"`
+	// PluginOffers are the LSP plugins that the guest offers for the repo.
+	PluginOffers []ChatPluginOffer `json:"plugin_offers,omitempty"`
+}
+
+// ChatMCPServer is one MCP server of a chat.
+type ChatMCPServer struct {
+	Name string `json:"name"`
+	// Status is connected, pending, failed, needs-auth or disabled, as
+	// claude reports it, or needs-approval for a server of .mcp.json that
+	// the guest holds back.
+	Status    string `json:"status"`
+	Scope     string `json:"scope"`               // local, user, project, claudeai, dynamic, plugin, ...
+	Transport string `json:"transport,omitempty"` // stdio, http, sse, ...
+	// Target is the command line of a server on stdio, or the host of a
+	// remote server. A server that waits for approval shows its full URL.
+	Target string `json:"target,omitempty"`
+	Tools  int    `json:"tools"`
+	Error  string `json:"error,omitempty"`
+}
+
+// ChatPluginOffer is an LSP plugin that the repo can use.
+type ChatPluginOffer struct {
+	Name        string `json:"name"`
+	Language    string `json:"language"`
+	Description string `json:"description,omitempty"`
 }
 
 // ChatModelInfo is one model that claude offers (from initialize). The name

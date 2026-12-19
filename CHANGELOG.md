@@ -8,6 +8,9 @@ Before 1.0.0, a minor version may break the command line, the state files, or th
 
 ### Added
 
+- The chat has an MCP list with the state of each server (ADR-016). It has Turn off, Turn on, Reconnect, Remove, Add a server, and the OAuth sign-in.
+- If an MCP server asks for input, the chat shows a card with a form.
+- If the repo has files of a language and its language server is on PATH, the chat offers the LSP plugin of `claude-plugins-official` for that language.
 - A Claude or chat tab shows the title of its conversation, as Claude Code generates it or `/rename` sets it. A name that you give the tab comes first.
 - Each repo has a mode of new chats: `jad chat-mode REPO MODE` or Mode of new chats in the Settings view. A new chat starts in that mode.
 - jad runs on macOS with host repos only. The release has `jad-darwin-amd64` and `jad-darwin-arm64`, and `install.sh` installs them. `jad install` writes the LaunchAgent `io.jad.daemon` and trusts the local CA in the login keychain. The login is through `jad open` only (ADR-015).
@@ -18,6 +21,10 @@ Before 1.0.0, a minor version may break the command line, the state files, or th
 - A new chat starts in Auto, not Manual. Set the mode of new chats to `default` to keep Manual.
 - If the session tabs do not fit, the tab bar shows < and > buttons and no scrollbar. The + menu and the buttons on the right stay in view.
 - If Claude loads a skill, the chat shows the text of the skill in the closed Skill row, not as a message of the user. Click the row to open it.
+
+### Security
+
+- A chat no longer starts a server of `.mcp.json` of the repo before you approve it in the MCP list. A changed configuration of the server needs a new approval.
 
 ## [0.2.1] - 2026-12-19
 

@@ -68,9 +68,12 @@ const (
 
 // ownReq is a control request that the guest wrote itself.
 type ownReq struct {
-	op    string // init, settings, mode, model, effort, ultracode or interrupt
+	op    string // init, settings, mode, model, effort, ultracode, interrupt, or an op of a sequence
 	value string // mode, model or effort: the value that was asked for
 	on    bool   // ultracode
+	// done gets the answer of a request of a sequence (chatmcp.go); the
+	// answer then writes no line.
+	done chan ownResult
 }
 
 // chat is the stream-json side of a chat session. The guest builds every
@@ -90,11 +93,24 @@ type chat struct {
 	long    bool   // the line is over chatLineMax and is skipped
 	longN   int    // the bytes of the skipped line
 	nextReq int
+
+	// MCP servers and plugins (ADR-016), see chatmcp.go.
+	elicits   map[string]elicitReq  // request_id of an open elicitation
+	dir       string                // the session directory
+	env       []string              // the environment of claude
+	claude    string                // the program of claude
+	project   map[string]mcpProject // the servers of .mcp.json
+	approved  map[string]string     // approved servers of .mcp.json -> hash of the configuration
+	rows      []proto.ChatMCPServer // the last server list of claude
+	authPorts map[string]int        // server -> callback port of the open OAuth sign-in
+	inject    func([]byte)          // writes lines of the guest to the session
+	seqMu     sync.Mutex            // one sequence of MCP requests at a time
 }
 
 func newChat(in io.WriteCloser) *chat {
 	return &chat{
 		in: in, pending: map[string]json.RawMessage{}, asks: map[string]bool{}, own: map[string]ownReq{},
+		elicits: map[string]elicitReq{}, project: map[string]mcpProject{}, approved: map[string]string{},
 		state: proto.ChatState{Models: []proto.ChatModelInfo{}},
 	}
 }
@@ -125,6 +141,8 @@ func (c *chat) stateCopy() proto.ChatState {
 	st := c.state
 	st.Models = slices.Clone(c.state.Models)
 	st.SpinnerVerbs = slices.Clone(c.state.SpinnerVerbs)
+	st.MCP = slices.Clone(c.state.MCP)
+	st.PluginOffers = slices.Clone(c.state.PluginOffers)
 	if st.Models == nil {
 		st.Models = []proto.ChatModelInfo{}
 	}
@@ -214,6 +232,7 @@ func (c *chat) filterLine(out, line []byte) []byte {
 	case "control_cancel_request":
 		delete(c.pending, str(h.RequestID))
 		delete(c.asks, str(h.RequestID))
+		delete(c.elicits, str(h.RequestID))
 	case "control_response":
 		if consumed, extra := c.ownResponse(h.Response); consumed {
 			return append(out, extra...)
@@ -259,10 +278,17 @@ func (c *chat) noteRequest(h lineHead) {
 		Input    json.RawMessage `json:"input"`
 	}
 	id := str(h.RequestID)
-	if json.Unmarshal(h.Request, &r) != nil || r.Subtype != "can_use_tool" || id == "" {
+	if json.Unmarshal(h.Request, &r) != nil || id == "" {
 		return
 	}
-	if len(c.pending) >= chatPendingMax {
+	if r.Subtype == "elicitation" {
+		c.noteElicit(id, h.Request)
+		return
+	}
+	if r.Subtype != "can_use_tool" {
+		return
+	}
+	if len(c.pending)+len(c.elicits) >= chatPendingMax {
 		return // Claude waits for an answer that the user cannot give; interrupt ends it
 	}
 	in := r.Input
@@ -304,6 +330,18 @@ func (c *chat) ownResponse(raw json.RawMessage) (bool, []byte) {
 		return false, nil
 	}
 	delete(c.own, r.RequestID)
+	if req.done != nil {
+		res := ownResult{body: r.Response}
+		if r.Subtype != "success" {
+			msg := r.Error
+			if msg == "" {
+				msg = "failed"
+			}
+			res.err = errors.New(cutUTF8(msg, chatErrMax))
+		}
+		req.done <- res // buffered, and each request has one answer
+		return true, nil
+	}
 	if r.Subtype != "success" {
 		if req.op == "model" {
 			if m := str(r.Model); m != "" {
@@ -319,6 +357,9 @@ func (c *chat) ownResponse(raw json.RawMessage) (bool, []byte) {
 	switch req.op {
 	case "init":
 		c.noteInit(r.Response)
+		if c.claude != "" { // setupMCP ran: a chat of a session, not of a test
+			go c.afterInit()
+		}
 		return true, nil
 	case "settings":
 		var s struct {
@@ -665,6 +706,9 @@ func (c *chat) build(cmd proto.ChatCmd) (line []byte, id string, images []string
 			return nil, "", nil, ErrChatRequest // a second answer at the same time
 		}
 		return line, "", nil, nil
+	case proto.ChatElicit:
+		line, err = c.elicitLine(cmd)
+		return line, "", nil, err
 	case proto.ChatInterrupt:
 		line, id, err = c.control(ownReq{op: "interrupt"}, map[string]any{"subtype": "interrupt"})
 		return line, id, nil, err
@@ -841,6 +885,9 @@ func (c *chat) write(line []byte) error {
 
 // do writes the line of cmd to the process.
 func (c *chat) do(cmd proto.ChatCmd) error {
+	if ok, err := c.mcpDo(cmd); ok {
+		return err
+	}
 	line, id, images, err := c.build(cmd)
 	if err != nil {
 		return err
@@ -863,12 +910,16 @@ func (c *chat) do(cmd proto.ChatCmd) error {
 }
 
 // chatArgv returns the command line of a chat: the program, the chat flags,
-// --resume with the id of a past chat, then the other arguments of the
-// daemon.
-func chatArgv(argv []string, resume string) []string {
+// --resume with the id of a past chat, --settings that keeps the servers
+// of .mcp.json off (ADR-016), then the other arguments of the daemon.
+func chatArgv(argv []string, resume string, gate []string) []string {
 	out := append([]string{argv[0]}, chatFlags...)
 	if resume != "" {
 		out = append(out, "--resume", resume)
+	}
+	if len(gate) > 0 {
+		b, _ := json.Marshal(map[string]any{"disabledMcpjsonServers": gate})
+		out = append(out, "--settings", string(b))
 	}
 	return append(out, argv[1:]...)
 }

@@ -290,6 +290,12 @@ func (d *Daemon) hChat(w http.ResponseWriter, r *http.Request) {
 		Model   string            `json:"model"`
 		Effort  string            `json:"effort"`
 		On      bool              `json:"on"`
+		Server  string            `json:"server"`
+		URL     string            `json:"url"`
+		Action  string            `json:"action"`
+		Content json.RawMessage   `json:"content"`
+		MCP     *proto.ChatMCPAdd `json:"mcp"`
+		Plugin  string            `json:"plugin"`
 	}
 	r.Body = http.MaxBytesReader(w, r.Body, chatBodyMax)
 	if err := readJSON(r, &in); err != nil {
@@ -299,6 +305,7 @@ func (d *Daemon) hChat(w http.ResponseWriter, r *http.Request) {
 	cmd := proto.ChatCmd{
 		Op: in.Op, Text: in.Text, Files: in.Files, Request: in.Request, Allow: in.Allow, Message: in.Message, Answers: in.Answers,
 		Mode: in.Mode, Model: in.Model, Effort: in.Effort, On: in.On,
+		Server: in.Server, URL: in.URL, Action: in.Action, Content: in.Content, MCP: in.MCP, Plugin: in.Plugin,
 	}
 	if err := d.Chat(r.Context(), r.PathValue("id"), n, cmd); err != nil {
 		writeErr(w, err)

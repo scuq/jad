@@ -186,3 +186,43 @@ The output is in `internal/guest/testdata/chat-spike-agents.jsonl`.
 | `user` with a string that starts with `<task-notification>` | The notice of a background agent to Claude |
 | `usage.cache_creation` of an `assistant` message | `ephemeral_1h_input_tokens` above 0 for the 1 hour cache of the chat; the agent wrote `ephemeral_5m_input_tokens` |
 | `timestamp` of `assistant` and `user` lines | The time of the line, also in a replay |
+
+## ADR-016: MCP servers and plugins in the chat
+
+The test prepares F058 to F061.
+Claude Code 2.1.353 ran on the host with the chat flags, the model `haiku`, and a small MCP server on stdio that sends an elicitation.
+The output of the runs is in `internal/guest/testdata/chat-spike-mcp.jsonl`.
+In that file, private values, paths, and URLs are replaced.
+
+### MCP control requests
+
+| Request | Result |
+|---|---|
+| `mcp_status` | `success` with `mcpServers`: `name`, `status`, `config`, `transport`, `scope`, `source`, `tools`, and `urlHost` for a remote server. The status is `connected`, `pending`, `failed`, `needs-auth` or `disabled` |
+| `mcp_toggle` with `serverName` and `enabled` | `success` with no body. The change is for the session only |
+| `mcp_reconnect` with `serverName` | `success` with no body |
+| `mcp_toggle`, `mcp_reconnect` or `mcp_authenticate` with an unknown name | `error`, `Server not found: NAME` |
+| `mcp_authenticate` for a server on stdio | `error`, `Server type "stdio" does not support OAuth authentication` |
+| `mcp_authenticate` for a remote server with OAuth | `success` with `authUrl`, `callbackPort`, `state`, `requiresUserAction` and `callbackExpected`. The redirect goes to `http://localhost:PORT/callback` in the place where claude runs |
+| `mcp_oauth_callback_url` with `serverName` and `callbackUrl` | claude checks the state and the code itself. A wrong state gives `error`, `Callback URL not accepted` |
+| `mcp_set_servers` with `servers`, a map of name to configuration | `success` with `added`, `removed` and `errors`. The servers get the scope `dynamic`. Each call replaces the full set |
+| `reload_plugins` | `success` with `commands`, `agents`, `plugins`, `mcpServers` and `error_count`. claude reads the MCP configuration files again |
+
+- A server that `claude mcp add` writes while the chat runs starts only after `reload_plugins`.
+- claude sends an `elicitation` control request with `mcp_server_name`, `message`, `mode` `form`, `requested_schema` and `property_order`. The answer `{"action":"accept","content":{...}}` reaches the server as it is. The answer can also be `decline` or `cancel`.
+- `can_use_tool` for an MCP tool has `mcp_server` with `name` and `source`.
+
+### Servers of .mcp.json
+
+- claude `-p` starts every server of `.mcp.json` with no approval, also in a folder with no accepted trust dialog.
+- `enableAllProjectMcpServers` `false` and `enabledMcpjsonServers` do not stop a server.
+- `disabledMcpjsonServers` stops a server, in `.claude/settings.local.json` and in `--settings` at start.
+- `apply_flag_settings` with `disabledMcpjsonServers` while the chat runs does not start a stopped server again. With a new name, it stops that server at the next `reload_plugins`.
+- `mcp_set_servers` starts a stopped server of `.mcp.json` from its configuration.
+
+### Plugins
+
+- The offer of an LSP plugin and the plugin hints of a command-line tool come from the terminal interface only. stream-json never sends them.
+- `claude plugin list --json` gives the installed plugins with `id`, `scope` and `enabled`.
+- The catalog `~/.claude/plugins/marketplaces/claude-plugins-official/.claude-plugin/marketplace.json` gives `lspServers` for each LSP plugin, with `command` and `extensionToLanguage`.
+- `claude plugin install NAME@claude-plugins-official` installs a plugin. `reload_plugins` loads it in a running chat.

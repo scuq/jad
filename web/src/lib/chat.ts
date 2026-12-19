@@ -22,6 +22,53 @@ export interface PermItem {
   answers?: Record<string, string>;
 }
 
+/** One field of the form of an elicitation request. */
+export interface ElicitField {
+  name: string;
+  title: string;
+  description: string;
+  /** "unsupported" for a type that the card cannot show; the card then offers decline only. */
+  type: "string" | "number" | "integer" | "boolean" | "enum" | "multi" | "unsupported";
+  /** The values of enum and multi, with the labels to show. */
+  options: { value: string; label: string }[];
+  required: boolean;
+  /** The default value, as the form shows it: a string, "true" or "false", or the values of multi joined by "\n". */
+  initial: string;
+}
+
+/** An MCP server that asks the user for input (ADR-016). */
+export interface ElicitItem {
+  kind: "elicit";
+  request: string;
+  server: string;
+  message: string;
+  /** form: the fields; url: the user opens url, then accepts. */
+  mode: "form" | "url";
+  url: string;
+  fields: ElicitField[];
+  answer: "" | "accept" | "decline" | "cancel" | "gone";
+}
+
+/** One MCP server of a chat, as the guest lists it. */
+export interface McpServer {
+  name: string;
+  /** connected, pending, failed, needs-auth, disabled or needs-approval. */
+  status: string;
+  scope: string;
+  transport: string;
+  /** The command line of a server on stdio, else the host or the URL. */
+  target: string;
+  tools: number;
+  error: string;
+}
+
+/** An LSP plugin that the guest offers for the repo. */
+export interface PluginOffer {
+  name: string;
+  language: string;
+  description: string;
+}
+
 /** One option of a question of AskUserQuestion. */
 export interface QuestionOption {
   label: string;
@@ -105,7 +152,8 @@ export type ChatItem =
   | { kind: "text"; text: string; live?: boolean }
   | { kind: "note"; text: string; error?: boolean; usage?: TurnUsage }
   | ToolItem
-  | PermItem;
+  | PermItem
+  | ElicitItem;
 
 /** An agent that Claude started with the Agent tool, or a workflow. */
 export interface AgentInfo {
@@ -164,6 +212,13 @@ export interface ChatState {
   version: string;
   plan: string;
   cwd: string;
+  /** The MCP servers; null until the guest lists them. */
+  mcp: McpServer[] | null;
+  /** The OAuth sign-in that waits for the redirect URL of the user. */
+  mcpAuth: { server: string; url: string } | null;
+  pluginOffers: PluginOffer[];
+  /** The last plugin install: installing, installed or failed. */
+  plugin: { name: string; status: string; error: string } | null;
 }
 
 /** The number of stderr lines that the chat keeps, and the length of one. */
@@ -189,6 +244,10 @@ export function newChat(): ChatState {
     version: "",
     plan: "",
     cwd: "",
+    mcp: null,
+    mcpAuth: null,
+    pluginOffers: [],
+    plugin: null,
   };
 }
 
@@ -204,6 +263,8 @@ export interface ChatSettings {
   spinner_verbs?: unknown;
   version?: unknown;
   plan?: unknown;
+  mcp?: unknown;
+  plugin_offers?: unknown;
 }
 
 /** Copies the settings of the guest into the state. An empty value keeps the old one. */
@@ -216,6 +277,12 @@ export function applySettings(st: ChatState, v: ChatSettings): void {
   st.ultracodeAvailable = v.ultracode_available === true;
   st.version = str(v.version) || st.version;
   st.plan = str(v.plan) || st.plan;
+  if (Array.isArray(v.mcp)) {
+    st.mcp = mcpServers(v.mcp);
+  }
+  if (Array.isArray(v.plugin_offers)) {
+    st.pluginOffers = pluginOffers(v.plugin_offers);
+  }
   const words = Array.isArray(v.spinner_verbs)
     ? v.spinner_verbs.filter((w): w is string => typeof w === "string" && w !== "")
     : [];
@@ -272,7 +339,176 @@ const opLabels: Record<string, string> = {
   init: "Chat setup",
   settings: "Chat setup",
   interrupt: "Stop",
+  mcp: "MCP",
+  mcp_status: "MCP",
+  mcp_toggle: "MCP on or off",
+  mcp_reconnect: "MCP reconnect",
+  mcp_auth: "MCP sign-in",
+  mcp_callback: "MCP sign-in",
+  mcp_approve: "MCP approval",
+  mcp_add: "Add MCP server",
+  mcp_remove: "Remove MCP server",
+  plugin_install: "Plugin install",
 };
+
+/** Reads the server list of a jad_mcp line or of the chat state. */
+export function mcpServers(v: unknown[]): McpServer[] {
+  const out: McpServer[] = [];
+  for (const x of v) {
+    const o = obj(x);
+    if (!o || !str(o.name)) {
+      continue;
+    }
+    out.push({
+      name: str(o.name),
+      status: str(o.status),
+      scope: str(o.scope),
+      transport: str(o.transport),
+      target: str(o.target),
+      tools: num(o.tools),
+      error: str(o.error),
+    });
+  }
+  return out;
+}
+
+function pluginOffers(v: unknown[]): PluginOffer[] {
+  const out: PluginOffer[] = [];
+  for (const x of v) {
+    const o = obj(x);
+    if (o && str(o.name)) {
+      out.push({ name: str(o.name), language: str(o.language), description: str(o.description) });
+    }
+  }
+  return out;
+}
+
+/** The level of the MCP chip: bad if a server failed, warn if one waits for the user. */
+export function mcpLevel(list: McpServer[]): "ok" | "warn" | "bad" {
+  if (list.some((s) => s.status === "failed")) {
+    return "bad";
+  }
+  return list.some((s) => s.status === "needs-auth" || s.status === "needs-approval")
+    ? "warn"
+    : "ok";
+}
+
+/** Reads the fields of the requested schema of an elicitation, in the order of property_order. */
+export function elicitFields(schema: unknown, order: unknown): ElicitField[] {
+  const props = obj(obj(schema)?.properties) ?? {};
+  const req = obj(schema)?.required;
+  const required = new Set(
+    Array.isArray(req) ? req.filter((r): r is string => typeof r === "string") : [],
+  );
+  const names = Array.isArray(order)
+    ? order.filter((n): n is string => typeof n === "string" && n in props)
+    : [];
+  for (const n of Object.keys(props)) {
+    if (!names.includes(n)) {
+      names.push(n);
+    }
+  }
+  return names.map((name) => {
+    const p = obj(props[name]) ?? {};
+    const f: ElicitField = {
+      name,
+      title: str(p.title) || name,
+      description: str(p.description),
+      type: "unsupported",
+      options: [],
+      required: required.has(name),
+      initial: "",
+    };
+    const labels = Array.isArray(p.enumNames) ? p.enumNames : [];
+    const choices = (vals: unknown, names: unknown[]): ElicitField["options"] =>
+      Array.isArray(vals)
+        ? vals
+            .filter((x): x is string => typeof x === "string")
+            .map((value, i) => ({ value, label: str(names[i]) || value }))
+        : [];
+    const oneOf = (list: unknown): ElicitField["options"] =>
+      Array.isArray(list)
+        ? list.flatMap((x) => {
+            const o = obj(x);
+            return o && typeof o.const === "string"
+              ? [{ value: o.const, label: str(o.title) || o.const }]
+              : [];
+          })
+        : [];
+    if (p.type === "string" && (Array.isArray(p.enum) || Array.isArray(p.oneOf))) {
+      f.type = "enum";
+      f.options = Array.isArray(p.enum) ? choices(p.enum, labels) : oneOf(p.oneOf);
+    } else if (p.type === "array") {
+      const items = obj(p.items);
+      f.options = Array.isArray(items?.enum)
+        ? choices(items.enum, [])
+        : oneOf(items?.anyOf ?? items?.oneOf);
+      f.type = f.options.length > 0 ? "multi" : "unsupported";
+    } else if (
+      p.type === "string" ||
+      p.type === "number" ||
+      p.type === "integer" ||
+      p.type === "boolean"
+    ) {
+      f.type = p.type;
+    }
+    const d = p.default;
+    if (typeof d === "string" || typeof d === "number" || typeof d === "boolean") {
+      f.initial = String(d);
+    } else if (Array.isArray(d)) {
+      f.initial = d.filter((x) => typeof x === "string").join("\n");
+    }
+    return f;
+  });
+}
+
+/**
+ * Builds the content of an accept from the values of the form, by field
+ * name. It returns an error text if a required field is empty or a number is
+ * not a number. An empty optional field is left out.
+ */
+export function elicitContent(
+  fields: ElicitField[],
+  values: Record<string, string>,
+): Record<string, unknown> | string {
+  const out: Record<string, unknown> = {};
+  for (const f of fields) {
+    const v = values[f.name] ?? f.initial;
+    if (f.type === "boolean") {
+      out[f.name] = v === "true";
+      continue;
+    }
+    if (f.type === "multi") {
+      const list = v.split("\n").filter((x) => x !== "");
+      if (list.length === 0 && f.required) {
+        return `${f.title}: pick at least one.`;
+      }
+      if (list.length > 0) {
+        out[f.name] = list;
+      }
+      continue;
+    }
+    if (v.trim() === "") {
+      if (f.required) {
+        return `${f.title}: a value is necessary.`;
+      }
+      continue;
+    }
+    if (f.type === "number" || f.type === "integer") {
+      const n = Number(v);
+      if (!Number.isFinite(n) || (f.type === "integer" && !Number.isInteger(n))) {
+        return `${f.title}: type ${f.type === "integer" ? "a whole number" : "a number"}.`;
+      }
+      out[f.name] = n;
+      continue;
+    }
+    if (f.type === "unsupported") {
+      return `${f.title}: this form cannot show the field. Decline the request.`;
+    }
+    out[f.name] = v;
+  }
+  return out;
+}
 
 /** Returns the chip of an attachment block. A raw image or document block,
  * which the guest strips, also gives a chip: its data is never shown. */
@@ -760,6 +996,20 @@ export function applyLine(st: ChatState, line: string): void {
     }
     case "control_request": {
       const r = obj(m.request);
+      if (r?.subtype === "elicitation") {
+        endLive(st);
+        st.items.push({
+          kind: "elicit",
+          request: str(m.request_id),
+          server: str(r.mcp_server_name),
+          message: str(r.message),
+          mode: r.mode === "url" ? "url" : "form",
+          url: str(r.url),
+          fields: elicitFields(r.requested_schema, r.property_order),
+          answer: "",
+        });
+        return;
+      }
       if (r?.subtype !== "can_use_tool") {
         return;
       }
@@ -780,7 +1030,7 @@ export function applyLine(st: ChatState, line: string): void {
       // Claude no longer waits for this answer, for example after an interrupt.
       const id = str(m.request_id);
       for (const i of st.items) {
-        if (i.kind === "perm" && i.request === id && i.answer === "") {
+        if ((i.kind === "perm" || i.kind === "elicit") && i.request === id && i.answer === "") {
           i.answer = "gone";
         }
       }
@@ -795,6 +1045,26 @@ export function applyLine(st: ChatState, line: string): void {
     }
     case "jad_state":
       applySettings(st, m);
+      return;
+    case "jad_mcp":
+      st.mcp = mcpServers(Array.isArray(m.servers) ? m.servers : []);
+      if (
+        st.mcpAuth &&
+        st.mcp.some((s) => s.name === st.mcpAuth?.server && s.status === "connected")
+      ) {
+        st.mcpAuth = null;
+      }
+      return;
+    case "jad_mcp_auth":
+      if (str(m.url).startsWith("https://")) {
+        st.mcpAuth = { server: str(m.server), url: str(m.url) };
+      }
+      return;
+    case "jad_plugins":
+      st.pluginOffers = pluginOffers(Array.isArray(m.offers) ? m.offers : []);
+      return;
+    case "jad_plugin":
+      st.plugin = { name: str(m.name), status: str(m.status), error: str(m.error) };
       return;
     case "jad_error": {
       const op = str(m.op);
@@ -827,7 +1097,7 @@ export function applyLine(st: ChatState, line: string): void {
       // A foreground agent ends with its turn.
       endAgents(st, false, "stopped");
       for (const i of st.items) {
-        if (i.kind === "perm" && i.answer === "") {
+        if ((i.kind === "perm" || i.kind === "elicit") && i.answer === "") {
           i.answer = "gone";
         }
       }
@@ -1039,7 +1309,48 @@ export type ChatCmd =
   | { op: "mode"; mode: string }
   | { op: "model"; model: string }
   | { op: "effort"; effort: string }
-  | { op: "ultracode"; on: boolean };
+  | { op: "ultracode"; on: boolean }
+  | { op: "mcp_status" }
+  | { op: "mcp_toggle"; server: string; on: boolean }
+  | { op: "mcp_reconnect" | "mcp_auth" | "mcp_approve" | "mcp_remove"; server: string }
+  | { op: "mcp_callback"; server: string; url: string }
+  | { op: "mcp_add"; mcp: McpAdd }
+  | {
+      op: "elicit";
+      request: string;
+      action: "accept" | "decline" | "cancel";
+      content?: Record<string, unknown>;
+    }
+  | { op: "plugin_install"; plugin: string };
+
+/** A new MCP server, as the guest takes it. */
+export interface McpAdd {
+  name: string;
+  scope: "local" | "user" | "project";
+  transport: "stdio" | "http" | "sse";
+  command?: string;
+  args?: string[];
+  env?: Record<string, string>;
+  url?: string;
+  headers?: Record<string, string>;
+}
+
+/** Reads lines of the form KEY=value (sep "=") or Name: value (sep ":"). It returns an error text for a bad line. */
+export function pairs(text: string, sep: "=" | ":"): Record<string, string> | string {
+  const out: Record<string, string> = {};
+  for (const raw of text.split("\n")) {
+    const line = raw.trim();
+    if (line === "") {
+      continue;
+    }
+    const i = line.indexOf(sep);
+    if (i <= 0) {
+      return `"${line}" has no ${sep === "=" ? "KEY=value" : "Name: value"} form.`;
+    }
+    out[line.slice(0, i).trim()] = line.slice(i + 1).trim();
+  }
+  return out;
+}
 
 /** Returns the model of the chat: the value that the user chose, else the
  * first model that resolves to the model id. Null when none matches. */
