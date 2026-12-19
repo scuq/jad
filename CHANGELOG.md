@@ -6,8 +6,11 @@ Before 1.0.0, a minor version may break the command line, the state files, or th
 
 ## [Unreleased]
 
+## [0.2.2] - 2026-12-19
+
 ### Added
 
+- README.md shows the logo and two screenshots of the workbench.
 - A middle click on a session tab closes it without a question, unless Claude Code is active in it.
 - A click on + starts a new session of the kind that the + menu marks. A long press or a right click on + opens the menu.
 - The chat has an MCP list with the state of each server (ADR-016). It has Turn off, Turn on, Reconnect, Remove, Add a server, and the OAuth sign-in.
@@ -112,7 +115,8 @@ The first release.
 - `aditor install --image` and `--linger`, and a doctor check for an image of an older recipe.
 - A local layer of the image in `~/.config/aditor/image/Containerfile`, and `aditor image init` for an example.
 
-[Unreleased]: https://github.com/scuq/jad/compare/v0.2.1...HEAD
+[Unreleased]: https://github.com/scuq/jad/compare/v0.2.2...HEAD
+[0.2.2]: https://github.com/scuq/jad/compare/v0.2.1...v0.2.2
 [0.2.1]: https://github.com/scuq/jad/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/scuq/jad/compare/v0.1.1...v0.2.0
 [0.1.1]: https://github.com/scuq/jad/compare/v0.1.0...v0.1.1

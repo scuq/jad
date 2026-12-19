@@ -1,3 +1,5 @@
+<p align="center"><img src="web/public/favicon.svg" alt="The jad logo" width="96"></p>
+
 # jad - isolated containers for AI agents, one per repo
 
 ## BLUF
@@ -96,6 +98,14 @@ To install or upgrade, run the install command of the Examples.
 *life* is `5m`, `15m`, `1h`, `stop`, or `permanent`.
 
 ## Description
+
+The workbench shows the repos, the files, the editor, and the sessions of the selected repo:
+
+![The workbench with the repo list, the file tree, README.md in the editor, and a Claude chat](docs/images/workbench.png)
+
+The command palette, Ctrl+Shift+P, finds the commands, the repos, and the layouts:
+
+![The command palette with the session commands](docs/images/palette.png)
 
 The daemon runs as the systemd user unit `jad.service`.
 The installer sets up the unit, linger, and the image, and needs rootless podman, systemd, and glibc 2.31 or newer.
