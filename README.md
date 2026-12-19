@@ -502,7 +502,9 @@ A Claude or chat tab shows the title of its conversation: the title of `/rename`
 Without a title, the tab shows the kind and a number, as Claude chat 2.
 A double-click on a session tab, or Rename in its context menu, renames it.
 A middle click on a session tab, or Close in its context menu, closes the tab.
-If the session still runs, the workbench asks first.
+For Close, the workbench asks first if the session still runs.
+For a middle click, it asks first only if Claude Code is active.
+Claude Code is active when a chat works or waits for you, or when a Claude terminal UI runs.
 The session then gets SIGHUP, and SIGKILL after 5 seconds.
 The dot of a tab shows the state of the session:
 

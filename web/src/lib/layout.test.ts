@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { fileKind } from "./fileicon";
 import { defaultLayout, parseLayout, presetOf, presets } from "./layout";
-import { parseNames, sessionLabel, tabState, tabStateText } from "./sessions";
+import { claudeActive, parseNames, sessionLabel, tabState, tabStateText } from "./sessions";
 import type { SessionInfo } from "./types";
 
 describe("parseLayout", () => {
@@ -66,6 +66,20 @@ describe("fileKind", () => {
     expect(fileKind("Makefile")).toBe("script");
     expect(fileKind(".bashrc")).toBe("plain");
     expect(fileKind("logo.PNG")).toBe("image");
+  });
+});
+
+describe("claudeActive", () => {
+  const s = { id: 1, name: "", kind: "chat", argv: [], running: true, exit_code: 0, started: 0 };
+  it("is true only while Claude Code works or waits", () => {
+    expect(claudeActive(s, "working")).toBe(true);
+    expect(claudeActive(s, "waiting")).toBe(true);
+    expect(claudeActive(s, "ready")).toBe(false);
+    expect(claudeActive(s, "ended")).toBe(false);
+    expect(claudeActive({ ...s, kind: "claude" }, "running")).toBe(true);
+    expect(claudeActive({ ...s, kind: "claude" }, "ended")).toBe(false);
+    expect(claudeActive({ ...s, kind: "shell" }, "running")).toBe(false);
+    expect(claudeActive({ ...s, kind: "codex" }, "running")).toBe(false);
   });
 });
 

@@ -8,6 +8,7 @@ Before 1.0.0, a minor version may break the command line, the state files, or th
 
 ### Added
 
+- A middle click on a session tab closes it without a question, unless Claude Code is active in it.
 - A click on + starts a new session of the kind that the + menu marks. A long press or a right click on + opens the menu.
 - The chat has an MCP list with the state of each server (ADR-016). It has Turn off, Turn on, Reconnect, Remove, Add a server, and the OAuth sign-in.
 - If an MCP server asks for input, the chat shows a card with a form.

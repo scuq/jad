@@ -116,6 +116,16 @@ export function tabState(s: SessionInfo, connected: boolean, chat?: ChatActivity
   return chat?.ready ? "ready" : "running";
 }
 
+/** Reports whether Claude Code is active in the session: a chat works or
+ * waits for an answer, or a Claude terminal UI runs. The terminal UI reports
+ * no activity, so a running one counts as active. */
+export function claudeActive(s: SessionInfo, state: TabState): boolean {
+  if (s.kind === "chat") {
+    return state === "working" || state === "waiting";
+  }
+  return s.kind === "claude" && state === "running";
+}
+
 /** The text of a tab state, for the tooltip and screen readers. */
 export const tabStateText: Record<TabState, string> = {
   failed: "failed",

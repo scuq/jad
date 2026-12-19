@@ -11,6 +11,7 @@
   import { type Layout, type Preset, clamp, parseLayout, presetOf, presets } from "./lib/layout";
   import {
     type ChatActivity,
+    claudeActive,
     parseNames,
     sessionColor,
     sessionKind,
@@ -328,13 +329,17 @@
   // A session to close that still runs: Confirm asks first.
   let confirmClose = $state<{ repo: string; id: number; label: string } | null>(null);
 
-  /** Closes a session tab. A session that still runs asks first. */
-  function askClose(id: number): void {
+  /** Closes a session tab. A session that still runs asks first. With quick,
+   * as for a middle click, only a session where Claude Code is active asks. */
+  function askClose(id: number, quick = false): void {
     const s = list.find((x) => x.id === id);
     if (!s) {
       return;
     }
-    if (s.running) {
+    const ask = quick
+      ? claudeActive(s, tabState(s, repo?.guest.connected ?? false, s.kind === "chat" ? activity[`${selected}/${s.id}`] : undefined))
+      : s.running;
+    if (ask) {
       confirmClose = { repo: selected, id, label: sessionLabel(list, s, names, selected) };
     } else {
       void closeSession(selected, id);
@@ -1032,7 +1037,7 @@
                   onauxclick={(e) => {
                     if (e.button !== 1) return;
                     e.preventDefault();
-                    askClose(s.id);
+                    askClose(s.id, true);
                   }}
                 >
                   {#if s.kind === "claude" || s.kind === "chat" || s.kind === "login-claude"}<Asterisk size={14} />{:else if s.kind === "codex" || s.kind === "login-codex"}<Braces size={14} />{:else}<SquareTerminal size={14} />{/if}
