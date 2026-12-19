@@ -176,6 +176,39 @@
     claudeChat = on;
     localStorage.setItem("jad.claudeView", on ? "chat" : "tui");
   }
+  // What a click on + starts. A long press or a right click opens the menu.
+  let plusKind = $state<Kind>(kinds.find((k) => k === localStorage.getItem("jad.plusKind")) ?? "claude");
+  function setPlusKind(k: Kind): void {
+    plusKind = k;
+    localStorage.setItem("jad.plusKind", k);
+  }
+  function kindLabel(k: Kind): string {
+    return `${k} ${k === "claude" && claudeChat ? "chat" : "session"}`;
+  }
+  let pressTimer: ReturnType<typeof setTimeout> | undefined;
+  let pressLong = false;
+  function plusDown(e: PointerEvent): void {
+    if (e.button !== 0) return;
+    pressLong = false;
+    pressTimer = setTimeout(() => {
+      pressLong = true;
+      plusOpen = true;
+    }, 450);
+  }
+  function plusUp(): void {
+    clearTimeout(pressTimer);
+  }
+  function plusClick(): void {
+    if (pressLong) {
+      pressLong = false;
+      return;
+    }
+    if (plusOpen) {
+      plusOpen = false;
+      return;
+    }
+    void newSession(plusKind);
+  }
   let renaming = $state<number | null>(null);
   let renameText = $state("");
   function startRename(id: number): void {
@@ -440,8 +473,9 @@
     localStorage.setItem("jad.repo", id);
   }
 
+  // Only opens the terminal: the active session stays. A new session is not in
+  // the list until the topic sends it, and the fallback tab must not replace it.
   function show(repo: string, session: number): void {
-    activeSession[repo] = session;
     if (!opened.some((o) => o.repo === repo && o.session === session)) {
       opened.push({ repo, session });
     }
@@ -1014,13 +1048,36 @@
               <button class="icon tscroll" title="Scroll the tabs to the right" aria-label="Scroll the tabs to the right" disabled={!canRight} onclick={() => scrollStrip(1)}><ChevronRight size={16} /></button>
             {/if}
             <div class="plus">
-              <button class="icon" title="New session" aria-label="New session" aria-haspopup="menu" aria-expanded={plusOpen} disabled={busy !== "" || !repo.guest.connected} onclick={() => (plusOpen = !plusOpen)}><Plus size={16} /></button>
+              <button
+                class="icon plusbtn"
+                title="New {kindLabel(plusKind)}. Hold or right-click for more."
+                aria-label="New {kindLabel(plusKind)}"
+                aria-haspopup="menu"
+                aria-expanded={plusOpen}
+                disabled={busy !== "" || !repo.guest.connected}
+                onpointerdown={plusDown}
+                onpointerup={plusUp}
+                onpointerleave={plusUp}
+                onpointercancel={plusUp}
+                onclick={plusClick}
+                oncontextmenu={(e) => {
+                  e.preventDefault();
+                  clearTimeout(pressTimer);
+                  plusOpen = true;
+                }}><Plus size={16} /></button>
               {#if plusOpen}
                 <div class="menu" role="menu">
                   {#each kinds as k (k)}
                     <button role="menuitem" onclick={() => newSession(k)}>
                       {#if k === "claude"}<Asterisk size={14} />{:else if k === "codex"}<Braces size={14} />{:else}<SquareTerminal size={14} />{/if}
-                      New {k} {k === "claude" && claudeChat ? "chat" : "session"}
+                      New {kindLabel(k)}
+                    </button>
+                  {/each}
+                  <span class="mhead">A click on + starts</span>
+                  {#each kinds as k (k)}
+                    <button role="menuitemradio" aria-checked={plusKind === k} onclick={() => { setPlusKind(k); plusOpen = false; }} title="A click on + starts a new {kindLabel(k)}">
+                      <span class="check">{plusKind === k ? "✓" : ""}</span>
+                      {k.charAt(0).toUpperCase() + k.slice(1)}
                     </button>
                   {/each}
                   <button role="menuitem" class="sep" onclick={() => { plusOpen = false; pastOf = repo.id; }} title="Continue a past Claude chat of this repo in a new chat session">
@@ -1771,6 +1828,16 @@
   }
   .menu button:hover {
     background: var(--hover);
+  }
+  .mhead {
+    padding: var(--space-1) var(--space-2) 0;
+    border-top: 1px solid var(--border);
+    color: var(--fg-muted);
+    font-size: 0.85em;
+  }
+  .plusbtn {
+    user-select: none;
+    -webkit-touch-callout: none;
   }
   .menu [role="menuitemcheckbox"],
   .menu .sep {

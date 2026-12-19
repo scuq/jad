@@ -358,6 +358,9 @@ After a restart of the daemon, each guest sends its buffer again.
 
 The page has a rail with all repos and the state of their containers.
 For the selected repo, it shows a tab for each session and starts a new `shell`, `claude`, or `codex` session.
+A click on + starts the session kind that the + menu marks under "A click on + starts". The default is `claude`.
+A long press or a right click on + opens the menu.
+A new session gets the focus.
 
 Claude runs as its terminal UI or as a chat.
 Claude as a chat, in the + menu or the command palette, chooses which one + claude starts. The page keeps the choice.

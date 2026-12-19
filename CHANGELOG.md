@@ -8,6 +8,7 @@ Before 1.0.0, a minor version may break the command line, the state files, or th
 
 ### Added
 
+- A click on + starts a new session of the kind that the + menu marks. A long press or a right click on + opens the menu.
 - The chat has an MCP list with the state of each server (ADR-016). It has Turn off, Turn on, Reconnect, Remove, Add a server, and the OAuth sign-in.
 - If an MCP server asks for input, the chat shows a card with a form.
 - If the repo has files of a language and its language server is on PATH, the chat offers the LSP plugin of `claude-plugins-official` for that language.
@@ -26,6 +27,10 @@ Before 1.0.0, a minor version may break the command line, the state files, or th
 ### Security
 
 - A chat no longer starts a server of `.mcp.json` of the repo before you approve it in the MCP list. A changed configuration of the server needs a new approval.
+
+### Fixed
+
+- A new session gets the focus. Before, the focus went to the last tab before it.
 
 ## [0.2.1] - 2026-12-19
 
