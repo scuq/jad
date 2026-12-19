@@ -816,6 +816,11 @@ describe("workVerb", () => {
     expect(workVerb(0.999999)).toBe(workVerbs[workVerbs.length - 1]);
     expect(workVerb(1)).toBe(workVerbs[workVerbs.length - 1]);
   });
+  it("has the spinner verbs of Claude Code and the words of jad, each one time", () => {
+    expect(new Set(workVerbs).size).toBe(workVerbs.length);
+    expect(workVerbs).toContain("Kerfuffling");
+    expect(workVerbs).toContain("Whittling");
+  });
   it("takes the spinnerVerbs setting of Claude", () => {
     expect(workVerb(0.99, { mode: "replace", words: ["Zorping", "Blipping"] })).toBe("Blipping");
     expect(workVerb(0, { mode: "replace", words: ["Zorping", "Blipping"] })).toBe("Zorping");
