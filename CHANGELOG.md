@@ -6,6 +6,8 @@ Before 1.0.0, a minor version may break the command line, the state files, or th
 
 ## [Unreleased]
 
+## [0.2.6] - 2026-12-19
+
 ### Added
 
 - On macOS, `jad install` writes the app `~/Applications/jad.app` with the icon of jad. It runs `jad open`.
@@ -151,7 +153,8 @@ The first release.
 - `aditor install --image` and `--linger`, and a doctor check for an image of an older recipe.
 - A local layer of the image in `~/.config/aditor/image/Containerfile`, and `aditor image init` for an example.
 
-[Unreleased]: https://github.com/scuq/jad/compare/v0.2.5...HEAD
+[Unreleased]: https://github.com/scuq/jad/compare/v0.2.6...HEAD
+[0.2.6]: https://github.com/scuq/jad/compare/v0.2.5...v0.2.6
 [0.2.5]: https://github.com/scuq/jad/compare/v0.2.4...v0.2.5
 [0.2.4]: https://github.com/scuq/jad/compare/v0.2.3...v0.2.4
 [0.2.3]: https://github.com/scuq/jad/compare/v0.2.2...v0.2.3
