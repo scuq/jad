@@ -6,6 +6,10 @@ Before 1.0.0, a minor version may break the command line, the state files, or th
 
 ## [Unreleased]
 
+### Added
+
+- On macOS, `jad install` writes the app `~/Applications/jad.app` with the icon of jad. It runs `jad open`.
+
 ### Fixed
 
 - On macOS, a new session in a large host repo failed with `too many open files`. The file watcher of the guest now uses at most half the open-file limit. After the upgrade, restart the repo.

@@ -79,7 +79,7 @@ func cmdInstall(args []string) int {
 		return fail("the path %q has a character that a systemd unit or a menu entry cannot hold", exe)
 	}
 	if runtime.GOOS == "darwin" {
-		return installDarwin(exe, *now, *trust)
+		return installDarwin(exe, *now, *trust, *desktop)
 	}
 	cfg := os.Getenv("XDG_CONFIG_HOME")
 	if !filepath.IsAbs(cfg) {

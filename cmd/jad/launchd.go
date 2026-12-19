@@ -33,9 +33,10 @@ func loginKeychain(home string) string {
 }
 
 // installDarwin writes the LaunchAgent of the daemon, trusts the local CA
-// in the login keychain, and with now (re)starts the daemon. macOS has no
-// containers (ADR-015): there is no image, no linger, and no menu entry.
-func installDarwin(exe string, now, trust bool) int {
+// in the login keychain, with app writes jad.app, and with now (re)starts
+// the daemon. macOS has no containers (ADR-015): there is no image and no
+// linger.
+func installDarwin(exe string, now, trust, app bool) int {
 	home, err := os.UserHomeDir()
 	if err != nil {
 		return fail("%v", err)
@@ -53,6 +54,11 @@ func installDarwin(exe string, now, trust bool) int {
 	path := agentPath(home)
 	if err := writeFile(path, plist); err != nil {
 		return fail("%v", err)
+	}
+	if app {
+		if err := installMacApp(home, exe); err != nil {
+			return fail("%v", err)
+		}
 	}
 	trusted := false
 	if trust {

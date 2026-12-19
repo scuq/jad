@@ -733,7 +733,8 @@ So the daemon has no container runtime, and `jad add` without `--host` fails.
 The differences from Linux:
 
 - The installer puts `jad-darwin-amd64` or `jad-darwin-arm64` in `~/.local/bin` and runs `jad install --now`.
-- `install` writes the LaunchAgent `~/Library/LaunchAgents/io.jad.daemon.plist` and starts it with `launchctl bootstrap`. There is no image, no linger, and no menu entry.
+- `install` writes the LaunchAgent `~/Library/LaunchAgents/io.jad.daemon.plist` and starts it with `launchctl bootstrap`. There is no image and no linger.
+- `install` writes the app `~/Applications/jad.app` with the icon of jad. Spotlight and Launchpad find it, and it runs `jad open`. `--desktop=false` does not write it.
 - `install` trusts the local CA in the login keychain with `security add-trusted-cert`. macOS asks for your password. Safari, Chrome, Edge, and Brave use this trust.
 <!-- ste-lint: disable-next-line synonym-rotation -->
 - `start` runs the guest of a host repo as the launchd job `io.jad.host-ID`. Its property list and its log are in `~/.local/state/jad/launchd/`.
@@ -798,7 +799,7 @@ The tests prove these claims:
 : With `install`, also enable the unit and start or restart it, so a running daemon uses the new binary.
 
 `--desktop`
-: With `install`, also write the menu entry and the icon. The default is true. `--desktop=false` writes only the unit.
+: With `install`, also write the menu entry and the icon, or `jad.app` on macOS. The default is true. `--desktop=false` writes only the unit.
 
 `--linger`
 : With `install`, turn on linger through `loginctl enable-linger` if it is off. The default is true.
