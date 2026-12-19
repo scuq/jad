@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/json"
 	"flag"
 	"fmt"
 	"html"
@@ -31,6 +32,7 @@ func cmdOpen(args []string) int {
 	printOnly := fs.Bool("print", false, "print the link and start no browser")
 	tab := fs.Bool("tab", false, "open a tab of the default browser, not an app window")
 	browser := fs.String("browser", "", "the Chromium-based browser for the app window")
+	asJSON := fs.Bool("json", false, "print the link and the local CA as JSON, for the desktop app")
 	if fs.Parse(args) != nil || fs.NArg() != 0 {
 		return 2
 	}
@@ -38,17 +40,36 @@ func cmdOpen(args []string) int {
 	if err != nil {
 		return fail("%v", err)
 	}
+	graphical := os.Getenv("WAYLAND_DISPLAY") != "" || os.Getenv("DISPLAY") != ""
+	if runtime.GOOS == "darwin" || paths.IsWSL() {
+		// A login over SSH has no screen to show the browser on. WSL shows
+		// the Windows browser, also without WSLg.
+		graphical = os.Getenv("SSH_CONNECTION") == ""
+	}
+	// The desktop app gets its own link through --json (ADR-018).
+	if !*asJSON && !*printOnly && !*tab && *browser == "" && graphical && !paths.IsWSL() {
+		home, _ := os.UserHomeDir()
+		if argv := desktopCommand(home); argv != nil {
+			if err := startDetached(argv); err != nil {
+				return fail("start the jad app: %v", err)
+			}
+			fmt.Println("opened the workbench in the jad app")
+			return 0
+		}
+	}
 	var out struct {
 		URL string `json:"url"`
 	}
 	if err := newClient(p.DaemonSocket()).do("POST", "/v1/login-ticket", nil, &out); err != nil {
 		return fail("%v", err)
 	}
-	graphical := os.Getenv("WAYLAND_DISPLAY") != "" || os.Getenv("DISPLAY") != ""
-	if runtime.GOOS == "darwin" || paths.IsWSL() {
-		// A login over SSH has no screen to show the browser on. WSL shows
-		// the Windows browser, also without WSLg.
-		graphical = os.Getenv("SSH_CONNECTION") == ""
+	if *asJSON {
+		ca, err := os.ReadFile(filepath.Join(p.TLS(), "ca.pem"))
+		if err != nil {
+			return fail("local CA: %v", err)
+		}
+		_ = json.NewEncoder(os.Stdout).Encode(map[string]string{"url": out.URL, "ca": string(ca)})
+		return 0
 	}
 	var argv []string
 	if !*printOnly && graphical {
@@ -68,15 +89,22 @@ func cmdOpen(args []string) int {
 	if err := fsutil.WriteAtomic(p.OpenPage(), []byte(page), 0o600); err != nil {
 		return fail("%v", err)
 	}
-	cmd := exec.Command(argv[0], argv[1:]...)
-	// A session of its own: the browser stays when the terminal closes.
-	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
-	if err := cmd.Start(); err != nil {
+	if err := startDetached(argv); err != nil {
 		return fail("start the browser: %v", err)
 	}
-	_ = cmd.Process.Release()
 	fmt.Printf("opened the workbench with %s\n", filepath.Base(argv[0]))
 	return 0
+}
+
+// startDetached starts argv in a session of its own, so the window stays
+// when the terminal closes.
+func startDetached(argv []string) error {
+	cmd := exec.Command(argv[0], argv[1:]...)
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
+	if err := cmd.Start(); err != nil {
+		return err
+	}
+	return cmd.Process.Release()
 }
 
 // browserCommand returns the command that opens page. A named browser or

@@ -6,6 +6,11 @@ Before 1.0.0, a minor version may break the command line, the state files, or th
 
 ## [Unreleased]
 
+### Added
+
+- A desktop app for Linux and macOS shows the workbench in a window of its own, with no browser (ADR-018). It trusts only the local CA of jad. `install.sh` installs it, and `jad open` starts it. Set `JAD_DESKTOP=0` to install no app.
+- `jad open --json` prints the one-time link and the local CA.
+
 ## [0.2.6] - 2026-12-19
 
 ### Added

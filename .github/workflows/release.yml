@@ -114,8 +114,15 @@ jobs:
           path: jad-darwin-*
           if-no-files-found: error
 
+  # The desktop app (ADR-018), from the workflow desktop.
+  desktop:
+    needs: notes
+    uses: ./.github/workflows/desktop.yml
+    with:
+      version: ${{ github.ref_name }}
+
   release:
-    needs: [notes, build, build-darwin]
+    needs: [notes, build, build-darwin, desktop]
     runs-on: ubuntu-24.04
     permissions:
       contents: write
@@ -132,7 +139,7 @@ jobs:
           cp install.sh dist/
           cd dist
           chmod 0755 jad-linux-* jad-darwin-*
-          sha256sum jad-linux-* jad-darwin-* install.sh > SHA256SUMS
+          sha256sum jad-linux-* jad-darwin-* jad-desktop-* install.sh > SHA256SUMS
           cat SHA256SUMS
           # A tag with a pre-release suffix, such as v0.2.0-rc.1, is a
           # pre-release, and releases/latest skips it.
@@ -141,4 +148,6 @@ jobs:
           gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" \
             --title "$GITHUB_REF_NAME" --notes-file notes.md $pre \
             jad-linux-amd64 jad-linux-arm64 jad-darwin-amd64 jad-darwin-arm64 \
+            jad-desktop-linux-amd64.tar.gz jad-desktop-linux-arm64.tar.gz \
+            jad-desktop-darwin-amd64.zip jad-desktop-darwin-arm64.zip \
             install.sh SHA256SUMS

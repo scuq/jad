@@ -41,8 +41,14 @@ func macAppDir(home string) string { return filepath.Join(home, "Applications", 
 
 // installMacApp writes jad.app, which runs "jad open", with the icon of
 // jad.
+// It keeps the Electron app of install.sh, which runs "jad open" itself
+// (ADR-018).
 func installMacApp(home, exe string) error {
 	app := macAppDir(home)
+	if isDesktopApp(app) {
+		fmt.Printf("kept the jad app in %s\n", app)
+		return nil
+	}
 	contents := filepath.Join(app, "Contents")
 	if err := writeFile(filepath.Join(contents, "Info.plist"), []byte(macAppPlist)); err != nil {
 		return err

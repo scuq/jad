@@ -1,0 +1,77 @@
+# Builds the desktop app for Linux and macOS (ADR-018). The release calls
+# it with the tag. A push that changes the app builds it too, so a broken
+# build shows before a tag.
+name: desktop
+
+on:
+  workflow_call:
+    inputs:
+      version:
+        type: string
+        required: true
+  push:
+    branches: [main]
+    paths: ['desktop/**', '.github/workflows/desktop.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  # The desktop app (ADR-018). electron-builder makes the unpacked app for
+  # each architecture; the job packs it. The app has no native module, so
+  # one runner builds both architectures.
+  desktop-linux:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Build
+        working-directory: desktop
+        env:
+          ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
+          VERSION: ${{ inputs.version || 'v0.0.0-dev' }}
+        run: |
+          npm ci --no-audit --no-fund
+          npm test
+          npm run dist -- --linux dir --x64 --arm64 -c.extraMetadata.version="${VERSION#v}"
+          tar -C dist/linux-unpacked -czf ../jad-desktop-linux-amd64.tar.gz .
+          tar -C dist/linux-arm64-unpacked -czf ../jad-desktop-linux-arm64.tar.gz .
+      - uses: actions/upload-artifact@v4
+        with:
+          name: jad-desktop-linux
+          path: jad-desktop-linux-*.tar.gz
+          if-no-files-found: error
+
+  # macOS needs a macOS runner for codesign and ditto. The app has an
+  # ad-hoc signature only, without notarization: an Apple silicon Mac runs
+  # no unsigned code.
+  desktop-darwin:
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Build
+        working-directory: desktop
+        env:
+          ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
+          VERSION: ${{ inputs.version || 'v0.0.0-dev' }}
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+        run: |
+          npm ci --no-audit --no-fund
+          npm run dist -- --mac dir --x64 --arm64 -c.extraMetadata.version="${VERSION#v}"
+          for pair in mac:amd64 mac-arm64:arm64; do
+            dir=${pair%%:*} arch=${pair##*:}
+            codesign --force --deep --sign - "dist/$dir/jad.app"
+            codesign --verify --deep --strict "dist/$dir/jad.app"
+            ditto -c -k --keepParent "dist/$dir/jad.app" "../jad-desktop-darwin-$arch.zip"
+          done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: jad-desktop-darwin
+          path: jad-desktop-darwin-*.zip
+          if-no-files-found: error

@@ -5,6 +5,7 @@ import (
 	"encoding/binary"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -39,5 +40,39 @@ func TestICNS(t *testing.T) {
 	}
 	if string(b[8:12]) != "ic09" || int(binary.BigEndian.Uint32(b[12:16])) != 8+len(png) || !bytes.Equal(b[16:], png) {
 		t.Fatalf("entry = %q", b[8:])
+	}
+}
+
+func TestInstallMacAppKeepsDesktopApp(t *testing.T) {
+	home := t.TempDir()
+	contents := filepath.Join(macAppDir(home), "Contents")
+	plist := "<dict><key>CFBundleIdentifier</key><string>" + desktopID + "</string></dict>"
+	if err := os.MkdirAll(filepath.Join(contents, "MacOS"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	_ = os.WriteFile(filepath.Join(contents, "Info.plist"), []byte(plist), 0o644)
+	_ = os.WriteFile(filepath.Join(contents, "MacOS", "jad"), []byte("electron"), 0o755)
+	if err := installMacApp(home, "/usr/local/bin/jad"); err != nil {
+		t.Fatal(err)
+	}
+	if b, _ := os.ReadFile(filepath.Join(contents, "MacOS", "jad")); string(b) != "electron" {
+		t.Errorf("the Electron app was replaced: %q", b)
+	}
+}
+
+func TestDesktopCommandLinux(t *testing.T) {
+	if runtime.GOOS == "darwin" {
+		t.Skip("Linux layout")
+	}
+	home := t.TempDir()
+	t.Setenv("XDG_DATA_HOME", "")
+	if got := desktopCommand(home); got != nil {
+		t.Fatalf("no app: %v", got)
+	}
+	exe := filepath.Join(home, ".local", "share", "jad", "desktop", "jad-desktop")
+	_ = os.MkdirAll(filepath.Dir(exe), 0o755)
+	_ = os.WriteFile(exe, nil, 0o755)
+	if got := desktopCommand(home); len(got) != 1 || got[0] != exe {
+		t.Fatalf("desktopCommand = %v", got)
 	}
 }

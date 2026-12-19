@@ -9,6 +9,7 @@
 #   JAD_VERSION   a release tag such as v0.1.0; default the latest release
 #   PREFIX           the binary goes to PREFIX/bin; default ~/.local
 #   JAD_BASE_URL  download from this URL instead of GitHub
+#   JAD_DESKTOP   0 installs no desktop app (ADR-018); default 1
 # Run it again to upgrade.
 set -eu
 
@@ -35,7 +36,7 @@ esac
 
 if [ "$os" = darwin ]; then
 	# macOS runs host repos only, through launchd (ADR-015).
-	for c in launchctl security curl shasum; do
+	for c in launchctl security curl shasum ditto; do
 		command -v "$c" >/dev/null 2>&1 || die "missing: $c"
 	done
 	sha256check() { shasum -a 256 -c "$@"; }
@@ -91,6 +92,46 @@ mv -f "$prefix/bin/.jad.new" "$prefix/bin/jad"
 # aditor is the name of jad before ADR-012. jad install stops its service.
 rm -f "$prefix/bin/aditor"
 echo "installed $("$prefix/bin/jad" version)"
+
+# The desktop app shows the web interface in a window (ADR-018). It goes to
+# ~/Applications/jad.app on macOS, and to ~/.local/share/jad/desktop on
+# Linux. WSL2 uses the browser of Windows.
+desktop() {
+	if [ "$os" = darwin ]; then
+		app=jad-desktop-darwin-$arch.zip
+	else
+		app=jad-desktop-linux-$arch.tar.gz
+	fi
+	grep "  $app\$" "$tmp/SHA256SUMS" >"$tmp/appsum" || {
+		echo "note: this release has no desktop app"
+		return 0
+	}
+	echo "downloading $base/$app"
+	curl -fsSL -o "$tmp/$app" "$base/$app"
+	(cd "$tmp" && sha256check appsum) || die "the checksum of $app does not match"
+	mkdir -p "$tmp/app"
+	if [ "$os" = darwin ]; then
+		ditto -x -k "$tmp/$app" "$tmp/app"
+		dir=$HOME/Applications
+		mkdir -p "$dir"
+		rm -rf "$dir/jad.app"
+		mv "$tmp/app/jad.app" "$dir/jad.app"
+		# The app is not notarized. A download through curl has no
+		# quarantine flag, so this only clears a flag of an earlier copy.
+		xattr -dr com.apple.quarantine "$dir/jad.app" 2>/dev/null || true
+		echo "installed $dir/jad.app"
+	else
+		tar -xzf "$tmp/$app" -C "$tmp/app"
+		dir=${XDG_DATA_HOME:-$HOME/.local/share}/jad/desktop
+		mkdir -p "$(dirname "$dir")"
+		rm -rf "$dir"
+		mv "$tmp/app" "$dir"
+		echo "installed $dir"
+	fi
+}
+if [ "${JAD_DESKTOP:-1}" != 0 ] && [ -z "${WSL_DISTRO_NAME:-}" ]; then
+	desktop
+fi
 
 case ":$PATH:" in
 *":$prefix/bin:"*) ;;

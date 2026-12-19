@@ -1,0 +1,103 @@
+"use strict";
+// The desktop app of jad (ADR-018). It gets a one-time login URL and the
+// local CA from "jad open --json", and shows the web interface of the
+// daemon in a window.
+const { app, BrowserWindow, dialog, session, shell } = require("electron");
+const { execFile } = require("node:child_process");
+const fs = require("node:fs");
+const os = require("node:os");
+const path = require("node:path");
+const { external, inApp, verdict } = require("./pin");
+
+app.setName("jad");
+const icon = path.join(__dirname, "icon.png");
+let win = null;
+
+// jadBinary returns the jad command. An app that Finder or the menu
+// starts has no ~/.local/bin on PATH.
+function jadBinary() {
+  if (process.env.JAD_BIN) return process.env.JAD_BIN;
+  const local = path.join(os.homedir(), ".local", "bin", "jad");
+  return fs.existsSync(local) ? local : "jad";
+}
+
+function openInfo() {
+  return new Promise((resolve, reject) => {
+    execFile(jadBinary(), ["open", "--json"], { timeout: 15000 }, (err, stdout, stderr) => {
+      if (err) {
+        reject(new Error(String(stderr || err.message).trim()));
+        return;
+      }
+      try {
+        resolve(JSON.parse(stdout));
+      } catch (e) {
+        reject(e);
+      }
+    });
+  });
+}
+
+function guard(w, origin) {
+  w.webContents.setWindowOpenHandler(({ url }) => {
+    if (inApp(url, origin)) {
+      return { action: "allow", overrideBrowserWindowOptions: { icon, autoHideMenuBar: true } };
+    }
+    if (external(url)) void shell.openExternal(url);
+    return { action: "deny" };
+  });
+  w.webContents.on("will-navigate", (ev, url) => {
+    if (inApp(url, origin)) return;
+    ev.preventDefault();
+    if (external(url)) void shell.openExternal(url);
+  });
+  w.webContents.on("did-create-window", (child) => guard(child, origin));
+}
+
+async function start() {
+  let info;
+  try {
+    info = await openInfo();
+  } catch (e) {
+    dialog.showErrorBox(
+      "jad",
+      `The jad daemon does not answer.\n\n${e.message}\n\nStart it with: jad install --now`,
+    );
+    app.quit();
+    return;
+  }
+  const ca = info.ca;
+  session.defaultSession.setCertificateVerifyProc((req, cb) => {
+    cb(verdict(req.hostname, req.certificate.data, ca));
+  });
+  const origin = new URL(info.url).origin;
+  win = new BrowserWindow({
+    width: 1400,
+    height: 900,
+    title: "jad",
+    icon,
+    autoHideMenuBar: true,
+    backgroundColor: "#1b1b1b",
+    webPreferences: { contextIsolation: true, sandbox: true, nodeIntegration: false },
+  });
+  guard(win, origin);
+  win.on("closed", () => {
+    win = null;
+  });
+  await win.loadURL(info.url);
+}
+
+if (!app.requestSingleInstanceLock()) {
+  app.quit();
+} else {
+  app.on("second-instance", () => {
+    if (win) {
+      if (win.isMinimized()) win.restore();
+      win.focus();
+    }
+  });
+  app.whenReady().then(start);
+  app.on("activate", () => {
+    if (!win) void start();
+  });
+  app.on("window-all-closed", () => app.quit());
+}

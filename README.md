@@ -14,7 +14,7 @@ To install or upgrade, run the install command of the Examples.
 
 **jad** **daemon** [**--listen** *addr*] [**--pam-service** *name*]
 
-**jad** **open** [**--print**] [**--tab**] [**--browser** *name*]
+**jad** **open** [**--print**] [**--tab**] [**--browser** *name*] [**--json**]
 
 **jad** **install** [**--now**] [**--desktop=false**] [**--linger=false**] [**--trust=false**] [**--image** *mode*]
 
@@ -590,6 +590,21 @@ Choose a folder opens the folder dialog, and the grant takes the access and the 
 The dialog shows the reason of a refusal.
 The Settings view sets the git mode of the repo.
 
+### Desktop app
+
+The desktop app shows the workbench in a window of its own, without a browser (ADR-018).
+`install.sh` installs it on Linux and macOS, but not in WSL2.
+On Linux, it goes to `~/.local/share/jad/desktop`.
+On macOS, it goes to `~/Applications/jad.app`.
+To install no app, set `JAD_DESKTOP=0` for `install.sh`.
+
+If the app is installed, `jad open` starts it, unless you give `--print`, `--tab`, or `--browser`.
+The app runs `jad open --json` to get a one-time link and the local CA.
+It accepts a certificate of `127.0.0.1` or `localhost` only if the local CA of jad signed it.
+So the app needs no trust in the system store.
+It opens a link to a different site in the default browser.
+The app loads the pages from the daemon, so an update of jad changes the workbench without a new app.
+
 ### App window
 
 `jad install` also writes a menu entry, `jad.desktop`, with the logo as its icon.
@@ -734,7 +749,7 @@ The differences from Linux:
 
 - The installer puts `jad-darwin-amd64` or `jad-darwin-arm64` in `~/.local/bin` and runs `jad install --now`.
 - `install` writes the LaunchAgent `~/Library/LaunchAgents/io.jad.daemon.plist` and starts it with `launchctl bootstrap`. There is no image and no linger.
-- `install` writes the app `~/Applications/jad.app` with the icon of jad. Spotlight and Launchpad find it, and it runs `jad open`. `--desktop=false` does not write it.
+- `install` writes the app `~/Applications/jad.app` with the icon of jad. Spotlight and Launchpad find it, and it runs `jad open`. If `install.sh` installed the desktop app there, `install` keeps it. `--desktop=false` does not write it.
 - `install` trusts the local CA in the login keychain with `security add-trusted-cert`. macOS asks for your password. Safari, Chrome, Edge, and Brave use this trust.
 <!-- ste-lint: disable-next-line synonym-rotation -->
 - `start` runs the guest of a host repo as the launchd job `io.jad.host-ID`. Its property list and its log are in `~/.local/state/jad/launchd/`.
@@ -829,7 +844,7 @@ The tests prove these claims:
 : With `janitor` and `janitor clean`, Claude data older than *n* days is old. The default is 30.
 
 `--json`
-: With `janitor`, print the report as JSON.
+: With `janitor`, print the report as JSON. With `open`, print the one-time link and the local CA as JSON, for the desktop app.
 
 `--safe`
 : With `janitor clean`, remove each safe item, and also the items with the given IDs.
@@ -987,6 +1002,8 @@ $ printf 'auth required pam_unix.so\naccount required pam_unix.so\n' | sudo tee 
 
 ## Caveats
 
+- The macOS desktop app has no notarization. If you download it in a browser, macOS says that the app is damaged. Install it with `install.sh`.
+- The Linux desktop app needs unprivileged user namespaces for the Chromium sandbox. Ubuntu 24.04 and later block them for an app without an AppArmor profile, and the app does not start. Use `jad open --browser` there.
 - The password login answers one password prompt only. A PAM stack that asks for a second factor cannot log in through the page. Use `jad open`.
 - A repo directory must be below your home directory, and it cannot be the home directory.
 - A host repo has no sandbox, and its processes have all the rights of your user. Add only a repo whose content and agents you trust with your files and network.
