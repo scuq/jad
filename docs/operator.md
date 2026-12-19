@@ -50,6 +50,11 @@ Before 1.0.0, a minor version may break the command line, the state files, or th
 
 The tag starts `.github/workflows/release.yml`.
 It refuses a tag that is not semver or has no section in `CHANGELOG.md`.
+
+A mirror on GitLab runs `.gitlab-ci.yml`.
+Each pipeline runs `make check` and builds the macOS binaries as job artifacts.
+A `v*` tag also builds `jad-linux-amd64`.
+The pipeline publishes no release.
 It builds both binaries in Debian bullseye, checks that they link only libc and libpam and no glibc symbol newer than 2.31, and publishes them with `install.sh` and `SHA256SUMS` (ADR-007).
 The section of the changelog becomes the release notes.
 A tag such as `v0.2.0-rc.1` becomes a pre-release, which `releases/latest` and the installer skip.

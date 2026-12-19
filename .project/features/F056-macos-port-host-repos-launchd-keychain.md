@@ -5,7 +5,7 @@ status: done
 phase:
 tags: [build, release, install]
 decisions: [ADR-015]
-files: [install.sh, Makefile, .github/workflows/release.yml, .github/workflows/ci.yml, go.mod, cmd/jad/host.go, cmd/jad/launchd.go, cmd/jad/launchd_test.go, cmd/jad/daemon.go, cmd/jad/open.go, cmd/jad/main.go, internal/peercred/, internal/paths/, internal/podman/none.go, internal/daemon/launchd.go, internal/daemon/launchd_test.go, internal/daemon/hostrunner_linux.go, internal/daemon/hostrunner_darwin.go, internal/daemon/host_test.go, internal/daemon/daemon.go, internal/daemon/api.go, internal/guest/hostpath.go, internal/guestbin/, README.md, docs/, CHANGELOG.md]
+files: [install.sh, Makefile, .github/workflows/release.yml, .github/workflows/ci.yml, go.mod, cmd/jad/host.go, cmd/jad/launchd.go, cmd/jad/launchd_test.go, cmd/jad/daemon.go, cmd/jad/open.go, cmd/jad/main.go, internal/peercred/, internal/paths/, internal/podman/none.go, internal/daemon/launchd.go, internal/daemon/launchd_test.go, internal/daemon/hostrunner_linux.go, internal/daemon/hostrunner_darwin.go, internal/daemon/host_test.go, internal/daemon/daemon.go, internal/daemon/api.go, internal/guest/hostpath.go, internal/guestbin/, README.md, docs/, CHANGELOG.md, .gitlab-ci.yml]
 ---
 
 ## Goal

@@ -1,0 +1,70 @@
+# GitLab pipeline: the same checks and builds as .github/workflows/ (ADR-007,
+# ADR-015). The release of a tag goes to GitHub. On GitLab, a v* tag keeps
+# the binaries and SHA256SUMS as job artifacts.
+#
+# Linux builds use cgo in Debian bullseye, so the binary needs glibc 2.31 or
+# newer and libpam.so.0. macOS builds use no cgo, so a Linux runner builds
+# them.
+
+stages: [check, build]
+
+variables:
+  GO_VERSION: "1.27.5"
+  NODE_VERSION: "22.12.0"
+
+.toolchain: &toolchain
+  image: debian:bullseye
+  before_script:
+    # Bullseye is no longer on the Debian mirrors, only on the archive.
+    - |
+      printf '%s\n' \
+        'deb http://archive.debian.org/debian bullseye main' \
+        'deb http://archive.debian.org/debian bullseye-updates main' \
+        'deb http://archive.debian.org/debian-security bullseye-security main' \
+        > /etc/apt/sources.list
+    - rm -f /etc/apt/sources.list.d/*
+    - apt-get update
+    - apt-get install -y --no-install-recommends ca-certificates curl git make gcc libc6-dev libpam0g-dev binutils xz-utils
+    - |
+      case $(uname -m) in x86_64) a=amd64 n=x64 ;; aarch64) a=arm64 n=arm64 ;; *) exit 1 ;; esac
+      curl -fsSL "https://go.dev/dl/go${GO_VERSION}.linux-$a.tar.gz" | tar -xz -C /usr/local
+      curl -fsSL "https://nodejs.org/dist/v${NODE_VERSION}/node-v${NODE_VERSION}-linux-$n.tar.xz" | tar -xJ -C /usr/local --strip-components=1
+    - export PATH=/usr/local/go/bin:$PATH
+    # The checkout belongs to another user than root of the container.
+    - git config --global --add safe.directory "$CI_PROJECT_DIR"
+
+check:
+  <<: *toolchain
+  stage: check
+  script:
+    - make check
+    - make build
+
+build-linux:
+  <<: *toolchain
+  stage: build
+  rules:
+    - if: $CI_COMMIT_TAG =~ /^v/
+  script:
+    - make build VERSION="$CI_COMMIT_TAG"
+    - mv jad jad-linux-amd64
+    - ./jad-linux-amd64 version
+  artifacts:
+    paths: [jad-linux-amd64]
+
+build-darwin:
+  <<: *toolchain
+  stage: build
+  script:
+    - VERSION=${CI_COMMIT_TAG:-$CI_COMMIT_SHORT_SHA}
+    - |
+      for arch in amd64 arm64; do
+        GOOS=darwin GOARCH=$arch make build CGO=0 VERSION="$VERSION"
+        mv jad "jad-darwin-$arch"
+        # A 64-bit Mach-O file starts with cf fa ed fe.
+        [ "$(head -c 4 "jad-darwin-$arch" | od -An -tx1 | tr -d ' \n')" = cffaedfe ]
+      done
+    - sha256sum jad-darwin-* > SHA256SUMS.darwin
+  artifacts:
+    paths: [jad-darwin-amd64, jad-darwin-arm64, SHA256SUMS.darwin]
+    expire_in: 30 days
