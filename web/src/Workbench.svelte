@@ -20,6 +20,8 @@
   } from "./lib/sessions";
   import Asterisk from "@lucide/svelte/icons/asterisk";
   import Braces from "@lucide/svelte/icons/braces";
+  import ChevronLeft from "@lucide/svelte/icons/chevron-left";
+  import ChevronRight from "@lucide/svelte/icons/chevron-right";
   import ChevronsLeft from "@lucide/svelte/icons/chevrons-left";
   import ChevronsRight from "@lucide/svelte/icons/chevrons-right";
   import Columns2 from "@lucide/svelte/icons/columns-2";
@@ -213,6 +215,45 @@
     compactTabs = on;
     localStorage.setItem("jad.tabs", on ? "compact" : "full");
   }
+  // The strip of session tabs scrolls with the < and > buttons and the wheel, without a scrollbar.
+  let strip = $state<HTMLDivElement>();
+  let canLeft = $state(false);
+  let canRight = $state(false);
+  function measureStrip(): void {
+    if (!strip) return;
+    canLeft = strip.scrollLeft > 0;
+    canRight = strip.scrollLeft + strip.clientWidth < strip.scrollWidth - 1;
+  }
+  function scrollStrip(dir: -1 | 1): void {
+    strip?.scrollBy({ left: dir * strip.clientWidth * 0.8, behavior: "smooth" });
+  }
+  function wheelStrip(e: WheelEvent): void {
+    if (!strip || e.deltaY === 0 || Math.abs(e.deltaX) > Math.abs(e.deltaY)) return;
+    e.preventDefault();
+    strip.scrollLeft += e.deltaY;
+  }
+  $effect(() => {
+    const el = strip;
+    if (!el) return;
+    const ro = new ResizeObserver(measureStrip);
+    ro.observe(el);
+    const mo = new MutationObserver(measureStrip);
+    mo.observe(el, { childList: true, subtree: true, characterData: true });
+    measureStrip();
+    return () => {
+      ro.disconnect();
+      mo.disconnect();
+    };
+  });
+  $effect(() => {
+    const id = current;
+    const el = strip;
+    if (!el || id === undefined) return;
+    void tick().then(() => {
+      el.querySelector<HTMLElement>(`[data-sid="${id}"]`)?.scrollIntoView({ inline: "nearest", block: "nearest" });
+      measureStrip();
+    });
+  });
   function isShown(repoId: string, id: number): boolean {
     return sessionsShown && repoId === selected && (id === current || id === second);
   }
@@ -912,7 +953,11 @@
         aria-label="Agent sessions"
       >
         {#if repo?.state === "running"}
-          <div class="atabs" role="tablist">
+          <div class="atabs">
+            {#if canLeft || canRight}
+              <button class="icon tscroll" title="Scroll the tabs to the left" aria-label="Scroll the tabs to the left" disabled={!canLeft} onclick={() => scrollStrip(-1)}><ChevronLeft size={16} /></button>
+            {/if}
+            <div class="tstrip" role="tablist" bind:this={strip} onscroll={measureStrip} onwheel={wheelStrip}>
             {#each list as s (s.id)}
               {@const label = sessionLabel(list, s, names, selected)}
               {@const tint = sessionColor(s.color)}
@@ -934,6 +979,7 @@
                 {@const st = tabState(s, repo.guest.connected, s.kind === "chat" ? activity[key] : undefined)}
                 <button
                   role="tab"
+                  data-sid={s.id}
                   aria-selected={s.id === current || s.id === second}
                   class="atab k-{s.kind}"
                   class:selected={s.id === current || s.id === second}
@@ -963,6 +1009,10 @@
                 </button>
               {/if}
             {/each}
+            </div>
+            {#if canLeft || canRight}
+              <button class="icon tscroll" title="Scroll the tabs to the right" aria-label="Scroll the tabs to the right" disabled={!canRight} onclick={() => scrollStrip(1)}><ChevronRight size={16} /></button>
+            {/if}
             <div class="plus">
               <button class="icon" title="New session" aria-label="New session" aria-haspopup="menu" aria-expanded={plusOpen} disabled={busy !== "" || !repo.guest.connected} onclick={() => (plusOpen = !plusOpen)}><Plus size={16} /></button>
               {#if plusOpen}
@@ -1566,11 +1616,26 @@
     padding-right: var(--space-1);
     background: var(--chrome);
     border-bottom: 1px solid var(--border);
-    overflow-x: auto;
   }
   .atabs > .icon,
   .atabs > .plus {
     align-self: center;
+  }
+  .tstrip {
+    display: flex;
+    align-items: stretch;
+    flex: 0 1 auto;
+    min-width: 0;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .tstrip::-webkit-scrollbar {
+    display: none;
+  }
+  .atabs > .tscroll {
+    flex: none;
+    width: 20px;
+    padding: 0;
   }
   .atab {
     display: inline-flex;

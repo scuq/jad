@@ -442,6 +442,7 @@ The tab of a Claude session also takes the color that `/color` sets in it.
 A white dot marks a session in the background with new output.
 A terminal session shows no activity state, because the daemon does not report one.
 Compact tabs, in the + menu, the context menu, or the command palette, shows each tab as its icon and its state dot.
+If the tabs do not fit, the < and > buttons at the two ends of the tab bar scroll the tabs. The mouse wheel also scrolls them.
 The panel can split into two sessions and open a session in a new window.
 The layout buttons set a balanced layout, an agent focus, or an editor focus, and each has a tooltip.
 The button of the layout in use is marked.
