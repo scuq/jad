@@ -11,9 +11,11 @@
     auth: { server: string; url: string } | null;
     /** Sends a command to the chat. Returns false when it failed; the chat shows the error. */
     cmd: (c: ChatCmd) => Promise<boolean>;
+    /** The container runs a jad-guest of an older build, which refuses the MCP ops. */
+    guestOld?: boolean;
     onclose: () => void;
   }
-  let { servers, auth, cmd, onclose }: Props = $props();
+  let { servers, auth, cmd, guestOld = false, onclose }: Props = $props();
   let dlg: HTMLDialogElement;
 
   /** The labels of the states, as the list shows them. */
@@ -79,6 +81,7 @@
 
   onMount(() => {
     dlg.showModal();
+    if (guestOld) return;
     void cmd({ op: "mcp_status" });
     // A server that starts has no event of its own: ask again while one starts.
     const t = setInterval(() => {
@@ -93,10 +96,12 @@
 <dialog bind:this={dlg} onclose={onclose} aria-label="MCP servers">
   <header>
     <h2>MCP servers</h2>
-    <button class="icon" title="Ask Claude Code for the list again" onclick={() => run("status", { op: "mcp_status" })}><RefreshCw size={14} /></button>
+    <button class="icon" title="Ask Claude Code for the list again" disabled={guestOld} onclick={() => run("status", { op: "mcp_status" })}><RefreshCw size={14} /></button>
     <button class="icon" title="Close" onclick={() => dlg.close()}><X size={14} /></button>
   </header>
-  {#if servers === null}
+  {#if guestOld}
+    <p class="err" role="alert">An older build of jad started this container. Its guest cannot manage MCP servers. Stop and start the repo, then open a new chat.</p>
+  {:else if servers === null}
     <p class="meta">Claude Code is starting.</p>
   {:else if servers.length === 0}
     <p class="meta">This chat has no MCP server.</p>
@@ -184,7 +189,7 @@
       </div>
     </form>
   {:else}
-    <div class="row end"><button onclick={() => (adding = true)}>Add a server</button></div>
+    <div class="row end"><button disabled={guestOld} onclick={() => (adding = true)}>Add a server</button></div>
   {/if}
 </dialog>
 

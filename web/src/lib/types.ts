@@ -16,6 +16,8 @@ export interface Repo {
   no_skills?: boolean;
   /** on or off: the host skills of the container, if one exists. */
   run_skills?: string;
+  /** The container runs a jad-guest of an older build: restart it. */
+  guest_old?: boolean;
   /** The repo runs on the host, without a container (ADR-014). */
   host?: boolean;
 }

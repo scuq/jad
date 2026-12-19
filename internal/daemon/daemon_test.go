@@ -435,8 +435,13 @@ func TestHostSkills(t *testing.T) {
 		t.Errorf("a mount of a missing host directory in %s", argv)
 	}
 	st, _ := e.d.StatusOf(ctx, r.ID)
-	if st.RunSkills != "on" || st.NoSkills {
+	if st.RunSkills != "on" || st.NoSkills || st.GuestOld {
 		t.Errorf("status %+v", st)
+	}
+	// A container of an older build has another guest hash.
+	e.rt.Containers[st.Container].Labels[podman.LabelGuest] = "0123456789abcdef"
+	if st, _ = e.d.StatusOf(ctx, r.ID); !st.GuestOld {
+		t.Errorf("an older guest is not marked: %+v", st)
 	}
 	if err := e.d.Stop(ctx, r.ID); err != nil {
 		t.Fatal(err)

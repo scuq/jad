@@ -1118,7 +1118,7 @@
             <!-- svelte-ignore a11y_no_static_element_interactions -->
             <div class="slot" class:hidden={!shown} class:focused={second !== undefined && slot === half} style:order={half} onfocusin={() => (slot = half)}>
               {#if sessions[o.repo]?.find((x) => x.id === o.session)?.kind === "chat"}
-                <ChatView sock={ts} repo={o.repo} session={o.session} active={shown} focus={half === slot || second === undefined} onHistory={() => (pastOf = o.repo)} onOpenFile={(p, l, c) => openChatFile(o.repo, p, l, c)} onstate={(a) => onChatState(o.repo, o.session, a)} />
+                <ChatView sock={ts} repo={o.repo} session={o.session} guestOld={repos.find((r) => r.id === o.repo)?.guest_old ?? false} active={shown} focus={half === slot || second === undefined} onHistory={() => (pastOf = o.repo)} onOpenFile={(p, l, c) => openChatFile(o.repo, p, l, c)} onstate={(a) => onChatState(o.repo, o.session, a)} />
               {:else}
                 <TermView sock={ts} repo={o.repo} session={o.session} active={shown} focus={half === slot || second === undefined} onactivity={() => onTermActivity(o.repo, o.session)} />
               {/if}
@@ -1146,6 +1146,7 @@
       <span class="brandname">◆ {repo.name}</span>
       <span class="muted">{stateOf(repo).text}</span>
       {#if repo.run_git_mode || repo.git_mode}<span class="muted">git {repo.run_git_mode || repo.git_mode}</span>{/if}
+      {#if repo.guest_old}<span class="warn" title="An older build of jad started the container. Stop and start the repo to use the new guest.">older guest: restart the container</span>{/if}
       <span class="muted" title="Unknown hosts wait for your answer">egress: ask{ruleCount !== null ? `, ${ruleCount} ${ruleCount === 1 ? "rule" : "rules"}` : ""}</span>
     {/if}
     <span class="spacer"></span>

@@ -579,6 +579,9 @@ type RepoStatus struct {
 	// RunSkills is on or off for a container, as it started; empty for a
 	// container of an older jad.
 	RunSkills string `json:"run_skills,omitempty"`
+	// GuestOld reports a container that runs another jad-guest than this
+	// daemon, from an older build. Such a guest can refuse newer chat ops.
+	GuestOld bool `json:"guest_old,omitempty"`
 }
 
 // Status returns all repos with the state of their containers.
@@ -606,6 +609,7 @@ func (d *Daemon) Status(ctx context.Context) ([]RepoStatus, error) {
 			st.State, st.Container = c.State, c.Name
 			st.RunGitMode = registry.GitMode(c.Labels[podman.LabelGitMode])
 			st.RunSkills = c.Labels[podman.LabelSkills]
+			st.GuestOld = c.Labels[podman.LabelGuest] != guestbin.Hash()
 		}
 		d.mu.Lock()
 		in := d.inst[r.ID]

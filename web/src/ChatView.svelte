@@ -91,8 +91,10 @@
     onOpenFile?: (path: string, line?: number, col?: number) => void;
     /** Gets the state of the chat for the session tab, on each change. */
     onstate?: (s: ChatActivity) => void;
+    /** The container runs a jad-guest of an older build. */
+    guestOld?: boolean;
   }
-  let { sock, repo, session, active, focus = true, onHistory, onOpenFile, onstate }: Props = $props();
+  let { sock, repo, session, active, focus = true, onHistory, onOpenFile, onstate, guestOld = false }: Props = $props();
 
   /** A file to send with the next message. */
   interface Attached {
@@ -955,7 +957,7 @@
     </div>
   {/if}
   {#if mcpOpen}
-    <McpPanel servers={chat.mcp} auth={chat.mcpAuth} {cmd} onclose={() => (mcpOpen = false)} />
+    <McpPanel servers={chat.mcp} auth={chat.mcpAuth} {guestOld} {cmd} onclose={() => (mcpOpen = false)} />
   {/if}
   {#if planView}
     {@const pv = planView}
