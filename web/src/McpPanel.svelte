@@ -11,7 +11,7 @@
     auth: { server: string; url: string } | null;
     /** Sends a command to the chat. Returns false when it failed; the chat shows the error. */
     cmd: (c: ChatCmd) => Promise<boolean>;
-    /** The container runs a jad-guest of an older build, which refuses the MCP ops. */
+    /** The repo runs a jad-guest of an older build, which refuses the MCP ops. */
     guestOld?: boolean;
     onclose: () => void;
   }
@@ -100,7 +100,7 @@
     <button class="icon" title="Close" onclick={() => dlg.close()}><X size={14} /></button>
   </header>
   {#if guestOld}
-    <p class="err" role="alert">An older build of jad started this container. Its guest cannot manage MCP servers. Stop and start the repo, then open a new chat.</p>
+    <p class="err" role="alert">An older build of jad started the guest of this repo. That guest cannot manage MCP servers. Stop and start the repo, then open a new chat.</p>
   {:else if servers === null}
     <p class="meta">Claude Code is starting.</p>
   {:else if servers.length === 0}

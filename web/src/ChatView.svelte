@@ -91,7 +91,7 @@
     onOpenFile?: (path: string, line?: number, col?: number) => void;
     /** Gets the state of the chat for the session tab, on each change. */
     onstate?: (s: ChatActivity) => void;
-    /** The container runs a jad-guest of an older build. */
+    /** The repo runs a jad-guest of an older build. */
     guestOld?: boolean;
   }
   let { sock, repo, session, active, focus = true, onHistory, onOpenFile, onstate, guestOld = false }: Props = $props();

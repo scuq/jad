@@ -6,6 +6,10 @@ Before 1.0.0, a minor version may break the command line, the state files, or th
 
 ## [Unreleased]
 
+### Fixed
+
+- If a host repo runs the guest of an older build, the status bar and the MCP panel tell you to restart the repo. Before, the MCP panel failed with `chat: bad command: op "mcp_status"`.
+
 ## [0.2.3] - 2026-12-19
 
 ### Added

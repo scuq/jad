@@ -579,8 +579,9 @@ type RepoStatus struct {
 	// RunSkills is on or off for a container, as it started; empty for a
 	// container of an older jad.
 	RunSkills string `json:"run_skills,omitempty"`
-	// GuestOld reports a container that runs another jad-guest than this
-	// daemon, from an older build. Such a guest can refuse newer chat ops.
+	// GuestOld reports a container or a host unit that runs another
+	// jad-guest than this daemon, from an older build. Such a guest can
+	// refuse newer chat ops.
 	GuestOld bool `json:"guest_old,omitempty"`
 }
 
@@ -604,6 +605,11 @@ func (d *Daemon) Status(ctx context.Context) ([]RepoStatus, error) {
 		if r.Host {
 			if hosts[r.ID] {
 				st.State, st.Container = "running", HostUnit(r.ID)
+				// A unit runs on through a restart of the daemon, with the
+				// guest of the build that started it.
+				if p, err := d.opt.Host.Program(ctx, HostUnit(r.ID)); err == nil && p != "" {
+					st.GuestOld = p != d.guestPath
+				}
 			}
 		} else if c, ok := byName[ContainerName(r)]; ok && c.Labels[podman.LabelRepo] == r.ID {
 			st.State, st.Container = c.State, c.Name

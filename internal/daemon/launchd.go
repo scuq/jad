@@ -105,6 +105,30 @@ func (l Launchd) List(ctx context.Context) ([]string, error) {
 	return parseLaunchdList(out), nil
 }
 
+// Program implements HostRunner.
+func (l Launchd) Program(ctx context.Context, unit string) (string, error) {
+	label := launchdLabel(unit)
+	if label == "" {
+		return "", nil
+	}
+	out, err := l.launchctl(ctx, "print", guiDomain()+"/"+label)
+	if err != nil {
+		return "", nil
+	}
+	return parseLaunchdProgram(out), nil
+}
+
+// parseLaunchdProgram reads the program path from the output of
+// "launchctl print", or "".
+func parseLaunchdProgram(out string) string {
+	for l := range strings.SplitSeq(out, "\n") {
+		if k, v, ok := strings.Cut(strings.TrimSpace(l), " = "); ok && k == "program" {
+			return v
+		}
+	}
+	return ""
+}
+
 // parseLaunchdPrint reads the state and the process ID from the output of
 // "launchctl print".
 func parseLaunchdPrint(out string) (bool, int) {

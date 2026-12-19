@@ -446,8 +446,9 @@ The chat offers an LSP plugin of `claude-plugins-official` under these condition
 Install runs `claude plugin install` and loads the plugin into the chat.
 Not now hides the offer in this view, and Never for this repo hides it in this browser.
 A plugin install and a remote MCP server need their hosts in the egress list of the repo.
-The MCP list works only in a container that this build of jad started.
-If the status bar shows `older guest: restart the container`, stop and start the repo.
+The MCP list works only in a container or a host repo that this build of jad started.
+A host repo runs on through a restart of the daemon, with the guest of the build that started it.
+If the status bar shows `older guest: restart the repo`, stop and start the repo.
 The menu also sets the effort (Low, Medium, High, Extra high, or Max) and turns Ultracode on or off.
 Ultracode runs multi-agent workflows on each task and uses many more tokens.
 The model button chooses one of the models that Claude offers.

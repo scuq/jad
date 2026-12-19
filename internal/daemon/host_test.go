@@ -23,6 +23,7 @@ type fakeHost struct {
 	running map[string]bool
 	argv    [][]string
 	env     [][]string
+	program string // overrides the program of the last Start
 }
 
 func (f *fakeHost) Start(_ context.Context, unit string, argv, env []string, _ string) error {
@@ -60,6 +61,31 @@ func (f *fakeHost) List(context.Context) ([]string, error) {
 	return out, nil
 }
 
+func (f *fakeHost) Program(_ context.Context, unit string) (string, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.program != "" {
+		return f.program, nil
+	}
+	if !f.running[unit] || len(f.argv) == 0 {
+		return "", nil
+	}
+	return f.argv[len(f.argv)-1][0], nil
+}
+
+func TestParseExecStart(t *testing.T) {
+	out := "ExecStart={ path=/s/guest/jad-guest-4ffc97ecc4852105 ; argv[]=/s/guest/jad-guest-4ffc97ecc4852105 run-host /r /w ; ignore_errors=no }\n"
+	if got := parseExecStart(out); got != "/s/guest/jad-guest-4ffc97ecc4852105" {
+		t.Errorf("parseExecStart = %q", got)
+	}
+	if got := parseExecStart("ExecStart=\n"); got != "" {
+		t.Errorf("parseExecStart of an empty unit = %q", got)
+	}
+	if got := parseLaunchdProgram("gui/501/io.jad.host-x = {\n\tstate = running\n\tprogram = /s/jad-guest-ab\n}"); got != "/s/jad-guest-ab" {
+		t.Errorf("parseLaunchdProgram = %q", got)
+	}
+}
+
 func TestHostRepo(t *testing.T) {
 	e := newEnv(t, os.Getpid())
 	h := &fakeHost{pid: os.Getpid(), running: map[string]bool{}}
@@ -87,9 +113,19 @@ func TestHostRepo(t *testing.T) {
 	go func() { _ = g.Run() }()
 	waitFor(t, "guest connects", func() bool { return e.connected(t, r.ID) })
 	st, err := e.d.StatusOf(ctx, r.ID)
-	if err != nil || st.State != "running" || st.Container != HostUnit(r.ID) || !st.Host {
+	if err != nil || st.State != "running" || st.Container != HostUnit(r.ID) || !st.Host || st.GuestOld {
 		t.Fatalf("status %+v, %v", st, err)
 	}
+	// A unit that an older build started runs another guest binary.
+	h.mu.Lock()
+	h.program = filepath.Join(filepath.Dir(e.d.guestPath), "jad-guest-0123456789abcdef")
+	h.mu.Unlock()
+	if st, _ = e.d.StatusOf(ctx, r.ID); !st.GuestOld {
+		t.Errorf("an older host guest is not marked: %+v", st)
+	}
+	h.mu.Lock()
+	h.program = ""
+	h.mu.Unlock()
 
 	// The daemon gives a host repo no stored login, and the guest refuses
 	// to touch the home of the user.

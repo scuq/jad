@@ -32,6 +32,9 @@ type HostRunner interface {
 	Stop(ctx context.Context, unit string) error
 	// List returns the units of host repos that run.
 	List(ctx context.Context) ([]string, error)
+	// Program returns the path of the program that the unit runs, or ""
+	// if the unit is not loaded.
+	Program(ctx context.Context, unit string) (string, error)
 }
 
 // hostUnitPrefix starts the name of each unit of a host repo.
@@ -122,6 +125,26 @@ func (s Systemd) List(ctx context.Context) ([]string, error) {
 		}
 	}
 	return units, nil
+}
+
+// Program implements HostRunner.
+func (s Systemd) Program(ctx context.Context, unit string) (string, error) {
+	out, err := s.run(ctx, "systemctl", "--user", "show", unit, "--property=ExecStart")
+	if err != nil {
+		return "", err
+	}
+	return parseExecStart(out), nil
+}
+
+// parseExecStart returns the path of the first command in the output of
+// "systemctl show --property=ExecStart", or "".
+func parseExecStart(out string) string {
+	_, rest, ok := strings.Cut(out, "path=")
+	if !ok {
+		return ""
+	}
+	path, _, _ := strings.Cut(rest, " ;")
+	return strings.TrimSpace(path)
 }
 
 // startHost starts the guest of a host repo. The caller holds the repo lock.

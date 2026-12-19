@@ -1146,7 +1146,7 @@
       <span class="brandname">◆ {repo.name}</span>
       <span class="muted">{stateOf(repo).text}</span>
       {#if repo.run_git_mode || repo.git_mode}<span class="muted">git {repo.run_git_mode || repo.git_mode}</span>{/if}
-      {#if repo.guest_old}<span class="warn" title="An older build of jad started the container. Stop and start the repo to use the new guest.">older guest: restart the container</span>{/if}
+      {#if repo.guest_old}<span class="warn" title="An older build of jad started the guest of this repo. Stop and start the repo to use the new guest.">older guest: restart the repo</span>{/if}
       <span class="muted" title="Unknown hosts wait for your answer">egress: ask{ruleCount !== null ? `, ${ruleCount} ${ruleCount === 1 ? "rule" : "rules"}` : ""}</span>
     {/if}
     <span class="spacer"></span>
