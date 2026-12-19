@@ -551,6 +551,35 @@ function systemTurn(st: ChatState, m: Obj, past: boolean): boolean {
   return true;
 }
 
+/** Text at the start of the body of a skill that Claude Code sends. */
+const skillMark = "Base directory for this skill:";
+
+/**
+ * Tells if t is the body of a skill that Claude Code sends after the Skill
+ * tool. If so, adds t to the result of the last Skill row, which the chat
+ * shows closed, and the chat shows no bubble.
+ */
+function skillBody(st: ChatState, m: Obj, t: string): boolean {
+  const marked = t.startsWith(skillMark);
+  const last = st.items.at(-1);
+  if (
+    marked ||
+    ((m.isSynthetic === true || m.isMeta === true) &&
+      last?.kind === "tool" &&
+      last.name === "Skill")
+  ) {
+    for (let i = st.items.length - 1; i >= 0; i--) {
+      const it = st.items[i];
+      if (it?.kind === "tool" && it.name === "Skill") {
+        it.result = cut(it.result ? `${it.result}\n\n${t}` : t);
+        break;
+      }
+    }
+    return true;
+  }
+  return false;
+}
+
 /** Applies one output line to the state. A line that is not JSON is skipped. */
 export function applyLine(st: ChatState, line: string): void {
   let v: unknown;
@@ -668,6 +697,9 @@ export function applyLine(st: ChatState, line: string): void {
         return;
       }
       if (typeof c === "string") {
+        if (skillBody(st, m, c)) {
+          return;
+        }
         if (taskNotice(c)) {
           // The notice starts a turn of Claude, but the chat shows no bubble.
           st.busy ||= !past;
@@ -704,6 +736,8 @@ export function applyLine(st: ChatState, line: string): void {
             st.items.push({ kind: "note", text: "Interrupted." });
           } else if (taskNotice(t)) {
             st.busy ||= !past;
+          } else if (skillBody(st, m, t)) {
+            // The text goes into the Skill row.
           } else {
             texts.push(t);
           }

@@ -17,6 +17,7 @@ Before 1.0.0, a minor version may break the command line, the state files, or th
 - The tool rows of the chat show grey text and one chevron at the end of the row. A shell command has no Run label and no icon, an agent has no Agent label, and a successful call has no check mark.
 - A new chat starts in Auto, not Manual. Set the mode of new chats to `default` to keep Manual.
 - If the session tabs do not fit, the tab bar shows < and > buttons and no scrollbar. The + menu and the buttons on the right stay in view.
+- If Claude loads a skill, the chat shows the text of the skill in the closed Skill row, not as a message of the user. Click the row to open it.
 
 ## [0.2.1] - 2026-12-19
 

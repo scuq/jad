@@ -104,6 +104,41 @@ describe("chat", () => {
     expect(st.mode).toBe("default");
   });
 
+  it("puts the body of a skill into the closed Skill row, not into a bubble", () => {
+    const st = newChat();
+    const line = (o: object) => applyLine(st, JSON.stringify(o));
+    line({
+      type: "assistant",
+      message: {
+        id: "m1",
+        content: [{ type: "tool_use", id: "t1", name: "Skill", input: { skill: "scraibe" } }],
+      },
+    });
+    line({
+      type: "user",
+      message: {
+        role: "user",
+        content: [{ type: "tool_result", tool_use_id: "t1", content: "Launching skill: scraibe" }],
+      },
+    });
+    line({
+      type: "user",
+      isSynthetic: true,
+      message: { role: "user", content: [{ type: "text", text: "# scraibe\n\nRules." }] },
+    });
+    line({
+      type: "user",
+      message: { role: "user", content: "Base directory for this skill: /s\n\nMore." },
+    });
+    expect(st.items.some((i) => i.kind === "user")).toBe(false);
+    const tool = st.items.find((i) => i.kind === "tool");
+    expect(tool?.kind === "tool" && tool.result).toBe(
+      "Launching skill: scraibe\n\n# scraibe\n\nRules.\n\nBase directory for this skill: /s\n\nMore.",
+    );
+    line({ type: "user", message: { role: "user", content: "hi" } });
+    expect(st.items.filter((i) => i.kind === "user").length).toBe(1);
+  });
+
   it("streams text and lets the full message replace it", () => {
     const st = newChat();
     const ev = (event: object) =>
