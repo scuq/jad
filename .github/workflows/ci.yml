@@ -42,4 +42,4 @@ jobs:
       - name: Build for macOS (ADR-015)
         run: GOOS=darwin GOARCH=arm64 make build CGO=0
       - name: Trust rules of the desktop app (ADR-018)
-        run: node --test desktop/test/
+        run: node --test "desktop/test/*.test.js"
