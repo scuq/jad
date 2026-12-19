@@ -9,6 +9,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"syscall"
 
 	"github.com/scuq/jad/internal/fsutil"
@@ -44,8 +45,9 @@ func cmdOpen(args []string) int {
 		return fail("%v", err)
 	}
 	graphical := os.Getenv("WAYLAND_DISPLAY") != "" || os.Getenv("DISPLAY") != ""
-	if runtime.GOOS == "darwin" {
-		// A login over SSH has no screen to show the browser on.
+	if runtime.GOOS == "darwin" || paths.IsWSL() {
+		// A login over SSH has no screen to show the browser on. WSL shows
+		// the Windows browser, also without WSLg.
 		graphical = os.Getenv("SSH_CONNECTION") == ""
 	}
 	var argv []string
@@ -79,7 +81,8 @@ func cmdOpen(args []string) int {
 
 // browserCommand returns the command that opens page. A named browser or
 // the first browser of appBrowsers opens an app window, unless tab is set.
-// Else xdg-open, or open(1) on macOS, opens the page in the default browser. With no browser,
+// Else xdg-open, or open(1) on macOS, opens the page in the default browser.
+// On WSL, the default browser of Windows opens the page. With no browser,
 // browserCommand returns nil, and open prints the link.
 func browserCommand(name string, tab bool, page string) ([]string, error) {
 	app := func(path string) []string {
@@ -101,6 +104,9 @@ func browserCommand(name string, tab bool, page string) ([]string, error) {
 		// open(1) opens the page in the default browser.
 		return []string{"/usr/bin/open", page}, nil
 	}
+	if paths.IsWSL() {
+		return wslBrowser(page, wslWinPath), nil
+	}
 	if !tab {
 		for _, b := range appBrowsers {
 			if path, err := exec.LookPath(b); err == nil {
@@ -112,4 +118,33 @@ func browserCommand(name string, tab bool, page string) ([]string, error) {
 		return []string{path, page}, nil
 	}
 	return nil, nil
+}
+
+// wslBrowser returns the command that opens page in the default browser of
+// Windows, or nil. wslview of wslu converts the path itself. explorer.exe
+// gets the Windows path of the page, which toWin gives. The Windows
+// browser reads the page through \\wsl.localhost, so the ticket stays out
+// of the argv, as on Linux.
+func wslBrowser(page string, toWin func(string) (string, error)) []string {
+	if path, err := exec.LookPath("wslview"); err == nil {
+		return []string{path, page}
+	}
+	explorer, err := exec.LookPath("explorer.exe")
+	if err != nil {
+		return nil
+	}
+	win, err := toWin(page)
+	if err != nil {
+		return nil
+	}
+	return []string{explorer, win}
+}
+
+// wslWinPath converts a Linux path to a Windows path with wslpath.
+func wslWinPath(p string) (string, error) {
+	out, err := exec.Command("wslpath", "-w", p).Output()
+	if err != nil {
+		return "", fmt.Errorf("wslpath: %w", err)
+	}
+	return strings.TrimSpace(string(out)), nil
 }

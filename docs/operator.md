@@ -4,6 +4,7 @@
 
 This guide gives the tasks of the user who runs jad on a workstation: install, daily approvals, updates, backup, and fault finding.
 On Linux, jad needs rootless podman, systemd with linger, and a browser that trusts the local CA.
+On WSL2, jad runs the Linux build, and systemd must run in the distribution.
 On macOS, jad runs host repos only, through launchd.
 Run `jad doctor` first, and fix each failed check.
 
@@ -19,6 +20,22 @@ The host needs rootless podman, systemd with user services, and glibc 2.31 or ne
 2. `jad install` trusts `~/.config/jad/tls/ca.pem` in Chromium and in each Firefox profile, if `certutil` is on PATH (`libnss3-tools`, `nss-tools`, or `nss`).
    Restart the browser. For another browser, trust `ca.pem` yourself, as the Examples of the README show.
 3. Open the web interface: `jad open`.
+
+### WSL2
+
+WSL2 on Windows runs the Linux build, with the same host needs as Linux.
+
+1. If `/etc/wsl.conf` does not turn on systemd, add these lines to it:
+
+   ```ini
+   [boot]
+   systemd=true
+   ```
+
+   Then run `wsl.exe --shutdown` in Windows and open the distribution again.
+2. Install podman and the latest release with the same `curl` command, in the distribution.
+3. Accept the certificate when Windows asks: `jad install` trusts the local CA in the Windows root store of the user.
+4. Open the web interface: `jad open`. The default browser of Windows opens it.
 
 ### macOS
 
@@ -184,6 +201,8 @@ The home volumes `jad-home-ID` hold the settings and the history of the agents.
 | A folder grant fails with "not read-only" | util-linux before 2.39 on the host | Update util-linux, or grant with `--write` |
 | No language server in the editor | The image has no server for the language | Run `jad image build`, then stop and start the container |
 | Containers stop at a logout | No linger | `loginctl enable-linger` |
+| `jad install` fails at `systemctl --user` in WSL2 | systemd does not run in the distribution | Set `systemd=true` under `[boot]` in `/etc/wsl.conf`, then run `wsl.exe --shutdown` in Windows |
+| The Windows browser shows a certificate warning | The Windows root store does not trust the CA | Run `jad install` again and accept the certificate |
 
 The daemon writes its log to the journal: `journalctl --user -u jad`.
 The audit log `~/.local/state/jad/audit.jsonl` has one JSON object for each action, with the actor, the action, the repo, and the details.

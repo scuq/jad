@@ -118,6 +118,9 @@ func cmdInstall(args []string) int {
 			return fail("local CA: %v", err)
 		}
 		trusted = trustCA(ca.CertPath())
+		if paths.IsWSL() {
+			trusted += trustWindowsCA(ca.CertPath())
+		}
 	}
 	if err := runCmd("systemctl", "--user", "daemon-reload"); err != nil {
 		return fail("%v", err)
@@ -266,6 +269,12 @@ func cmdDoctor() int {
 	p, err := paths.Resolve()
 	report(err == nil, false, "runtime dir", "XDG_RUNTIME_DIR is set")
 
+	wsl := paths.IsWSL()
+	if wsl {
+		_, serr := os.Stat("/run/systemd/system")
+		report(serr == nil, false, "wsl systemd",
+			"systemd runs in WSL (fix: [boot] systemd=true in /etc/wsl.conf, then wsl.exe --shutdown in Windows)")
+	}
 	report(lingerOn(), true, "linger",
 		"containers keep running after logout (fix: loginctl enable-linger)")
 
@@ -295,6 +304,10 @@ func cmdDoctor() int {
 			home, _ := os.UserHomeDir()
 			report(caTrusted(chromiumDB(home), ca), true, "tls trust",
 				"Chromium trusts the local CA (fix: jad install, with certutil on PATH)")
+			if wsl {
+				report(windowsCATrusted(ca), true, "tls windows",
+					"the Windows root store of the user trusts the local CA (fix: jad install)")
+			}
 		}
 	}
 	_, perr := os.Stat("/etc/pam.d/jad")

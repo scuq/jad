@@ -708,6 +708,20 @@ The differences from Linux:
 - The macOS build has no PAM, so the login page refuses each password. Log in with `jad open`.
 - The daemon log is `~/Library/Logs/jad/daemon.log`.
 
+### WSL2
+
+The Linux build runs in WSL2 on Windows, with containers and host repos.
+WSL1 cannot run rootless podman, so jad does not run there.
+The distribution must start systemd: `/etc/wsl.conf` must have `systemd=true` in the section `[boot]`.
+If systemd does not run, `install.sh` stops and tells you the change, and `jad doctor` shows the check `wsl systemd` as failed.
+
+The differences from Linux:
+
+- `install` also trusts the local CA in the Windows root store of the user, with `certutil.exe -user -addstore Root`. Windows asks you to accept the certificate. Edge and Chrome on Windows use this trust.
+- `open` gives the page to `wslview`, if it is on PATH, or else to `explorer.exe`. The default browser of Windows opens the page through `\\wsl.localhost`. `--tab` has no effect, and `--browser` names a browser in WSL.
+- WSL forwards `127.0.0.1:7433` to Windows, so the Windows browser reaches the web interface.
+- Linger has no effect when WSL stops the distribution. WSL stops it some seconds after the last Windows process of the distribution ends, and the containers stop with it.
+
 ### Tests of the threat model
 
 `make integration` runs a daemon in the test process with real rootless podman and the image `localhost/jad:latest`.
@@ -943,6 +957,7 @@ $ printf 'auth required pam_unix.so\naccount required pam_unix.so\n' | sudo tee 
 - The connection log is in memory. A restart of the daemon clears it.
 - Without linger, a logout stops the containers. `jad doctor` shows the setting.
 - macOS has no container repos and no password login (ADR-015).
+- In WSL2, the containers stop when WSL stops the distribution. Keep a terminal of the distribution open while the agents work.
 - On macOS, the launchd jobs run in the graphical login session. Without a login at the screen, as with SSH only, `start` of a host repo fails.
 
 ## See also

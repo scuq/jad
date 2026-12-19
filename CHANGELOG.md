@@ -6,6 +6,11 @@ Before 1.0.0, a minor version may break the command line, the state files, or th
 
 ## [Unreleased]
 
+### Added
+
+- In WSL2, `jad install` also trusts the local CA in the Windows root store of the user, and `jad open` opens the page in the default browser of Windows.
+- In WSL2, `install.sh` stops if systemd does not run in the distribution, and gives the change to `/etc/wsl.conf`. `jad doctor` shows the checks `wsl systemd` and `tls windows`.
+
 ## [0.2.2] - 2026-12-19
 
 ### Added

@@ -42,3 +42,25 @@ func TestBrowserCommand(t *testing.T) {
 		t.Errorf("no browser: %q, %v", got, err)
 	}
 }
+
+func TestWSLBrowser(t *testing.T) {
+	const page = "/run/user/1000/jad/open.html"
+	const win = `\\wsl.localhost\Ubuntu\run\user\1000\jad\open.html`
+	toWin := func(string) (string, error) { return win, nil }
+	dir := fakePath(t, "wslview", "explorer.exe")
+	if got := wslBrowser(page, toWin); !slices.Equal(got, []string{filepath.Join(dir, "wslview"), page}) {
+		t.Errorf("wslview: %q", got)
+	}
+	dir = fakePath(t, "explorer.exe")
+	if got := wslBrowser(page, toWin); !slices.Equal(got, []string{filepath.Join(dir, "explorer.exe"), win}) {
+		t.Errorf("explorer.exe: %q", got)
+	}
+	fail := func(string) (string, error) { return "", os.ErrNotExist }
+	if got := wslBrowser(page, fail); got != nil {
+		t.Errorf("no Windows path: %q", got)
+	}
+	fakePath(t)
+	if got := wslBrowser(page, toWin); got != nil {
+		t.Errorf("no browser: %q", got)
+	}
+}

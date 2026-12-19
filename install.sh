@@ -1,6 +1,6 @@
 #!/bin/sh
-# Install or upgrade jad from a GitHub release (ADR-007), on Linux or on
-# macOS (ADR-015).
+# Install or upgrade jad from a GitHub release (ADR-007), on Linux, on WSL2,
+# or on macOS (ADR-015).
 #
 #   curl -fsSL https://github.com/scuq/jad/releases/latest/download/install.sh | sh
 #
@@ -40,6 +40,15 @@ if [ "$os" = darwin ]; then
 	done
 	sha256check() { shasum -a 256 -c "$@"; }
 else
+	# WSL2 runs the Linux binary. Without systemd, jad has no user services.
+	if [ -n "${WSL_DISTRO_NAME:-}" ] && [ ! -d /run/systemd/system ]; then
+		echo "jad install: systemd does not run in this WSL distribution" >&2
+		echo "  add these lines to /etc/wsl.conf:" >&2
+		echo "    [boot]" >&2
+		echo "    systemd=true" >&2
+		echo "  then run \"wsl.exe --shutdown\" in Windows, open the distribution again, and run this script again" >&2
+		exit 1
+	fi
 	missing=
 	for c in podman systemctl systemd-run loginctl curl sha256sum; do
 		command -v "$c" >/dev/null 2>&1 || missing="$missing $c"

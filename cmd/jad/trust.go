@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"crypto/x509"
 	"encoding/pem"
 	"fmt"
 	"os"
@@ -117,4 +118,58 @@ func caTrusted(db, certPath string) bool {
 			return true
 		}
 	}
+}
+
+// trustWindowsCA adds the CA in certPath to the root store of the Windows
+// user with certutil.exe, if jad runs in WSL. Edge and Chrome on Windows
+// read that store, not the NSS databases in WSL. Windows asks the user to
+// confirm the new root. It returns 1 if the store trusts the CA now.
+func trustWindowsCA(certPath string) int {
+	certutil, err := exec.LookPath("certutil.exe")
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "warn: certutil.exe is not on PATH, so the Windows browser does not trust the local CA yet")
+		fmt.Fprintln(os.Stderr, "  turn on the Windows interop of WSL and run jad install again, or import ca.pem in Windows into the Trusted Root Certification Authorities of the current user")
+		return 0
+	}
+	win, err := wslWinPath(certPath)
+	if err == nil {
+		var out []byte
+		out, err = exec.Command(certutil, "-user", "-f", "-addstore", "Root", win).CombinedOutput()
+		if err != nil {
+			err = fmt.Errorf("%v: %s", err, bytes.TrimSpace(out))
+		}
+	}
+	if err != nil {
+		if win == "" {
+			win = certPath
+		}
+		fmt.Fprintf(os.Stderr, "warn: trust the local CA in Windows: %v\n", err)
+		fmt.Fprintf(os.Stderr, "  in Windows, run: certutil -user -addstore Root %s\n", win)
+		return 0
+	}
+	fmt.Println("trusted the local CA in the Windows root store of the user")
+	return 1
+}
+
+// windowsCATrusted says whether the Windows root store of the user holds
+// the CA in certPath. certutil.exe finds the certificate by its serial
+// number.
+func windowsCATrusted(certPath string) bool {
+	certutil, err := exec.LookPath("certutil.exe")
+	if err != nil {
+		return false
+	}
+	b, err := os.ReadFile(certPath)
+	if err != nil {
+		return false
+	}
+	blk, _ := pem.Decode(b)
+	if blk == nil {
+		return false
+	}
+	c, err := x509.ParseCertificate(blk.Bytes)
+	if err != nil {
+		return false
+	}
+	return exec.Command(certutil, "-user", "-verifystore", "Root", c.SerialNumber.Text(16)).Run() == nil
 }
