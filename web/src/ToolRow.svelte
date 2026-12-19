@@ -1,6 +1,5 @@
 <script lang="ts">
   import Bot from "@lucide/svelte/icons/bot";
-  import Check from "@lucide/svelte/icons/check";
   import ChevronRight from "@lucide/svelte/icons/chevron-right";
   import CircleX from "@lucide/svelte/icons/circle-x";
   import FilePen from "@lucide/svelte/icons/file-pen";
@@ -14,7 +13,7 @@
   import Search from "@lucide/svelte/icons/search";
   import Terminal from "@lucide/svelte/icons/terminal";
   import Wrench from "@lucide/svelte/icons/wrench";
-  import { msText, type ToolItem, toolLabel, toolSummary } from "./lib/chat";
+  import { msText, type ToolItem, toolHead, toolSummary } from "./lib/chat";
   import { type FileRef, fileRef } from "./lib/markdown";
 
   interface Props {
@@ -55,6 +54,7 @@
     const p = typeof o.file_path === "string" ? o.file_path : typeof o.notebook_path === "string" ? o.notebook_path : "";
     return p ? fileRef(p, cwd) : null;
   });
+  let head = $derived(toolHead(item.name, short));
   let state = $derived(item.result === null ? "running" : item.error ? "failed" : "done");
 
   function json(v: unknown): string {
@@ -68,15 +68,13 @@
 
 <details class="tool s-{state}" open={item.error}>
   <summary title={short}>
-    <span class="chev"><ChevronRight size={12} /></span>
-    <span class="ico"><Icon size={13} /></span>
-    <span class="name">{toolLabel(item.name)}</span>
-    <span class="cmd">{short === item.name ? "" : short}</span>
+    {#if head.icon}<span class="ico"><Icon size={13} /></span>{/if}
+    {#if head.label}<span class="name">{head.label}</span>{/if}
+    <span class="cmd" class:code={head.code}>{short === item.name ? "" : short}</span>
     {#if item.ms !== undefined}<span class="meta">{msText(item.ms)}</span>{/if}
     {#if item.exit !== undefined && item.exit !== 0}<span class="meta bad">exit {item.exit}</span>{/if}
-    <span class="st" title={state}>
-      {#if state === "running"}<span class="spin"><Loader size={12} /></span>{:else if state === "failed"}<CircleX size={12} />{:else}<Check size={12} />{/if}
-    </span>
+    {#if state === "running"}<span class="st spin" title="Running" aria-label="Running"><Loader size={12} /></span>{:else if state === "failed"}<span class="st" title="Failed" aria-label="Failed"><CircleX size={12} /></span>{/if}
+    <span class="chev" aria-hidden="true"><ChevronRight size={12} /></span>
   </summary>
   <div class="body">
     <div class="facts">
@@ -96,6 +94,8 @@
 </details>
 
 <style>
+  /* A collapsed row is a quiet note in the conversation: muted text, no
+     state icon when it is done, one chevron at the end. */
   .tool {
     border-radius: var(--radius);
   }
@@ -103,8 +103,8 @@
     display: flex;
     align-items: center;
     gap: 6px;
-    min-height: 26px;
-    padding: 0 6px;
+    min-height: 24px;
+    padding: 0 6px 0 8px;
     border-radius: var(--radius);
     color: var(--text-secondary);
     font-size: 12px;
@@ -124,9 +124,16 @@
   .chev {
     display: inline-flex;
     flex: none;
-    color: var(--text-secondary);
-    opacity: 0.6;
-    transition: transform var(--ease);
+    margin-left: auto;
+    opacity: 0.4;
+    transition:
+      transform var(--ease),
+      opacity var(--ease);
+  }
+  summary:hover .chev,
+  summary:focus-visible .chev,
+  .tool[open] .chev {
+    opacity: 0.9;
   }
   .tool[open] .chev {
     transform: rotate(90deg);
@@ -134,33 +141,33 @@
   .ico {
     display: inline-flex;
     flex: none;
+    opacity: 0.8;
   }
   .name {
     flex: none;
-    color: var(--text-primary);
   }
   .cmd {
-    flex: 1;
+    flex: 0 1 auto;
     min-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+  }
+  .cmd.code {
     font: 12px var(--font-code);
   }
   .meta {
     flex: none;
     font-size: 11px;
+    opacity: 0.8;
   }
   .st {
     display: inline-flex;
     flex: none;
   }
-  .s-done .st {
-    color: var(--success);
-  }
-  .s-running .st,
-  .s-running .ico {
+  .s-running .st {
     color: var(--attention);
+    opacity: 0.8;
   }
   .s-failed .st,
   .s-failed .ico,
@@ -171,7 +178,6 @@
     box-shadow: inset 2px 0 0 var(--error);
   }
   .spin {
-    display: inline-flex;
     animation: spin 1.2s linear infinite;
   }
   @keyframes spin {
@@ -180,7 +186,7 @@
     }
   }
   .body {
-    padding: 2px 8px 8px 26px;
+    padding: 2px 8px 8px;
   }
   .facts {
     display: flex;

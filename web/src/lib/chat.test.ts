@@ -36,6 +36,7 @@ import {
   sendSize,
   textMax,
   toBase64,
+  toolHead,
   toolLabel,
   toolOf,
   toolSummary,
@@ -1035,6 +1036,10 @@ describe("header and labels", () => {
     expect(toolLabel("Bash")).toBe("Run");
     expect(toolLabel("mcp__chaoz__search")).toBe("search (chaoz)");
     expect(toolLabel("Other")).toBe("Other");
+    expect(toolHead("Bash", "make test")).toEqual({ label: "", icon: false, code: true });
+    expect(toolHead("Agent", "Review the diff")).toEqual({ label: "", icon: true, code: false });
+    expect(toolHead("Read", "src/a.ts")).toEqual({ label: "Read", icon: true, code: true });
+    expect(toolHead("Bash", "Bash")).toEqual({ label: "Run", icon: true, code: false });
     expect(recommended("Svelte (Recommended)")).toEqual({ text: "Svelte", rec: true });
     expect(recommended("React")).toEqual({ text: "React", rec: false });
   });

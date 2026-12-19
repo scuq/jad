@@ -366,7 +366,9 @@ It also shows a row for each tool call, and a prompt with Allow and Deny for eac
 The text of Claude renders as Markdown: headings, lists, tables, links, inline code, and code blocks with colors and a copy button.
 Raw HTML in the text stays text, a link opens only an `https` URL, and an image shows only its alt text.
 A file name of the repo in the text, as `src/app.ts:12`, opens the file in the editor at that line.
-A tool row shows the tool, the short command, and the state.
+A tool row shows the tool and the short command in grey, at the indent of the text of Claude.
+A shell command shows without a label or an icon, and an agent shows its icon and its description.
+An amber spinner marks a call that runs, and a red icon and a red bar mark a failed call.
 Select it to see the arguments, the output, the time, and the exit code when Claude gives them.
 A successful call is collapsed, and a failed call stays open.
 Two or more successful calls of one tool in a row show as one row.

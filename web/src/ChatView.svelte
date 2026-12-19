@@ -745,12 +745,15 @@
           {#if start}<span class="mark" aria-hidden="true"><Asterisk size={14} /></span>{/if}
           <details class="group">
             <summary>
-              <span class="chev"><ChevronRight size={12} /></span>
-              <span class="gname">{toolLabel(row.name)}</span>
-              <span class="gcount">{list.length} calls</span>
+              {#if row.name === "Bash"}
+                <span class="gcount">{list.length} commands</span>
+              {:else}
+                <span class="gname">{toolLabel(row.name)}</span>
+                <span class="gcount">{list.length} calls</span>
+              {/if}
               <span class="gsum">{list.map((t) => shortPath(toolSummary(t.name, t.input))).join(" · ")}</span>
               {#if ms !== undefined}<span class="meta">{msText(ms)}</span>{/if}
-              <span class="ok"><Check size={12} /></span>
+              <span class="chev" aria-hidden="true"><ChevronRight size={12} /></span>
             </summary>
             <div class="gbody">
               {#each list as t (t.id)}<ToolRow item={t} cwd={chat.cwd} {onfile} />{/each}
@@ -853,10 +856,10 @@
           {:else if it.kind === "perm"}
             <details class="perm done">
               <summary>
-                <span class="chev"><ChevronRight size={12} /></span>
                 <span class="pico"><ShieldQuestion size={13} /></span>
                 <span class="gname">{permText(it)}</span>
                 <span class="gsum">{it.tool}: {toolSummary(it.name, it.input)}</span>
+                <span class="chev" aria-hidden="true"><ChevronRight size={12} /></span>
               </summary>
               <div class="gbody">
                 {#if it.description}<div class="pdesc">{it.description}</div>{/if}
@@ -1199,7 +1202,7 @@
     padding: 12px 16px 8px;
     display: flex;
     flex-direction: column;
-    gap: 4px;
+    gap: 6px;
     font-size: 14px;
     line-height: 1.6;
     overflow-anchor: none;
@@ -1267,7 +1270,7 @@
   .a.start {
     margin-top: 16px;
   }
-  /* Rows with a chevron line up their chevron with the start of the prose. */
+  /* Rows with a chevron start their text at the start of the prose. */
   .a > :global(details) {
     margin-left: -6px;
   }
@@ -1284,9 +1287,10 @@
   .a:has(> .text) {
     padding-right: 28px;
   }
+  /* 6px of gap between tool rows, 12px between a tool row and text. */
   .a:has(> .text) + .a,
   .a + .a:has(> .text) {
-    margin-top: 8px;
+    margin-top: 6px;
   }
   .live :global(.md > :last-child)::after {
     content: "";
@@ -1303,8 +1307,8 @@
     display: flex;
     align-items: center;
     gap: 6px;
-    min-height: 26px;
-    padding: 0 6px;
+    min-height: 24px;
+    padding: 0 6px 0 8px;
     border-radius: var(--radius);
     font-size: 12px;
     color: var(--text-secondary);
@@ -1326,15 +1330,22 @@
   .chev {
     display: inline-flex;
     flex: none;
-    opacity: 0.6;
-    transition: transform var(--ease);
+    margin-left: auto;
+    opacity: 0.4;
+    transition:
+      transform var(--ease),
+      opacity var(--ease);
+  }
+  summary:hover > .chev,
+  summary:focus-visible > .chev,
+  details[open] > summary .chev {
+    opacity: 0.9;
   }
   details[open] > summary .chev {
     transform: rotate(90deg);
   }
   .gname {
     flex: none;
-    color: var(--text-primary);
   }
   .gcount {
     flex: none;
@@ -1347,16 +1358,11 @@
     white-space: nowrap;
     font: 12px var(--font-code);
   }
-  .ok {
-    display: inline-flex;
-    flex: none;
-    color: var(--success);
-  }
   .gbody {
     padding: 0 0 4px 12px;
   }
   .perm.done .gbody {
-    padding: 2px 8px 8px 26px;
+    padding: 2px 8px 8px;
   }
   .perm.open,
   .perm.plan {

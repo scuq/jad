@@ -1359,6 +1359,34 @@ export function toolLabel(name: string): string {
   return toolLabels[name] ?? name;
 }
 
+/** What the collapsed row of a tool call shows before its summary. */
+export interface ToolHead {
+  /** The tool label; "" when the summary names the operation. */
+  label: string;
+  /** Show the icon of the tool. */
+  icon: boolean;
+  /** Show the summary in the code font. */
+  code: boolean;
+}
+
+/**
+ * Returns the head of a tool row. A shell command needs no label and no
+ * icon, and an agent keeps its icon but not the label Agent. A call with no
+ * summary keeps its label.
+ */
+export function toolHead(name: string, summary: string): ToolHead {
+  if (summary === "" || summary === name) {
+    return { label: toolLabel(name), icon: true, code: false };
+  }
+  if (name === "Bash") {
+    return { label: "", icon: false, code: true };
+  }
+  if (name === "Agent" || name === "Task") {
+    return { label: "", icon: true, code: false };
+  }
+  return { label: toolLabel(name), icon: true, code: true };
+}
+
 /** Tools that a row never groups with the next one. */
 const ungrouped = new Set(["Agent", "Task", "AskUserQuestion", "ExitPlanMode", "TodoWrite"]);
 
