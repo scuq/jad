@@ -27,6 +27,14 @@ daemon and host:
                              on top of it, as localhost/jad:latest
   image init                 write an example overlay Containerfile
   doctor                     check the host
+  janitor [--days N] [--json]
+                             show the processes and containers of jad, and
+                             the caches and leftovers that use space; Claude
+                             data older than N days (30) is old
+  janitor clean [--safe] [--days N] [--yes] [ID...]
+                             remove the items with the IDs; --safe also
+                             removes each safe item. Items of a repo whose
+                             container runs stay
 
 repos (the daemon must run):
   status                     version and counts
@@ -122,6 +130,8 @@ func run(args []string) int {
 		return cmdImage(args[1:])
 	case "doctor":
 		return cmdDoctor()
+	case "janitor":
+		return cmdJanitor(args[1:])
 	case "egress":
 		return cmdEgress(args[1:])
 	case "secret":

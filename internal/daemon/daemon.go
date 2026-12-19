@@ -101,8 +101,12 @@ type Daemon struct {
 	closing   map[termKey]bool          // the sessions that the user closed and that still run
 	syncMu    sync.Mutex                // one copy of a login file at a time
 	stop      chan struct{}             // closed by Close
-	stopOnce  sync.Once
-	loopOnce  sync.Once
+	started   time.Time
+
+	jmu      sync.Mutex     // one scan or clean of the janitor at a time
+	jlast    *JanitorReport // the last report of the janitor
+	stopOnce sync.Once
+	loopOnce sync.Once
 }
 
 // instance is the daemon side of one container: the listener of ctl.sock
@@ -161,7 +165,7 @@ func New(opt Options) (*Daemon, error) {
 		inst: map[string]*instance{}, ops: map[string]*sync.Mutex{},
 		terms: map[termKey]*termBuf{}, previews: preview.NewTokens(), lsps: map[lspKey]*LSPConn{},
 		stop: make(chan struct{}), runs: map[string]LoginRun{}, runKeys: map[termKey]string{}, starting: map[string]int{},
-		cancelled: map[termKey]bool{}, closing: map[termKey]bool{},
+		cancelled: map[termKey]bool{}, closing: map[termKey]bool{}, started: time.Now(),
 	}
 	if err := d.loadLogins(); err != nil {
 		return nil, err

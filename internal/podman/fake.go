@@ -24,6 +24,9 @@ type Fake struct {
 	CopyOf map[string]string
 	// Copies counts the copies that VolumeCopy made.
 	Copies int
+	// ImageList and VolumeList are the images and volumes of Store.
+	ImageList  []Image
+	VolumeList []Volume
 }
 
 // NewFake returns a Fake with no containers.

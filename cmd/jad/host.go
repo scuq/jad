@@ -295,6 +295,11 @@ func cmdDoctor() int {
 			_ = c.Close()
 		}
 		report(derr == nil, true, "daemon", "the daemon answers on "+p.DaemonSocket())
+		var rep daemon.JanitorReport
+		if derr == nil && newClient(p.DaemonSocket()).do("GET", "/v1/janitor", nil, &rep) == nil {
+			report(rep.Reclaim < janitorWarn, true, "janitor",
+				"a safe clean frees "+humanBytes(rep.Reclaim)+" (fix: jad janitor, then jad janitor clean --safe)")
+		}
 	}
 	if err == nil {
 		ca := p.TLS() + "/ca.pem"

@@ -34,6 +34,8 @@ type DaemonStatus struct {
 func (d *Daemon) Handler() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /v1/status", d.hStatus)
+	mux.HandleFunc("GET /v1/janitor", d.hJanitor)
+	mux.HandleFunc("POST /v1/janitor/clean", d.hJanitorClean)
 	mux.HandleFunc("GET /v1/repos", d.hRepos)
 	mux.HandleFunc("POST /v1/repos", d.hAdd)
 	mux.HandleFunc("DELETE /v1/repos/{id}", d.hRemove)

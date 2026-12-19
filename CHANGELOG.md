@@ -6,6 +6,11 @@ Before 1.0.0, a minor version may break the command line, the state files, or th
 
 ## [Unreleased]
 
+### Added
+
+- `jad janitor` and the Housekeeping view show the processes and containers of jad, and the caches and leftovers that use space. `jad janitor clean --safe` removes the safe items, and an item that is not safe goes only by its ID (ADR-017).
+- If a safe clean frees 5 GiB or more, `jad doctor` shows the warning `janitor`.
+
 ## [0.2.4] - 2026-12-19
 
 ### Fixed

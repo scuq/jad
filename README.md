@@ -6,8 +6,8 @@
 
 jad runs Claude Code, Codex, and a shell in one rootless podman container per repo.
 A container reaches the network, secrets, and host folders only through the daemon, with grants that end.
-The web interface on `127.0.0.1:7433` and the command line show repos, terminals, an editor, egress, secrets, and folders.
-A host repo runs with no container and no sandbox (ADR-014), and macOS runs host repos only (ADR-015).
+The web interface on `127.0.0.1:7433` and the command line show repos, terminals, an editor, egress, secrets, folders, and disk use.
+A host repo runs with no sandbox (ADR-014), and macOS runs host repos only (ADR-015).
 To install or upgrade, run the install command of the Examples.
 
 ## Usage
@@ -23,6 +23,10 @@ To install or upgrade, run the install command of the Examples.
 **jad** **image init**
 
 **jad** **doctor**
+
+**jad** **janitor** [**--days** *n*] [**--json**]
+
+**jad** **janitor clean** [**--safe**] [**--days** *n*] [**--yes**] [*id* ...]
 
 **jad** **status** | **ls**
 
@@ -665,6 +669,33 @@ An upgrade with a new recipe builds the base again, and the overlay on top of it
 `jad install` and `jad doctor` compare the labels `io.jad.recipe` and `io.jad.overlay` of the image with the binary and the overlay directory.
 The directory is below `~/.config/jad`, so no folder grant reaches it, and an agent cannot change the next image.
 
+### Housekeeping
+
+`jad janitor` and the Housekeeping view show the processes of jad and the space that caches and leftovers use (ADR-017).
+The report has two parts:
+
+- Running: the daemon, its egress proxy, the containers of jad and aditor, and the processes of jad of other daemons.
+- Space: one row for each item, with its ID, its size, and a safe flag.
+
+The janitor finds these items:
+
+- Tool caches in each home volume: the Go build and module caches, the Cargo registry, and the npm and pip caches.
+- Old Claude data in each home volume: transcripts, shell snapshots, todo lists, debug logs, and file history. Data is old after 30 days by default.
+- Images without a name, from older builds of the image, and images of aditor.
+- Stopped containers, home volumes, and state directories of removed repos.
+- Guest binaries of older builds that no process runs.
+- Home volumes of aditor.
+- Rust `target` directories and `node_modules` directories in the repo directories, to a depth of 3.
+
+`jad janitor clean --safe` removes each safe item.
+A home volume, a build output, and an image without a name from a different tool are not safe.
+Such an item goes only if you give its ID.
+An item stays if a container that runs uses it, or if it is in the home volume of a repo whose container runs.
+The janitor reports the Claude data and the build outputs of a host repo, and never removes them.
+It removes nothing by itself, and it does not stop a process.
+Each removal goes to the audit log.
+`jad doctor` warns when a safe clean frees 5 GiB or more.
+
 ### Stop and start
 
 `stop` stops and removes the container.
@@ -792,6 +823,18 @@ The tests prove these claims:
 
 `--private`
 : With `egress allow`, also let the rule reach private and link-local addresses, for a host in the LAN.
+
+`--days` *n*
+: With `janitor` and `janitor clean`, Claude data older than *n* days is old. The default is 30.
+
+`--json`
+: With `janitor`, print the report as JSON.
+
+`--safe`
+: With `janitor clean`, remove each safe item, and also the items with the given IDs.
+
+`--yes`
+: With `janitor clean`, remove without a question. Without a terminal, `janitor clean` needs it.
 
 `--volumes`
 : With `rm`, also remove the home volume and the scratch directory of the repo. The repo directory stays.

@@ -50,6 +50,7 @@
   import FoldersPanel from "./FoldersPanel.svelte";
   import RepoSettings from "./RepoSettings.svelte";
   import SecretsPanel from "./SecretsPanel.svelte";
+  import HousekeepingPanel from "./HousekeepingPanel.svelte";
   import ChatView from "./ChatView.svelte";
   import PastChats from "./PastChats.svelte";
   import type { ChatPast } from "./lib/chat";
@@ -80,7 +81,7 @@
   let adding = $state(false);
   let requests = $state<EgressRequest[]>([]);
   let secretRequests = $state<SecretRequest[]>([]);
-  const views = ["workspace", "terminals", "editor", "network", "secrets", "folders", "settings"] as const;
+  const views = ["workspace", "terminals", "editor", "network", "secrets", "folders", "settings", "housekeeping"] as const;
   type View = (typeof views)[number];
   const savedView = localStorage.getItem("jad.view");
   let view = $state<View>(views.find((v) => v === savedView) ?? "workspace");
@@ -979,6 +980,9 @@
       {/if}
       {#if repo && !repo.host && view === "settings"}
         <div class="network"><RepoSettings {repo} /></div>
+      {/if}
+      {#if view === "housekeeping"}
+        <div class="network"><HousekeepingPanel /></div>
       {/if}
       {#if view === "workspace" && lay.max === ""}
         <!-- svelte-ignore a11y_no_static_element_interactions -->
