@@ -9,6 +9,7 @@ files: [web/src/Workbench.svelte, README.md, CHANGELOG.md]
 ---
 
 ## Goal
+With many session tabs, the tab bar scrolls with < and > buttons instead of a scrollbar, and the + menu and the right-side buttons stay in view.
 
 ## Requirements
 
