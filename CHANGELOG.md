@@ -6,6 +6,8 @@ Before 1.0.0, a minor version may break the command line, the state files, or th
 
 ## [Unreleased]
 
+## [0.2.7] - 2026-12-20
+
 ### Added
 
 - A desktop app for Linux and macOS shows the workbench in a window of its own, with no browser (ADR-018). It trusts only the local CA of jad. `install.sh` installs it, and `jad open` starts it. Set `JAD_DESKTOP=0` to install no app.
@@ -158,7 +160,8 @@ The first release.
 - `aditor install --image` and `--linger`, and a doctor check for an image of an older recipe.
 - A local layer of the image in `~/.config/aditor/image/Containerfile`, and `aditor image init` for an example.
 
-[Unreleased]: https://github.com/scuq/jad/compare/v0.2.6...HEAD
+[Unreleased]: https://github.com/scuq/jad/compare/v0.2.7...HEAD
+[0.2.7]: https://github.com/scuq/jad/compare/v0.2.6...v0.2.7
 [0.2.6]: https://github.com/scuq/jad/compare/v0.2.5...v0.2.6
 [0.2.5]: https://github.com/scuq/jad/compare/v0.2.4...v0.2.5
 [0.2.4]: https://github.com/scuq/jad/compare/v0.2.3...v0.2.4
