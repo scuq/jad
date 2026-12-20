@@ -9,8 +9,7 @@
   "main": "main.js",
   "scripts": {
     "test": "node --test \"test/*.test.js\"",
-    "icon": "node -e \"const fs=require('fs');fs.mkdirSync('build',{recursive:true});fs.copyFileSync('../web/public/icon-512.png','build/icon.png');fs.copyFileSync('../web/public/icon-512.png','icon.png')\"",
-    "dist": "npm run icon && electron-builder"
+    "dist": "electron-builder --publish never"
   },
   "devDependencies": {
     "electron": "45.8.2",
@@ -19,9 +18,26 @@
   "build": {
     "appId": "io.jad.desktop",
     "productName": "jad",
-    "files": ["main.js", "pin.js", "icon.png"],
-    "directories": { "output": "dist", "buildResources": "build" },
-    "mac": { "target": "dir", "category": "public.app-category.developer-tools", "identity": null },
-    "linux": { "target": "dir", "executableName": "jad-desktop", "category": "Development" }
+    "files": [
+      "main.js",
+      "pin.js",
+      "icon.png"
+    ],
+    "directories": {
+      "output": "dist",
+      "buildResources": "build"
+    },
+    "mac": {
+      "target": "dir",
+      "category": "public.app-category.developer-tools",
+      "identity": null,
+      "icon": "icon.png"
+    },
+    "linux": {
+      "target": "dir",
+      "executableName": "jad-desktop",
+      "category": "Development",
+      "icon": "icon.png"
+    }
   }
 }

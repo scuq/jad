@@ -6,6 +6,12 @@ Before 1.0.0, a minor version may break the command line, the state files, or th
 
 ## [Unreleased]
 
+### Fixed
+
+- The PNG icons were empty, so the desktop app, `jad.app` on macOS, and the installed web app showed no logo. They show the logo now.
+- The desktop app waits up to 10 seconds for a daemon that starts, before it shows an error.
+- On macOS, the error for a daemon that does not answer tells you to run `jad install --now`, not `systemctl`.
+
 ## [0.2.7] - 2026-12-20
 
 ### Added

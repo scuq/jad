@@ -54,7 +54,7 @@ func cmdJanitor(args []string) int {
 	var rep daemon.JanitorReport
 	if err := c.do("GET", "/v1/janitor?"+q.Encode(), nil, &rep); err != nil {
 		if strings.HasPrefix(err.Error(), "404") {
-			return fail("the daemon is older than this jad: restart it with 'systemctl --user restart jad'")
+			return fail("the daemon is older than this jad: restart it with 'jad install --now'")
 		}
 		return fail("%v", err)
 	}

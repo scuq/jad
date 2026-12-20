@@ -53,14 +53,27 @@ function guard(w, origin) {
   w.webContents.on("did-create-window", (child) => guard(child, origin));
 }
 
+// waitInfo tries openInfo for up to 10 s: at login, the app can start
+// before the daemon listens.
+async function waitInfo() {
+  for (let i = 0; ; i++) {
+    try {
+      return await openInfo();
+    } catch (e) {
+      if (i >= 9 || !/no daemon answers/.test(e.message)) throw e;
+      await new Promise((r) => setTimeout(r, 1000));
+    }
+  }
+}
+
 async function start() {
   let info;
   try {
-    info = await openInfo();
+    info = await waitInfo();
   } catch (e) {
     dialog.showErrorBox(
       "jad",
-      `The jad daemon does not answer.\n\n${e.message}\n\nStart it with: jad install --now`,
+      `The jad daemon does not answer.\n\n${e.message}`,
     );
     app.quit();
     return;

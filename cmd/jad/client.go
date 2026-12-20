@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"text/tabwriter"
 	"time"
@@ -57,7 +58,7 @@ func (c *client) do(method, path string, in, out any) error {
 	if err != nil {
 		var op *net.OpError
 		if errors.As(err, &op) {
-			return fmt.Errorf("no daemon answers on %s: start it with 'systemctl --user start jad' or 'jad daemon'", c.sock)
+			return fmt.Errorf("no daemon answers on %s: start it with %s", c.sock, startHint)
 		}
 		return err
 	}
@@ -244,3 +245,11 @@ func cmdClient(cmd string, args []string) int {
 	}
 	return 0
 }
+
+// startHint tells how to start the daemon on this system.
+var startHint = func() string {
+	if runtime.GOOS == "darwin" {
+		return "'jad install --now', and see ~/Library/Logs/jad/daemon.log"
+	}
+	return "'systemctl --user start jad' or 'jad daemon'"
+}()
