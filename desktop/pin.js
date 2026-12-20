@@ -24,8 +24,10 @@ function signedByCA(leafPem, caPem, now = new Date()) {
 // verdict returns the result for setCertificateVerifyProc: 0 accepts, -2
 // refuses, and -3 leaves the decision to Chromium. A certificate of the
 // daemon must come from the jad CA.
+// Without caPem, the gateway uses a certificate of the administrator,
+// which the system trust store checks.
 function verdict(hostname, leafPem, caPem, now = new Date()) {
-  if (!isLocal(hostname)) return -3;
+  if (!isLocal(hostname) || !caPem) return -3;
   return signedByCA(leafPem, caPem, now) ? 0 : -2;
 }
 

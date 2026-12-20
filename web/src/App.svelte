@@ -10,6 +10,10 @@
 
   let phase = $state<"loading" | "login" | "ready">("loading");
   let user = $state("");
+  // The gateway (ADR-019) logs in each user of the host, so it asks for
+  // the user name.
+  let gateway = $state(false);
+  let name = $state("");
   let password = $state("");
   let error = $state("");
   let busy = $state(false);
@@ -17,6 +21,11 @@
   async function check(): Promise<void> {
     const r = await fetch("/api/me");
     if (!r.ok) {
+      try {
+        gateway = ((await r.json()) as { gateway?: boolean }).gateway === true;
+      } catch {
+        gateway = false;
+      }
       phase = "login";
       return;
     }
@@ -29,7 +38,7 @@
     e.preventDefault();
     busy = true;
     error = "";
-    const r = await send("/api/login", "POST", { password });
+    const r = await send("/api/login", "POST", gateway ? { user: name, password } : { password });
     password = "";
     busy = false;
     if (r.ok) {
@@ -85,6 +94,18 @@
   <main class="center">
     <form class="login" onsubmit={login}>
       <h1>jad</h1>
+      {#if gateway}
+        <label for="name">User name</label>
+        <input
+          id="name"
+          type="text"
+          autocomplete="username"
+          autocapitalize="none"
+          spellcheck="false"
+          bind:value={name}
+          disabled={busy}
+        />
+      {/if}
       <label for="password">Password of your user account</label>
       <input
         id="password"
@@ -93,7 +114,7 @@
         bind:value={password}
         disabled={busy}
       />
-      <button type="submit" disabled={busy || password === ""}>
+      <button type="submit" disabled={busy || password === "" || (gateway && name === "")}>
         {busy ? "Checking" : "Log in"}
       </button>
       {#if error}<p class="error" role="alert">{error}</p>{/if}

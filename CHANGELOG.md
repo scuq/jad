@@ -6,6 +6,12 @@ Before 1.0.0, a minor version may break the command line, the state files, or th
 
 ## [Unreleased]
 
+### Added
+
+- On Linux, the network gateway lets each user in the group `jad-users` log in to their own daemon from the network (ADR-019). The user gives a user name and a password. Install it with `sudo jad gateway install`.
+- If `/etc/jad/gateway.json` exists, the daemon connects to the gateway through `/run/jad/link.sock` and listens on no TCP port. `jad open` and the desktop app get their link from the gateway.
+- The login page asks for the user name when it comes from the gateway.
+
 ## [0.2.9] - 2026-12-20
 
 ### Fixed

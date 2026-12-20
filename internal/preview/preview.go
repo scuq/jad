@@ -15,8 +15,10 @@ import (
 	"fmt"
 	"html"
 	"log/slog"
+	"net"
 	"net/http"
 	"path"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -166,6 +168,9 @@ type Options struct {
 	Port   int // the listen port of the previews
 	UIPort int // the port of the workbench, the only page that can frame a preview
 	Log    *slog.Logger
+	// Linked is the gateway mode (ADR-019): the gateway checked the Host,
+	// and the workbench is on the same host, one port below.
+	Linked bool
 }
 
 // Images are the file types that the preview serves as images.
@@ -194,9 +199,17 @@ func Handler(opt Options) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		host := strings.ToLower(r.Host)
 		h := w.Header()
+		ancestors := fmt.Sprintf("https://127.0.0.1:%[1]d https://localhost:%[1]d", opt.UIPort)
+		if opt.Linked {
+			ancestors = uiOrigin(host)
+			if ancestors == "" {
+				http.Error(w, "unknown host", http.StatusMisdirectedRequest)
+				return
+			}
+		}
 		h.Set("Content-Security-Policy", fmt.Sprintf("sandbox; default-src 'none'; img-src https://%[1]s data:; "+
 			"style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; "+
-			"frame-ancestors https://127.0.0.1:%[2]d https://localhost:%[2]d", host, opt.UIPort))
+			"frame-ancestors %[2]s", host, ancestors))
 		h.Set("X-Content-Type-Options", "nosniff")
 		h.Set("Referrer-Policy", "no-referrer")
 		h.Set("Cross-Origin-Embedder-Policy", "require-corp")
@@ -204,7 +217,7 @@ func Handler(opt Options) http.Handler {
 		// are cross-origin requests.
 		h.Set("Cross-Origin-Resource-Policy", "cross-origin")
 		h.Set("Cache-Control", "no-store")
-		if !hosts[host] {
+		if !opt.Linked && !hosts[host] {
 			http.Error(w, "unknown host", http.StatusMisdirectedRequest)
 			return
 		}
@@ -254,6 +267,17 @@ func Handler(opt Options) http.Handler {
 			http.Error(w, "no preview for this file type", http.StatusNotFound)
 		}
 	})
+}
+
+// uiOrigin returns the origin of the workbench of the gateway for the
+// preview host, which has the port of the workbench plus one, or "".
+func uiOrigin(host string) string {
+	name, port, err := net.SplitHostPort(host)
+	p, perr := strconv.Atoi(port)
+	if err != nil || perr != nil || p < 2 || p > 65535 {
+		return ""
+	}
+	return "https://" + net.JoinHostPort(name, strconv.Itoa(p-1))
 }
 
 // page is the HTML of a Markdown preview, in the colors of the workbench.

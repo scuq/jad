@@ -49,11 +49,16 @@ type Options struct {
 // attribute cannot run script. frame-src permits only the preview origin,
 // so a link in a preview cannot load another site into the frame.
 func cspFor(port int) string {
+	return cspFrames(fmt.Sprintf("https://127.0.0.1:%[1]d https://localhost:%[1]d", port+1))
+}
+
+// cspFrames returns the CSP with frames permitted from the origins frames.
+func cspFrames(frames string) string {
 	return "default-src 'self'; script-src 'self'; style-src 'self'; " +
 		"style-src-elem 'self' 'unsafe-inline'; style-src-attr 'unsafe-inline'; " +
 		"img-src 'self' data: blob:; font-src 'self'; " +
 		"connect-src 'self'; worker-src 'self'; object-src 'none'; base-uri 'none'; " +
-		fmt.Sprintf("frame-src https://127.0.0.1:%[1]d https://localhost:%[1]d; ", port+1) +
+		"frame-src " + frames + "; " +
 		"form-action 'self'; frame-ancestors 'none'"
 }
 
@@ -67,7 +72,10 @@ var securityHeaders = [][2]string{
 }
 
 type server struct {
-	opt     Options
+	opt Options
+	// linked is the session of each request in a daemon of the gateway,
+	// or nil.
+	linked  *auth.Session
 	csp     string
 	hosts   map[string]bool
 	loginMu sync.Mutex
@@ -102,6 +110,26 @@ func New(opt Options) http.Handler {
 	mux.HandleFunc("GET /ws/lsp", s.lsp)
 	mux.HandleFunc("/", s.static)
 	return s.guard(mux)
+}
+
+// Linked returns the handler of a daemon in the gateway mode (ADR-019). It
+// gets each request from the gateway over the link, so it has no login and
+// no check of the Host, the Origin, or the session: the gateway did them.
+// opt.Sessions, opt.Limiter, opt.Login, and opt.Port are not used.
+func Linked(opt Options) http.Handler {
+	if opt.Log == nil {
+		opt.Log = slog.New(slog.DiscardHandler)
+	}
+	s := &server{opt: opt, linked: auth.Permanent()}
+	mux := http.NewServeMux()
+	mux.Handle("/api/v1/", http.StripPrefix("/api", opt.Daemon.Handler()))
+	mux.HandleFunc("GET /ws", s.events)
+	mux.HandleFunc("GET /ws/term", s.term)
+	mux.HandleFunc("GET /ws/lsp", s.lsp)
+	mux.HandleFunc("/", func(w http.ResponseWriter, _ *http.Request) {
+		writeErr(w, http.StatusNotFound, "no such path on the link")
+	})
+	return mux
 }
 
 // guard sets the security headers and refuses a request with another Host
@@ -263,9 +291,17 @@ func (s *server) me(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"user": s.opt.User, "expires": sess.Expires.UTC(), "preview_port": s.opt.Port + 1})
 }
 
+// lookup returns the session of r.
+func (s *server) lookup(r *http.Request) (*auth.Session, bool) {
+	if s.linked != nil {
+		return s.linked, true
+	}
+	return s.opt.Sessions.Lookup(r)
+}
+
 func (s *server) require(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if _, ok := s.opt.Sessions.Lookup(r); !ok {
+		if _, ok := s.lookup(r); !ok {
 			writeErr(w, http.StatusUnauthorized, "not logged in")
 			return
 		}
@@ -289,7 +325,7 @@ func sessionCtx(parent context.Context, sess *auth.Session) (context.Context, co
 
 // accept checks the session and opens a WebSocket.
 func (s *server) accept(w http.ResponseWriter, r *http.Request) (*websocket.Conn, context.Context, context.CancelFunc, bool) {
-	sess, ok := s.opt.Sessions.Lookup(r)
+	sess, ok := s.lookup(r)
 	if !ok {
 		writeErr(w, http.StatusUnauthorized, "not logged in")
 		return nil, nil, nil, false

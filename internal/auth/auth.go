@@ -29,9 +29,17 @@ const (
 
 type hash = [32]byte
 
+// Owner is the user of a session of the gateway (ADR-019). A session of a
+// daemon has the zero Owner.
+type Owner struct {
+	UID  int
+	User string
+}
+
 // Session is one login of a browser.
 type Session struct {
 	Expires time.Time
+	Owner   Owner
 	done    chan struct{}
 	once    sync.Once
 }
@@ -42,39 +50,54 @@ func (s *Session) Done() <-chan struct{} { return s.done }
 
 func (s *Session) end() { s.once.Do(func() { close(s.done) }) }
 
+// Permanent returns a session that never ends, for the requests that the
+// gateway sends over the link of a daemon: the gateway checked the session
+// of the browser.
+func Permanent() *Session {
+	return &Session{Expires: time.Now().AddDate(100, 0, 0), done: make(chan struct{})}
+}
+
+type ticket struct {
+	expires time.Time
+	owner   Owner
+}
+
 // Store holds the tickets and the sessions.
 type Store struct {
 	now func() time.Time
 
 	mu       sync.Mutex
-	tickets  map[hash]time.Time
+	tickets  map[hash]ticket
 	sessions map[hash]*Session
 }
 
 // NewStore returns an empty store.
 func NewStore() *Store {
-	return &Store{now: time.Now, tickets: map[hash]time.Time{}, sessions: map[hash]*Session{}}
+	return &Store{now: time.Now, tickets: map[hash]ticket{}, sessions: map[hash]*Session{}}
 }
 
 // Ticket returns a new one-time ticket.
-func (st *Store) Ticket() string {
+func (st *Store) Ticket() string { return st.TicketFor(Owner{}) }
+
+// TicketFor returns a new one-time ticket for a session of owner.
+func (st *Store) TicketFor(owner Owner) string {
 	t := secret()
 	st.mu.Lock()
 	defer st.mu.Unlock()
 	now := st.now()
 	var oldest hash
 	var oldestAt time.Time
-	for k, exp := range st.tickets {
-		if !exp.After(now) {
+	for k, tk := range st.tickets {
+		if !tk.expires.After(now) {
 			delete(st.tickets, k)
-		} else if oldestAt.IsZero() || exp.Before(oldestAt) {
-			oldest, oldestAt = k, exp
+		} else if oldestAt.IsZero() || tk.expires.Before(oldestAt) {
+			oldest, oldestAt = k, tk.expires
 		}
 	}
 	if len(st.tickets) >= maxEntries {
 		delete(st.tickets, oldest)
 	}
-	st.tickets[sum(t)] = now.Add(TicketLifetime)
+	st.tickets[sum(t)] = ticket{expires: now.Add(TicketLifetime), owner: owner}
 	return t
 }
 
@@ -83,17 +106,20 @@ func (st *Store) Ticket() string {
 func (st *Store) Redeem(ticket string) (string, bool) {
 	k := sum(ticket)
 	st.mu.Lock()
-	exp, ok := st.tickets[k]
+	tk, ok := st.tickets[k]
 	delete(st.tickets, k)
 	st.mu.Unlock()
-	if !ok || !exp.After(st.now()) {
+	if !ok || !tk.expires.After(st.now()) {
 		return "", false
 	}
-	return st.NewSession(), true
+	return st.NewSessionFor(tk.owner), true
 }
 
 // NewSession returns the token of a new session.
-func (st *Store) NewSession() string {
+func (st *Store) NewSession() string { return st.NewSessionFor(Owner{}) }
+
+// NewSessionFor returns the token of a new session of owner.
+func (st *Store) NewSessionFor(owner Owner) string {
 	t := secret()
 	st.mu.Lock()
 	defer st.mu.Unlock()
@@ -112,7 +138,7 @@ func (st *Store) NewSession() string {
 		oldestSession.end()
 		delete(st.sessions, oldest)
 	}
-	st.sessions[sum(t)] = &Session{Expires: now.Add(SessionLifetime), done: make(chan struct{})}
+	st.sessions[sum(t)] = &Session{Expires: now.Add(SessionLifetime), Owner: owner, done: make(chan struct{})}
 	return t
 }
 
@@ -241,4 +267,107 @@ func (l *Limiter) Succeeded() {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	l.failures, l.until = 0, time.Time{}
+}
+
+// Refusal is a login that the gateway refuses. Status is the HTTP status
+// of the answer, and Text the error text for the user.
+type Refusal struct {
+	Status     int
+	Text       string
+	RetryAfter time.Duration
+}
+
+func (r *Refusal) Error() string { return r.Text }
+
+// maxKeys limits the counters of Limiters. A full table puts each new key
+// on one shared counter, so a flood of addresses cannot clear a block.
+const maxKeys = 10000
+
+// Limiters keeps one Limiter for each key: for the gateway, one for each
+// address and one for each user (ADR-019).
+type Limiters struct {
+	New func() *Limiter
+
+	mu       sync.Mutex
+	m        map[string]*Limiter
+	overflow *Limiter
+}
+
+// NewLimiters returns counters with the limits of NewLimiter.
+func NewLimiters() *Limiters {
+	return &Limiters{New: NewLimiter, m: map[string]*Limiter{}, overflow: NewLimiter()}
+}
+
+func (ls *Limiters) get(key string, add bool) *Limiter {
+	ls.mu.Lock()
+	defer ls.mu.Unlock()
+	if l, ok := ls.m[key]; ok {
+		return l
+	}
+	if !add {
+		return nil
+	}
+	if len(ls.m) >= maxKeys {
+		for k, l := range ls.m {
+			if l.idle() {
+				delete(ls.m, k)
+			}
+		}
+	}
+	if len(ls.m) >= maxKeys {
+		return ls.overflow
+	}
+	l := ls.New()
+	ls.m[key] = l
+	return l
+}
+
+// Blocked returns the longest block of the keys, or 0.
+func (ls *Limiters) Blocked(keys ...string) time.Duration {
+	var d time.Duration
+	for _, k := range keys {
+		if l := ls.get(k, false); l != nil {
+			d = max(d, l.Blocked())
+		}
+	}
+	return max(d, ls.overflowBlocked(keys))
+}
+
+// overflowBlocked returns the block of the shared counter for the keys
+// that have no counter of their own while the table is full.
+func (ls *Limiters) overflowBlocked(keys []string) time.Duration {
+	ls.mu.Lock()
+	full := len(ls.m) >= maxKeys
+	missing := false
+	for _, k := range keys {
+		_, ok := ls.m[k]
+		missing = missing || !ok
+	}
+	ls.mu.Unlock()
+	if full && missing {
+		return ls.overflow.Blocked()
+	}
+	return 0
+}
+
+// Failed records a failed login for each key.
+func (ls *Limiters) Failed(keys ...string) {
+	for _, k := range keys {
+		ls.get(k, true).Failed()
+	}
+}
+
+// Succeeded clears the counter of key.
+func (ls *Limiters) Succeeded(key string) {
+	if l := ls.get(key, false); l != nil {
+		l.Succeeded()
+	}
+}
+
+// idle reports that the counter has no block and forgot its failures.
+func (l *Limiter) idle() bool {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	now := l.now()
+	return !l.until.After(now) && now.Sub(l.last) > l.Forget
 }

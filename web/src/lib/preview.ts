@@ -18,15 +18,25 @@ export function encodePath(path: string): string {
   return path.split("/").map(encodeURIComponent).join("/");
 }
 
-let port: number | null = null;
+let base: string | null = null;
 const tokens = new Map<string, { token: string; until: number }>();
 
-async function previewPort(): Promise<number> {
-  if (port === null) {
+/**
+ * Returns the start of each preview URL: the preview origin, and on the
+ * gateway the path of the daemon of the user.
+ */
+export function previewBase(hostname: string, port: number, prefix = ""): string {
+  const host = hostname.includes(":") && !hostname.startsWith("[") ? `[${hostname}]` : hostname;
+  return `https://${host}:${port}${prefix}`;
+}
+
+async function previewOrigin(): Promise<string> {
+  if (base === null) {
     const r = await fetch("/api/me");
-    port = ((await r.json()) as { preview_port: number }).preview_port;
+    const me = (await r.json()) as { preview_port: number; preview_prefix?: string };
+    base = previewBase(location.hostname, me.preview_port, me.preview_prefix ?? "");
   }
-  return port;
+  return base;
 }
 
 /**
@@ -34,13 +44,13 @@ async function previewPort(): Promise<number> {
  * plan of a chat. The daemon keeps the text for an hour.
  */
 export async function docPreviewURL(repo: string, name: string, markdown: string): Promise<string> {
-  const p = await previewPort();
+  const p = await previewOrigin();
   const r = await send(`/api/v1/repos/${repo}/preview/doc`, "POST", { name, markdown });
   if (!r.ok) {
     throw new Error(((await r.json()) as { error: string }).error);
   }
   const j = (await r.json()) as { token: string };
-  return `https://${location.hostname}:${p}/${j.token}/preview.md`;
+  return `${p}/${j.token}/preview.md`;
 }
 
 /**
@@ -48,7 +58,7 @@ export async function docPreviewURL(repo: string, name: string, markdown: string
  * its own; a token names the repo and ends after an hour.
  */
 export async function previewURL(repo: string, path: string, version: number): Promise<string> {
-  const p = await previewPort();
+  const p = await previewOrigin();
   let t = tokens.get(repo);
   // A minute of margin: a page that loads late must not get a 404.
   if (!t || t.until - Date.now() < 60_000) {
@@ -60,5 +70,5 @@ export async function previewURL(repo: string, path: string, version: number): P
     t = { token: j.token, until: Date.parse(j.until) };
     tokens.set(repo, t);
   }
-  return `https://${location.hostname}:${p}/${t.token}/${encodePath(path)}?v=${version}`;
+  return `${p}/${t.token}/${encodePath(path)}?v=${version}`;
 }

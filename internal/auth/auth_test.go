@@ -1,6 +1,7 @@
 package auth
 
 import (
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -120,5 +121,54 @@ func TestLimiter(t *testing.T) {
 	}
 	if l.Blocked() != 0 {
 		t.Fatal("an old failure counts after one hour")
+	}
+}
+
+func TestTicketKeepsTheOwner(t *testing.T) {
+	st := NewStore()
+	owner := Owner{UID: 1000, User: "alice"}
+	tok, ok := st.Redeem(st.TicketFor(owner))
+	if !ok {
+		t.Fatal("redeem")
+	}
+	r := httptest.NewRequest("GET", "/", nil)
+	r.AddCookie(&http.Cookie{Name: CookieName, Value: tok})
+	s, ok := st.Lookup(r)
+	if !ok || s.Owner != owner {
+		t.Fatalf("owner %+v", s)
+	}
+}
+
+func TestLimitersCountEachKey(t *testing.T) {
+	ls := NewLimiters()
+	for range 5 {
+		ls.Failed("addr a", "user alice")
+	}
+	if ls.Blocked("addr a") != 0 {
+		t.Fatal("blocked after the free failures")
+	}
+	ls.Failed("addr a", "user alice")
+	if ls.Blocked("addr b", "user alice") == 0 || ls.Blocked("addr a", "user bob") == 0 {
+		t.Fatal("not blocked")
+	}
+	if ls.Blocked("addr b", "user bob") != 0 {
+		t.Fatal("another key is blocked")
+	}
+	ls.Succeeded("user alice")
+	if ls.Blocked("user alice") != 0 || ls.Blocked("addr a") == 0 {
+		t.Fatal("a success clears only its key")
+	}
+}
+
+func TestLimitersFullTableSharesOneCounter(t *testing.T) {
+	ls := NewLimiters()
+	for i := range maxKeys {
+		ls.Failed(fmt.Sprint("addr ", i))
+	}
+	for range 6 {
+		ls.Failed("addr new")
+	}
+	if ls.Blocked("addr other") == 0 {
+		t.Fatal("a new key in a full table is not blocked by the shared counter")
 	}
 }

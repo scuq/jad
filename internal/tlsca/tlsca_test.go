@@ -1,7 +1,9 @@
 package tlsca
 
 import (
+	"crypto/tls"
 	"crypto/x509"
+	"net"
 	"os"
 	"path/filepath"
 	"testing"
@@ -80,4 +82,47 @@ func TestOneFileMissingIsAnError(t *testing.T) {
 	if _, err := Load(dir); err == nil {
 		t.Fatal("Load made a new CA over an old certificate")
 	}
+}
+
+func TestLoadForSignsOnlyTheNamesOfItsCreation(t *testing.T) {
+	dir := t.TempDir()
+	ip := net.ParseIP("192.0.2.10")
+	ca, dropped, err := LoadFor(dir, []string{"host.example"}, []net.IP{ip})
+	if err != nil || len(dropped) != 0 {
+		t.Fatalf("LoadFor: %v %v", dropped, err)
+	}
+	leaf, err := x509.ParseCertificate(mustLeaf(t, ca).Certificate[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(leaf.IPAddresses) != 3 {
+		t.Errorf("addresses %v", leaf.IPAddresses)
+	}
+	pool := x509.NewCertPool()
+	pool.AddCert(ca.cert)
+	for _, name := range []string{"host.example", "localhost", "192.0.2.10", "127.0.0.1"} {
+		if _, err := leaf.Verify(x509.VerifyOptions{Roots: pool, DNSName: name}); err != nil {
+			t.Errorf("verify %s: %v", name, err)
+		}
+	}
+	// A second start with a new name keeps the CA and drops the name.
+	ca2, dropped, err := LoadFor(dir, []string{"host.example", "other.example"}, []net.IP{ip, net.ParseIP("198.51.100.1")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !ca2.cert.Equal(ca.cert) || len(dropped) != 2 {
+		t.Errorf("dropped %v", dropped)
+	}
+	if ca.permitsDNS("evil.example") || !ca.permitsDNS("a.host.example") {
+		t.Error("name constraints")
+	}
+}
+
+func mustLeaf(t *testing.T, ca *CA) *tls.Certificate {
+	t.Helper()
+	c, err := ca.serverCert(time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	return c
 }

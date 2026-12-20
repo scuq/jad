@@ -5,10 +5,11 @@
 ## BLUF
 
 jad runs Claude Code, Codex, and a shell in one rootless podman container per repo.
-A container reaches the network, secrets, and host folders only through the daemon, with grants that end.
-The web interface on `127.0.0.1:7433` and the command line show repos, terminals, an editor, egress, secrets, folders, and disk use.
-A host repo runs with no sandbox (ADR-014), and macOS runs host repos only (ADR-015).
-To install or upgrade, run the install command of the Examples.
+A container reaches the network, secrets, and host folders only through grants of the daemon.
+The web interface on `127.0.0.1:7433` shows repos, terminals, and an editor.
+On Linux, a gateway lets each user in `jad-users` log in from the network (ADR-019).
+A host repo has no sandbox, and macOS runs host repos only (ADR-014, ADR-015).
+To install or upgrade, run the install command in Examples.
 
 ## Usage
 
@@ -17,6 +18,12 @@ To install or upgrade, run the install command of the Examples.
 **jad** **open** [**--print**] [**--tab**] [**--browser** *name*] [**--json**]
 
 **jad** **install** [**--now**] [**--desktop=false**] [**--linger=false**] [**--trust=false**] [**--image** *mode*]
+
+**jad** **gateway install**
+
+**jad** **gateway** [**--config** *file*]
+
+**jad** **login-helper** [**--pam-service** *name*]
 
 **jad** **image build** [**--no-cache**] [**--tag** *ref*]
 
@@ -741,6 +748,47 @@ Network rules, folder grants, the git mode, the host skills mount, and the home 
 The workbench marks the repo with `host` in the repo list and "Host · no sandbox" in its bar.
 A repo in a container has the mark "Container" in its bar.
 
+### Network gateway
+
+The network gateway lets each user of a Linux host log in to their own daemon from the network (ADR-019).
+The user logs in with a user name and a password.
+It has three parts:
+
+- `jad-gateway.service` runs `jad gateway` as the system user `jad-gateway`. It listens on `0.0.0.0:7433` for the workbench and on the next port for the previews.
+- `jad-login.socket` starts `jad login-helper` as root, with no network. Only the gateway can connect to its socket `/run/jad-login.sock`. The helper checks the password through PAM, with the service `jad`, and starts the daemon of the user.
+- The daemon of each user in the group `jad-users` connects to the gateway through the socket `/run/jad/link.sock`. The gateway gets the user ID of each link from the kernel. The daemon then listens on no TCP port.
+
+To install the gateway, run `sudo jad gateway install`.
+It adds the group `jad-users` and the system user `jad-gateway`, copies `jad` to `/usr/local/bin/jad`, and writes `/etc/jad/gateway.json`, `/etc/pam.d/jad`, and the system units.
+Then do these steps:
+
+1. Add each user to the group: `sudo usermod -aG jad-users USER`.
+2. Each user runs `jad install --now`, or restarts the daemon with `systemctl --user restart jad`.
+3. Open `https://HOST:7433` and log in with a user name and its password.
+
+The gateway applies these rules to each login:
+
+- The login helper refuses `root` and each user outside `jad-users`.
+- After 5 failed logins from one address or for one user, the helper refuses each login from that address or for that user. The first block is 30 seconds. Each more failure doubles that time, up to 15 minutes.
+- Each failure waits 2 seconds. The answer does not tell if the user exists.
+- At most 32 logins run at a time.
+- A session belongs to one user, and the gateway sends its requests only to the daemon of that user. A logout closes the terminals and the event socket of that session.
+- If the daemon of the user does not run, the helper starts the user manager and `jad.service` of that user.
+
+`jad open` gets its one-time link from the gateway, through the link of the daemon.
+The desktop app uses that link.
+
+The gateway signs its certificate with its own CA in `/var/lib/jad-gateway/tls`.
+At its first start, the gateway makes the CA.
+The CA can sign only for `localhost`, the loopback addresses, the hostname, the addresses of the host, and the `hosts` of the configuration.
+To trust the CA in a browser, import `/var/lib/jad-gateway/ca.pem`.
+If the host gets a new name or address, move `/var/lib/jad-gateway/tls` away, restart the gateway, and trust the new CA.
+With `cert` and `key` in the configuration, the gateway uses that certificate, and sends `Strict-Transport-Security`.
+To read a new certificate, run `systemctl reload jad-gateway`.
+
+The gateway refuses a request with a `Host` that is not a name or an address of the host, or of `hosts`.
+The previews of a user are at `https://HOST:7434/u/UID/`.
+
 ### macOS
 
 On macOS, jad runs host repos only (ADR-015).
@@ -802,7 +850,10 @@ The tests prove these claims:
 : With `daemon`, the address and port of the web interface. It must be a loopback address. The default is `127.0.0.1:7433`. The previews use the next port, `7434` by default.
 
 `--pam-service` *name*
-: With `daemon`, the PAM service of the password login. The default is `jad`. If `/etc/pam.d/jad` does not exist and `/etc/pam.d/aditor` exists, the default is `aditor`.
+: With `daemon` or `login-helper`, the PAM service of the password login. The default is `jad`. If `/etc/pam.d/jad` does not exist and `/etc/pam.d/aditor` exists, the default is `aditor`.
+
+`--config` *file*
+: With `gateway`, the configuration file. The default is `/etc/jad/gateway.json`.
 
 `--print`
 : With `open`, print the link and start no browser. Without a graphical session or a browser, `open` prints the link.
@@ -927,6 +978,18 @@ The tests prove these claims:
 `~/.config/jad/image/`
 : The local overlay of the image: a `Containerfile` and its build context. Optional.
 
+`/etc/jad/gateway.json`
+: The configuration of the network gateway. If it exists, each daemon on the host uses the gateway and listens on no TCP port. The keys are `listen` (`0.0.0.0:7433` by default), `cert` and `key` (PEM files that `jad-gateway` can read), and `hosts` (more names and addresses of the host).
+
+`/var/lib/jad-gateway/tls/`, `/var/lib/jad-gateway/ca.pem`
+: The CA of the gateway, and a copy of its certificate that each user can read.
+
+`/run/jad/link.sock`, `/run/jad-login.sock`
+: The link socket of the gateway, and the socket of the login helper.
+
+`/etc/systemd/system/jad-gateway.service`, `/etc/systemd/system/jad-login.socket`, `/etc/systemd/system/jad-login.service`
+: The system units that `gateway install` writes.
+
 `/etc/pam.d/jad`
 : The PAM service of the password login. Without it, PAM uses `/etc/pam.d/other`.
 
@@ -1025,6 +1088,9 @@ $ printf 'auth required pam_unix.so\naccount required pam_unix.so\n' | sudo tee 
 - The connection log is in memory. A restart of the daemon clears it.
 - Without linger, a logout stops the containers. `jad doctor` shows the setting.
 - macOS has no container repos and no password login (ADR-015).
+- Without linger, the end of the last session of a user stops the user manager and the daemon. This also applies after a login through the gateway. `jad install` turns linger on.
+- The system units of the gateway run `/usr/local/bin/jad`. After an upgrade of jad, run `sudo jad gateway install` again.
+- With `/etc/jad/gateway.json`, a daemon that runs `daemon` without `--listen` listens on no TCP port. If the gateway does not run, use the workbench through the gateway only after it starts again.
 - In WSL2, the containers stop when WSL stops the distribution. Keep a terminal of the distribution open while the agents work.
 - On macOS, the launchd jobs run in the graphical login session. Without a login at the screen, as with SSH only, `start` of a host repo fails.
 

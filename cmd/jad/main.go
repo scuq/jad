@@ -23,6 +23,13 @@ daemon and host:
                              needed; --now also (re)starts the daemon. On
                              macOS: write the launch agent and trust the
                              local CA in the login keychain
+  gateway install            as root on Linux: install the network gateway, so
+                             each user in the group jad-users logs in to their
+                             own daemon from the network; the daemons then
+                             listen on no TCP port
+  gateway [--config FILE]    run the gateway (jad-gateway.service runs it)
+  login-helper               check a password of the gateway through PAM, as
+                             root (jad-login.socket runs it)
   image build [--no-cache]   build the base image, then ~/.config/jad/image/
                              on top of it, as localhost/jad:latest
   image init                 write an example overlay Containerfile
@@ -120,6 +127,10 @@ func run(args []string) int {
 		return 2
 	}
 	switch args[0] {
+	case "gateway":
+		return cmdGateway(args[1:])
+	case "login-helper":
+		return cmdLoginHelper(args[1:])
 	case "daemon":
 		return cmdDaemon(args[1:])
 	case "open":

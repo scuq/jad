@@ -59,17 +59,26 @@ func cmdOpen(args []string) int {
 	}
 	var out struct {
 		URL string `json:"url"`
+		// In the gateway mode, the CA of the gateway, or empty for a
+		// certificate of the administrator.
+		CA      string `json:"ca"`
+		Gateway bool   `json:"gateway"`
 	}
 	if err := newClient(p.DaemonSocket()).do("POST", "/v1/login-ticket", nil, &out); err != nil {
 		return fail("%v", err)
 	}
 	if *asJSON {
-		ca, err := os.ReadFile(filepath.Join(p.TLS(), "ca.pem"))
-		if err != nil {
-			return fail("local CA: %v", err)
+		ca := []byte(out.CA)
+		if !out.Gateway {
+			if ca, err = os.ReadFile(filepath.Join(p.TLS(), "ca.pem")); err != nil {
+				return fail("local CA: %v", err)
+			}
 		}
 		_ = json.NewEncoder(os.Stdout).Encode(map[string]string{"url": out.URL, "ca": string(ca)})
 		return 0
+	}
+	if out.Gateway && out.CA != "" {
+		fmt.Fprintln(os.Stderr, "the gateway uses its own CA: a browser must trust /var/lib/jad-gateway/ca.pem")
 	}
 	var argv []string
 	if !*printOnly && graphical {

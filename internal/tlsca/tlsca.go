@@ -1,8 +1,11 @@
 // Package tlsca keeps the local certificate authority (CA) of the web
-// interface and signs the server certificate for the loopback names.
+// interface and signs the server certificate for the loopback names, or,
+// for the gateway (ADR-019), for the names of the host.
 //
-// The CA can sign only for localhost, 127.0.0.0/8, and ::1 (name
-// constraints), so a stolen CA key cannot sign for a real site. The user
+// The CA of a daemon can sign only for localhost, 127.0.0.0/8, and ::1
+// (name constraints), so a stolen CA key cannot sign for a real site. The
+// CA of the gateway can sign only for the names and addresses of the host
+// at its creation. The user
 // trusts the CA one time. The server key lives only in memory and changes
 // at each start.
 package tlsca
@@ -24,6 +27,8 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"slices"
+	"strings"
 	"sync"
 	"time"
 
@@ -42,19 +47,93 @@ type CA struct {
 	cert *x509.Certificate
 	key  *ecdsa.PrivateKey
 
+	// The names of the server certificate.
+	dns []string
+	ips []net.IP
+
 	mu   sync.Mutex
 	leaf *tls.Certificate
+}
+
+var loopback = []*net.IPNet{
+	{IP: net.IPv4(127, 0, 0, 0).To4(), Mask: net.CIDRMask(8, 32)},
+	{IP: net.IPv6loopback, Mask: net.CIDRMask(128, 128)},
 }
 
 // Load reads the CA from dir, or makes a new one if dir has neither file.
 // If only one file exists, or a file is not valid, it returns an error and
 // changes nothing.
 func Load(dir string) (*CA, error) {
+	ca, err := load(dir, "jad local CA", []string{"localhost"}, loopback)
+	if err != nil {
+		return nil, err
+	}
+	ca.dns, ca.ips = []string{"localhost"}, []net.IP{net.IPv4(127, 0, 0, 1), net.IPv6loopback}
+	return ca, nil
+}
+
+// LoadFor reads the CA of the gateway from dir, or makes a new one that can
+// sign only for dns, ips, and the loopback names. The server certificate
+// gets each name of dns and ips that the CA can sign for. LoadFor returns
+// the other names, which a CA of an earlier start does not permit.
+func LoadFor(dir string, dns []string, ips []net.IP) (*CA, []string, error) {
+	ranges := slices.Clone(loopback)
+	for _, ip := range ips {
+		bits := 128
+		if ip.To4() != nil {
+			ip, bits = ip.To4(), 32
+		}
+		ranges = append(ranges, &net.IPNet{IP: ip, Mask: net.CIDRMask(bits, bits)})
+	}
+	ca, err := load(dir, "jad gateway CA", append([]string{"localhost"}, dns...), ranges)
+	if err != nil {
+		return nil, nil, err
+	}
+	var dropped []string
+	for _, d := range append([]string{"localhost"}, dns...) {
+		if ca.permitsDNS(d) && !slices.Contains(ca.dns, d) {
+			ca.dns = append(ca.dns, d)
+		} else if !ca.permitsDNS(d) {
+			dropped = append(dropped, d)
+		}
+	}
+	for _, ip := range append([]net.IP{net.IPv4(127, 0, 0, 1), net.IPv6loopback}, ips...) {
+		if slices.ContainsFunc(ca.ips, ip.Equal) {
+			continue
+		}
+		if ca.permitsIP(ip) {
+			ca.ips = append(ca.ips, ip)
+		} else {
+			dropped = append(dropped, ip.String())
+		}
+	}
+	return ca, dropped, nil
+}
+
+func (ca *CA) permitsDNS(name string) bool {
+	for _, d := range ca.cert.PermittedDNSDomains {
+		if strings.EqualFold(name, d) || strings.HasSuffix(strings.ToLower(name), "."+strings.ToLower(d)) {
+			return true
+		}
+	}
+	return false
+}
+
+func (ca *CA) permitsIP(ip net.IP) bool {
+	for _, r := range ca.cert.PermittedIPRanges {
+		if r.Contains(ip) {
+			return true
+		}
+	}
+	return false
+}
+
+func load(dir, cn string, dns []string, ranges []*net.IPNet) (*CA, error) {
 	cb, cerr := os.ReadFile(filepath.Join(dir, "ca.pem"))
 	kb, kerr := os.ReadFile(filepath.Join(dir, "ca-key.pem"))
 	switch {
 	case errors.Is(cerr, fs.ErrNotExist) && errors.Is(kerr, fs.ErrNotExist):
-		return create(dir)
+		return create(dir, cn, dns, ranges)
 	case cerr != nil:
 		return nil, cerr
 	case kerr != nil:
@@ -84,7 +163,7 @@ func Load(dir string) (*CA, error) {
 	return &CA{dir: dir, cert: cert, key: key}, nil
 }
 
-func create(dir string) (*CA, error) {
+func create(dir, cn string, dns []string, ranges []*net.IPNet) (*CA, error) {
 	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 	if err != nil {
 		return nil, err
@@ -92,7 +171,7 @@ func create(dir string) (*CA, error) {
 	now := time.Now()
 	tmpl := &x509.Certificate{
 		SerialNumber:                serial(),
-		Subject:                     pkix.Name{CommonName: "jad local CA", Organization: []string{"jad"}},
+		Subject:                     pkix.Name{CommonName: cn, Organization: []string{"jad"}},
 		NotBefore:                   now.Add(-time.Hour),
 		NotAfter:                    now.Add(caValidity),
 		IsCA:                        true,
@@ -100,11 +179,8 @@ func create(dir string) (*CA, error) {
 		MaxPathLenZero:              true,
 		KeyUsage:                    x509.KeyUsageCertSign | x509.KeyUsageCRLSign,
 		PermittedDNSDomainsCritical: true,
-		PermittedDNSDomains:         []string{"localhost"},
-		PermittedIPRanges: []*net.IPNet{
-			{IP: net.IPv4(127, 0, 0, 0).To4(), Mask: net.CIDRMask(8, 32)},
-			{IP: net.IPv6loopback, Mask: net.CIDRMask(128, 128)},
-		},
+		PermittedDNSDomains:         dns,
+		PermittedIPRanges:           ranges,
 	}
 	der, err := x509.CreateCertificate(rand.Reader, tmpl, tmpl, &key.PublicKey, key)
 	if err != nil {
@@ -173,13 +249,13 @@ func (ca *CA) serverCert(now time.Time) (*tls.Certificate, error) {
 	}
 	tmpl := &x509.Certificate{
 		SerialNumber: serial(),
-		Subject:      pkix.Name{CommonName: "localhost"},
+		Subject:      pkix.Name{CommonName: ca.dns[0]},
 		NotBefore:    now.Add(-time.Hour),
 		NotAfter:     notAfter,
 		KeyUsage:     x509.KeyUsageDigitalSignature,
 		ExtKeyUsage:  []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth},
-		DNSNames:     []string{"localhost"},
-		IPAddresses:  []net.IP{net.IPv4(127, 0, 0, 1), net.IPv6loopback},
+		DNSNames:     ca.dns,
+		IPAddresses:  ca.ips,
 	}
 	der, err := x509.CreateCertificate(rand.Reader, tmpl, ca.cert, &key.PublicKey, ca.key)
 	if err != nil {

@@ -144,3 +144,19 @@ func TestPreviewDoc(t *testing.T) {
 		t.Error("a text pushed out a file token")
 	}
 }
+
+func TestLinkedPermitsTheGatewayHost(t *testing.T) {
+	tk := NewTokens()
+	tok, _ := tk.Issue("r1")
+	h := Handler(Options{Tokens: tk, Files: files{"r1/README.md": "# hi"}, Linked: true})
+	res, body := get(t, h, "host.example:7434", "/"+tok+"/README.md")
+	if res.StatusCode != http.StatusOK || !strings.Contains(body, "<h1>hi</h1>") {
+		t.Fatalf("status %d body %q", res.StatusCode, body)
+	}
+	if csp := res.Header.Get("Content-Security-Policy"); !strings.Contains(csp, "frame-ancestors https://host.example:7433") {
+		t.Errorf("CSP %q", csp)
+	}
+	if res, _ := get(t, h, "host.example", "/"+tok+"/README.md"); res.StatusCode != http.StatusMisdirectedRequest {
+		t.Errorf("a host with no port: status %d", res.StatusCode)
+	}
+}

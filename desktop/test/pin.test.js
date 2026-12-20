@@ -35,3 +35,7 @@ test("keep the web interface in the app and open other links outside", () => {
   assert.equal(external("file:///etc/passwd"), false);
   assert.equal(external("javascript:alert(1)"), false);
 });
+
+test("leave a certificate of the administrator to the system trust store", () => {
+  assert.equal(verdict("localhost", leaf, ""), -3);
+});

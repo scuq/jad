@@ -17,6 +17,7 @@ import (
 
 	"github.com/scuq/jad/internal/auth"
 	"github.com/scuq/jad/internal/daemon"
+	"github.com/scuq/jad/internal/gateway"
 	"github.com/scuq/jad/internal/pam"
 	"github.com/scuq/jad/internal/paths"
 	"github.com/scuq/jad/internal/podman"
@@ -111,6 +112,12 @@ func cmdDaemon(args []string) int {
 	if err := d.Reconcile(ctx); err != nil {
 		log.Error("reconcile", "err", err)
 	}
+	audit := func(actor string) func(string, map[string]any, error) {
+		return func(action string, detail map[string]any, err error) { d.Record(actor, action, "", detail, err) }
+	}
+	if runtime.GOOS == "linux" && gateway.Enabled() && !flagSet(fs, "listen") {
+		return linkedDaemon(ctx, stop, d, hub, ln, p, log, audit)
+	}
 	wln, err := net.Listen("tcp", addr.String())
 	if err != nil {
 		d.Close()
@@ -144,9 +151,6 @@ func cmdDaemon(args []string) int {
 		}
 	}()
 	sessions := auth.NewStore()
-	audit := func(actor string) func(string, map[string]any, error) {
-		return func(action string, detail map[string]any, err error) { d.Record(actor, action, "", detail, err) }
-	}
 	wsrv := &http.Server{
 		Handler: web.New(web.Options{
 			Daemon: d, Hub: hub, Sessions: sessions, Limiter: auth.NewLimiter(),
@@ -166,18 +170,7 @@ func cmdDaemon(args []string) int {
 		}
 	}()
 	go hub.Run(ctx)
-	go func() {
-		t := time.NewTicker(refreshInterval)
-		defer t.Stop()
-		for {
-			select {
-			case <-ctx.Done():
-				return
-			case <-t.C:
-				hub.Changed(daemon.TopicRepos)
-			}
-		}
-	}()
+	go refresh(ctx, hub)
 
 	ctl := http.NewServeMux()
 	ctl.Handle("/", d.Handler())
@@ -203,6 +196,61 @@ func cmdDaemon(args []string) int {
 	_ = psrv.Shutdown(sctx)
 	_ = srv.Shutdown(sctx)
 	// The containers keep running. Their guests connect to the next daemon.
+	d.Close()
+	log.Info("jad daemon stopped")
+	return 0
+}
+
+// refresh sends the repo list again each refreshInterval, because a
+// container can stop without the daemon.
+func refresh(ctx context.Context, hub *realtime.Hub) {
+	t := time.NewTicker(refreshInterval)
+	defer t.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+			hub.Changed(daemon.TopicRepos)
+		}
+	}
+}
+
+// linkedDaemon runs the daemon in the gateway mode (ADR-019): it opens no
+// TCP port and serves the web interface and the previews over its link to
+// the gateway.
+func linkedDaemon(ctx context.Context, stop func(), d *daemon.Daemon, hub *realtime.Hub, ln net.Listener,
+	p paths.Paths, log *slog.Logger, audit func(string) func(string, map[string]any, error)) int {
+	ui := web.Linked(web.Options{Daemon: d, Hub: hub, Log: log, Audit: audit("web")})
+	pv := preview.Handler(preview.Options{Tokens: d.Previews(), Files: d, Log: log, Linked: true})
+	link := &gateway.Link{Path: gateway.LinkSocket, Log: log,
+		Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if r.Header.Get("X-Jad-Preview") != "" {
+				pv.ServeHTTP(w, r)
+				return
+			}
+			ui.ServeHTTP(w, r)
+		})}
+	go link.Run(ctx)
+	go hub.Run(ctx)
+	go refresh(ctx, hub)
+	ctl := http.NewServeMux()
+	ctl.Handle("/", d.Handler())
+	ctl.Handle("POST /v1/login-ticket", link.TicketHandler(audit("user")))
+	srv := &http.Server{Handler: ctl, ReadHeaderTimeout: 5 * time.Second}
+	go func() {
+		if err := srv.Serve(ln); err != nil && !errors.Is(err, http.ErrServerClosed) {
+			log.Error("control socket", "err", err)
+			stop()
+		}
+	}()
+	_ = daemon.Notify("READY=1")
+	log.Info("jad daemon runs in the gateway mode", "socket", p.DaemonSocket(), "link", gateway.LinkSocket)
+	<-ctx.Done()
+	_ = daemon.Notify("STOPPING=1")
+	sctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	_ = srv.Shutdown(sctx)
 	d.Close()
 	log.Info("jad daemon stopped")
 	return 0
