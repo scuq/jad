@@ -759,7 +759,7 @@ It has three parts:
 - The daemon of each user in the group `jad-users` connects to the gateway through the socket `/run/jad/link.sock`. The gateway gets the user ID of each link from the kernel. The daemon then listens on no TCP port.
 
 To install the gateway, run `sudo jad gateway install`.
-It adds the group `jad-users` and the system user `jad-gateway`, copies `jad` to `/usr/local/bin/jad`, and writes `/etc/jad/gateway.json`, `/etc/pam.d/jad`, and the system units.
+It adds the group `jad-users` and the system user `jad-gateway`, copies `jad` to `/usr/local/bin/jad` unless it runs from the Debian package, and writes `/etc/jad/gateway.json`, `/etc/pam.d/jad`, and the system units.
 Then do these steps:
 
 1. Add each user to the group: `sudo usermod -aG jad-users USER`.
@@ -1022,6 +1022,21 @@ $ jad session ~/src/example shell
 session 1 (shell) started
 ```
 
+Install jad from the apt repository on Debian or Ubuntu, amd64 or arm64 (ADR-020).
+The repository is at `https://scuq.github.io/jad`, and each release updates it.
+The signing key has the fingerprint `6FFA71EFF8CEB5C5D88147E9175AD59699150889`.
+The package installs `/usr/bin/jad` and no desktop app.
+Each user then runs `jad install --now`:
+
+```console
+$ sudo curl -fsSLo /usr/share/keyrings/jad.asc https://scuq.github.io/jad/jad.asc
+$ printf '%s\n' 'Types: deb' 'URIs: https://scuq.github.io/jad' 'Suites: stable' \
+    'Components: main' 'Signed-By: /usr/share/keyrings/jad.asc' |
+    sudo tee /etc/apt/sources.list.d/jad.sources
+$ sudo apt update && sudo apt install jad
+$ jad install --now
+```
+
 Add the PostgreSQL client to the image of all repos:
 
 ```console
@@ -1089,7 +1104,7 @@ $ printf 'auth required pam_unix.so\naccount required pam_unix.so\n' | sudo tee 
 - Without linger, a logout stops the containers. `jad doctor` shows the setting.
 - macOS has no container repos and no password login (ADR-015).
 - Without linger, the end of the last session of a user stops the user manager and the daemon. This also applies after a login through the gateway. `jad install` turns linger on.
-- The system units of the gateway run `/usr/local/bin/jad`. After an upgrade of jad, run `sudo jad gateway install` again.
+- The system units of the gateway run `/usr/bin/jad` of the Debian package, or else a copy in `/usr/local/bin/jad`. After an upgrade of jad, run `sudo jad gateway install` again.
 - With `/etc/jad/gateway.json`, a daemon that runs `daemon` without `--listen` listens on no TCP port. If the gateway does not run, use the workbench through the gateway only after it starts again.
 - In WSL2, the containers stop when WSL stops the distribution. Keep a terminal of the distribution open while the agents work.
 - On macOS, the launchd jobs run in the graphical login session. Without a login at the screen, as with SSH only, `start` of a host repo fails.

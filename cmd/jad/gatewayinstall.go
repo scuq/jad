@@ -8,6 +8,7 @@ import (
 	"os/user"
 	"path/filepath"
 	"runtime"
+	"strings"
 
 	"github.com/scuq/jad/internal/fsutil"
 	"github.com/scuq/jad/internal/gateway"
@@ -16,6 +17,10 @@ import (
 // gatewayBin is the copy of jad that the system units run. It belongs to
 // root, so the gateway user cannot change the program of the root helper.
 const gatewayBin = "/usr/local/bin/jad"
+
+// packageBin is the binary of the Debian package (ADR-020). dpkg installs
+// it as root, so the units run it in place.
+const packageBin = "/usr/bin/jad"
 
 const gatewayUnit = `[Unit]
 Description=jad gateway: the network login of jad
@@ -27,7 +32,7 @@ Wants=network-online.target jad-login.socket
 Type=notify
 User=jad-gateway
 Group=jad-gateway
-ExecStart=/usr/local/bin/jad gateway
+ExecStart=BIN gateway
 ExecReload=/bin/kill -HUP $MAINPID
 Restart=on-failure
 RestartSec=5
@@ -82,7 +87,7 @@ Description=jad login helper: PAM for the jad gateway
 Requires=jad-login.socket
 
 [Service]
-ExecStart=/usr/local/bin/jad login-helper
+ExecStart=BIN login-helper
 PrivateNetwork=yes
 PrivateTmp=yes
 PrivateDevices=yes
@@ -136,7 +141,10 @@ func cmdGatewayInstall(args []string) int {
 		}
 		fmt.Println("added the system user", gateway.User)
 	}
-	if exe != gatewayBin {
+	bin := gatewayBin
+	if exe == packageBin {
+		bin = packageBin
+	} else if exe != gatewayBin {
 		b, err := os.ReadFile(exe)
 		if err != nil {
 			return fail("%v", err)
@@ -167,9 +175,9 @@ func cmdGatewayInstall(args []string) int {
 		fmt.Println("wrote /etc/pam.d/jad")
 	}
 	units := map[string]string{
-		"jad-gateway.service": gatewayUnit,
+		"jad-gateway.service": strings.ReplaceAll(gatewayUnit, "BIN", bin),
 		"jad-login.socket":    loginSocketUnit,
-		"jad-login.service":   loginServiceUnit,
+		"jad-login.service":   strings.ReplaceAll(loginServiceUnit, "BIN", bin),
 	}
 	for name, text := range units {
 		if err := fsutil.WriteAtomic(filepath.Join("/etc/systemd/system", name), []byte(text), 0o644); err != nil {

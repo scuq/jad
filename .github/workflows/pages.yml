@@ -1,0 +1,69 @@
+# Publishes the signed apt repository and the landing page on GitHub Pages
+# (ADR-020). It runs after each successful release, on the default branch,
+# and by hand. The site holds the packages of the latest release only.
+name: pages
+
+on:
+  workflow_run:
+    workflows: [release]
+    types: [completed]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install the tools
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq apt-utils
+      - name: Download the latest release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir rel && cd rel
+          tag=$(gh release view --repo "$GITHUB_REPOSITORY" --json tagName -q .tagName)
+          gh release download "$tag" --repo "$GITHUB_REPOSITORY" -p 'jad-linux-*' -p SHA256SUMS
+          grep -E ' jad-linux-(amd64|arm64)$' SHA256SUMS | sha256sum -c
+          echo "VERSION=${tag#v}" >>"$GITHUB_ENV"
+      - name: Build the packages
+        run: |
+          for arch in amd64 arm64; do
+            packaging/deb/build.sh "$VERSION" "$arch" "rel/jad-linux-$arch" debs
+          done
+      - name: Build and sign the repository
+        env:
+          APT_SIGNING_KEY: ${{ secrets.APT_SIGNING_KEY }}
+        run: |
+          export GNUPGHOME=$(mktemp -d)
+          printf '%s\n' "$APT_SIGNING_KEY" | gpg --batch --quiet --import
+          fpr=$(gpg --batch --with-colons --list-secret-keys | awk -F: '/^fpr/ {print $10; exit}')
+          # The key in the secret must be the key that the repository publishes.
+          gpg --batch --with-colons --show-keys packaging/apt/jad.asc | grep -q "^fpr:*$fpr:"
+          cp -r packaging/site site
+          packaging/apt/repo.sh site "$fpr" debs/*.deb
+          sed -i "s/VERSION/$VERSION/; s/FINGERPRINT/$fpr/" site/index.html
+          rm -rf "$GNUPGHOME"
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - id: deploy
+        uses: actions/deploy-pages@v4

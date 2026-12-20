@@ -6,6 +6,14 @@ Before 1.0.0, a minor version may break the command line, the state files, or th
 
 ## [Unreleased]
 
+### Added
+
+- Debian packages for amd64 and arm64 in a signed apt repository at `https://scuq.github.io/jad` (ADR-020). Each release updates the repository.
+
+### Changed
+
+- If `jad gateway install` runs from `/usr/bin/jad` of the Debian package, the system units run that binary, and it makes no copy in `/usr/local/bin`.
+
 ## [0.3.0] - 2026-12-20
 
 ### Added

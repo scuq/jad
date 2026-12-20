@@ -39,6 +39,11 @@ jobs:
           node-version: 22
       - run: make check
       - run: make build
+      - name: Debian package (ADR-020)
+        run: |
+          packaging/deb/build.sh 0.0.0 "$(dpkg --print-architecture)" jad /tmp/debs
+          dpkg -i /tmp/debs/jad_0.0.0_*.deb
+          /usr/bin/jad version
       - name: Build for macOS (ADR-015)
         run: GOOS=darwin GOARCH=arm64 make build CGO=0
       - name: Trust rules of the desktop app (ADR-018)
