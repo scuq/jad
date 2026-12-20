@@ -55,6 +55,9 @@ func (s *Server) startSession(p proto.SessionStart) (proto.SessionInfo, error) {
 		}
 	}
 	argv := p.Argv
+	if p.Kind == "shell" {
+		argv = shellArgv(argv)
+	}
 	var project map[string]mcpProject
 	if p.Kind == KindChat {
 		project = readMCPJSON(p.Dir)

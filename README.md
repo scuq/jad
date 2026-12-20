@@ -726,6 +726,9 @@ The choice stays: to change it, remove the repo and add it again.
 `start` runs the guest as the systemd user unit `jad-host-ID`.
 The terminals, the editor, the chat, git, search, the language servers, `creds`, and `request` work as in a container.
 Each session starts in the repo directory, with your real home directory and the `PATH` of your login shell.
+The guest reads that `PATH` from an interactive login shell, so a `PATH` line in `~/.zshrc` or `~/.bashrc` counts.
+It also adds `~/.local/bin`, `/usr/local/bin`, and on macOS `/opt/homebrew/bin`, if they exist.
+A shell session runs your login shell, for example zsh on macOS.
 The agents use your own logins and settings on the host.
 jad gives a host repo no stored login and writes no file into your home directory.
 `stop` stops the unit and all processes of the repo.

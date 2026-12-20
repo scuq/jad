@@ -6,6 +6,11 @@ Before 1.0.0, a minor version may break the command line, the state files, or th
 
 ## [Unreleased]
 
+### Fixed
+
+- A host repo did not find a command whose directory only `~/.zshrc` adds to `PATH`, such as `claude` of the native installer on macOS. The guest reads `PATH` from an interactive login shell now. Restart the repo after the upgrade.
+- A shell session of a host repo runs your login shell, not `bash`.
+
 ## [0.2.8] - 2026-12-20
 
 ### Fixed
