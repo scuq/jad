@@ -6,6 +6,8 @@ Before 1.0.0, a minor version may break the command line, the state files, or th
 
 ## [Unreleased]
 
+## [0.2.9] - 2026-12-20
+
 ### Fixed
 
 - A host repo did not find a command whose directory only `~/.zshrc` adds to `PATH`, such as `claude` of the native installer on macOS. The guest reads `PATH` from an interactive login shell now. Restart the repo after the upgrade.
@@ -173,7 +175,8 @@ The first release.
 - `aditor install --image` and `--linger`, and a doctor check for an image of an older recipe.
 - A local layer of the image in `~/.config/aditor/image/Containerfile`, and `aditor image init` for an example.
 
-[Unreleased]: https://github.com/scuq/jad/compare/v0.2.8...HEAD
+[Unreleased]: https://github.com/scuq/jad/compare/v0.2.9...HEAD
+[0.2.9]: https://github.com/scuq/jad/compare/v0.2.8...v0.2.9
 [0.2.8]: https://github.com/scuq/jad/compare/v0.2.7...v0.2.8
 [0.2.7]: https://github.com/scuq/jad/compare/v0.2.6...v0.2.7
 [0.2.6]: https://github.com/scuq/jad/compare/v0.2.5...v0.2.6
