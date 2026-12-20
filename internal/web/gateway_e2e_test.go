@@ -27,6 +27,9 @@ import (
 func TestGatewayEndToEnd(t *testing.T) {
 	e := newTest(t)
 	uid := os.Getuid()
+	if uid == 0 {
+		t.Skip("the gateway refuses root, and the CI build runs as root")
+	}
 	ctx, cancel := context.WithCancel(context.Background())
 	t.Cleanup(cancel)
 	log := slog.New(slog.DiscardHandler)
