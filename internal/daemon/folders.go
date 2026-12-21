@@ -41,21 +41,32 @@ func (d *Daemon) folderEnded(id string) {
 // /folders/NAME, also in a container that runs. If the mount fails, the
 // grant ends at once.
 func (d *Daemon) GrantFolder(ctx context.Context, id, path string, write bool, life string) (folder.Grant, error) {
-	if r, ok := d.reg.Get(id); !ok {
+	own, ok := d.reg.Get(id)
+	if !ok {
 		return folder.Grant{}, fmt.Errorf("repo %s: not found", id)
-	} else if r.Host {
+	} else if own.Host {
 		return folder.Grant{}, fmt.Errorf("%w: it reaches the folders of the host already", ErrHostRepo)
 	}
 	var repos []string
 	for _, r := range d.reg.List() {
 		repos = append(repos, r.Path)
 	}
-	real, err := d.folders.Check(path, repos)
+	// Another registered repo is permitted, read-only and with an end
+	// (ADR-022).
+	real, shared, err := d.folders.CheckShare(path, own.Path, repos)
+	if err == nil && shared != "" && write {
+		err = fmt.Errorf("%w: %s is in the repo %s, and a grant of another repo is read-only", folder.ErrRefused, real, shared)
+	}
 	if err != nil {
 		d.record("user", "folder.grant", id, map[string]any{"path": path}, err)
 		return folder.Grant{}, err
 	}
-	g, err := d.folders.Grant(id, real, write, life)
+	var g folder.Grant
+	if shared != "" {
+		g, err = d.folders.GrantShared(id, real, shared, life)
+	} else {
+		g, err = d.folders.Grant(id, real, write, life)
+	}
 	if err != nil {
 		return g, err
 	}

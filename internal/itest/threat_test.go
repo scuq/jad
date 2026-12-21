@@ -23,6 +23,7 @@ import (
 	"time"
 
 	"github.com/scuq/jad/internal/daemon"
+	"github.com/scuq/jad/internal/folder"
 	"github.com/scuq/jad/internal/paths"
 	"github.com/scuq/jad/internal/podman"
 )
@@ -410,6 +411,35 @@ except Exception as e:
 		}
 		if out, err := e.exec(t, 10*time.Second, "ls", "/folders/shared"); err == nil {
 			t.Fatalf("the folder stays after the revoke: %s", out)
+		}
+	})
+
+	t.Run("another repo shows read-only with an end, and never writable", func(t *testing.T) {
+		other := filepath.Join(e.home, "repo2")
+		if err := os.WriteFile(filepath.Join(other, "code.txt"), []byte("other\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := e.d.GrantFolder(ctx, e.id, other, true, "5m"); !errors.Is(err, folder.ErrRefused) {
+			t.Fatalf("a writable grant of another repo: %v", err)
+		}
+		if _, err := e.d.GrantFolder(ctx, e.id, other, false, "permanent"); !errors.Is(err, folder.ErrRefused) {
+			t.Fatalf("a permanent grant of another repo: %v", err)
+		}
+		g, err := e.d.GrantFolder(ctx, e.id, other, false, "5m")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if out, err := e.exec(t, 10*time.Second, "cat", "/folders/repo2/code.txt"); err != nil || out != "other\n" {
+			t.Fatalf("read: %q, %v", out, err)
+		}
+		if out, err := e.exec(t, 10*time.Second, "touch", "/folders/repo2/new"); err == nil {
+			t.Errorf("a write to the other repo worked: %s", out)
+		}
+		if err := e.d.Folders().Revoke(e.id, g.ID); err != nil {
+			t.Fatal(err)
+		}
+		if out, err := e.exec(t, 10*time.Second, "ls", "/folders/repo2"); err == nil {
+			t.Fatalf("the other repo stays after the revoke: %s", out)
 		}
 	})
 }

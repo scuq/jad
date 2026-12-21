@@ -77,7 +77,8 @@
 <div class="sec">
   <p class="muted">
     A folder grant shows a host folder in the container at <code>/folders/NAME</code>, also in a container that runs. A
-    process with an open file in the folder keeps it after the end of the grant.
+    process with an open file in the folder keeps it after the end of the grant. A folder of another repo is read-only
+    and has an end.
   </p>
   <section>
     <h3>Folders of {repo.name}</h3>
@@ -89,12 +90,12 @@
         {#each grants as g (g.id)}
           <tr>
             <td><code>/folders/{g.name}</code></td>
-            <td><code>{g.path}</code></td>
+            <td><code>{g.path}</code>{#if g.shared}<span class="tag" title="A registered repo: read-only, with an end">repo</span>{/if}</td>
             <td class:warn={g.write}>{g.write ? "read and write" : "read-only"}</td>
             <td class:warn={!g.until && !g.until_stop}>{endText(g, now)}</td>
             <td class="actions">
               <select bind:value={extendLife[g.id]} aria-label="New lifetime">
-                {#each lifetimes as l (l)}<option value={l} selected={l === "1h"}>{l}</option>{/each}
+                {#each lifetimes.filter((l) => !g.shared || l !== "permanent") as l (l)}<option value={l} selected={l === "1h"}>{l}</option>{/each}
               </select>
               <button onclick={() => extend(g)}>Extend</button>
               <button onclick={() => revoke(g)}>Revoke</button>
@@ -169,6 +170,14 @@
   }
   .ok {
     color: var(--success);
+  }
+  .tag {
+    margin-left: 6px;
+    padding: 0 5px;
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    color: var(--fg-muted);
+    font-size: 11px;
   }
   .warn {
     color: var(--attention);

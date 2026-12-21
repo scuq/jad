@@ -141,6 +141,8 @@ export interface FolderGrant {
   path: string;
   name: string;
   write?: boolean;
+  /** The directory of the registered repo that the grant shows, if any. */
+  shared?: string;
   until?: string;
   until_stop?: boolean;
   created: string;

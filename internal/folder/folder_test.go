@@ -57,6 +57,45 @@ func TestCheck(t *testing.T) {
 	}
 }
 
+func TestCheckShare(t *testing.T) {
+	home := t.TempDir()
+	for _, d := range []string{"a/src", "b/src", "data", "group/c"} {
+		_ = os.MkdirAll(filepath.Join(home, d), 0o700)
+	}
+	m := newManager(t, home, nil)
+	a, b := filepath.Join(home, "a"), filepath.Join(home, "b")
+	repos := []string{a, b, filepath.Join(home, "group/c")}
+
+	for path, want := range map[string]string{b: b, filepath.Join(b, "src"): b, filepath.Join(home, "data"): ""} {
+		real, shared, err := m.CheckShare(path, a, repos)
+		if err != nil || real != path || shared != want {
+			t.Errorf("CheckShare(%s) = %q, %q, %v", path, real, shared, err)
+		}
+	}
+	for _, p := range []string{a, filepath.Join(a, "src"), filepath.Join(home, "group"), home} {
+		if _, _, err := m.CheckShare(p, a, repos); !errors.Is(err, ErrRefused) {
+			t.Errorf("CheckShare(%s) = %v, want ErrRefused", p, err)
+		}
+	}
+}
+
+func TestGrantSharedHasAnEnd(t *testing.T) {
+	m := newManager(t, t.TempDir(), nil)
+	if _, err := m.GrantShared("r1", "/h/b", "/h/b", "permanent"); !errors.Is(err, ErrRefused) {
+		t.Fatalf("permanent: %v", err)
+	}
+	g, err := m.GrantShared("r1", "/h/b", "/h/b", "1h")
+	if err != nil || g.Write || g.Shared != "/h/b" || g.Until.IsZero() {
+		t.Fatalf("grant %+v, %v", g, err)
+	}
+	if _, err := m.Extend("r1", g.ID, "permanent"); !errors.Is(err, ErrRefused) {
+		t.Errorf("extend to permanent: %v", err)
+	}
+	if e, err := m.Extend("r1", g.ID, "stop"); err != nil || e.Shared != "/h/b" || !e.UntilStop {
+		t.Errorf("extend to stop: %+v, %v", e, err)
+	}
+}
+
 func TestNameAndGrant(t *testing.T) {
 	if n := Name("/home/a/.my dir;rm"); n != "my_dir_rm" {
 		t.Errorf("Name = %q", n)

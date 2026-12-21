@@ -98,7 +98,8 @@ host folders (the daemon must run):
   folder grant [--for LIFE] [--write] REPO DIR
                              show DIR, below the home directory, at
                              /folders/NAME in the container; read-only
-                             unless --write; LIFE is 1h by default
+                             unless --write; LIFE is 1h by default. DIR can
+                             be another repo: read-only, not permanent
   folder revoke REPO GRANT   end a folder grant now
   folder extend [--for LIFE] REPO GRANT
                              give a folder grant a new end

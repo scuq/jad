@@ -583,6 +583,40 @@ func TestFolderGrants(t *testing.T) {
 	}
 }
 
+func TestShareAnotherRepoReadOnlyWithAnEnd(t *testing.T) {
+	e := newEnv(t, os.Getpid())
+	ctx := context.Background()
+	a, _, err := e.d.AddRepo(e.repo)
+	if err != nil {
+		t.Fatal(err)
+	}
+	other := filepath.Join(e.p.Home, "other")
+	_ = os.MkdirAll(filepath.Join(other, "src"), 0o700)
+	if _, _, err := e.d.AddRepo(other); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.d.Start(ctx, a.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.d.GrantFolder(ctx, a.ID, other, true, "1h"); !errors.Is(err, folder.ErrRefused) {
+		t.Errorf("a writable grant of another repo: %v", err)
+	}
+	if _, err := e.d.GrantFolder(ctx, a.ID, other, false, "permanent"); !errors.Is(err, folder.ErrRefused) {
+		t.Errorf("a permanent grant of another repo: %v", err)
+	}
+	g, err := e.d.GrantFolder(ctx, a.ID, other, false, "1h")
+	if err != nil {
+		t.Fatal(err)
+	}
+	mp := filepath.Join(e.p.Folders(a.ID), "other")
+	if g.Shared != other || g.Write || !e.mt.M[mp].ReadOnly || e.mt.Src[mp] != other {
+		t.Fatalf("grant %+v, mounts %+v", g, e.mt.M)
+	}
+	if _, err := e.d.Folders().Extend(a.ID, g.ID, "permanent"); !errors.Is(err, folder.ErrRefused) {
+		t.Errorf("extend to permanent: %v", err)
+	}
+}
+
 func TestLanguageServerRelay(t *testing.T) {
 	bin := t.TempDir()
 	// A server that sends each message back.

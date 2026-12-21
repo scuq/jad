@@ -254,10 +254,17 @@ The audit log records each grant, refusal, revoke, and end.
 The daemon refuses a directory that:
 
 - Is not strictly below the home directory.
-- Is, is in, or holds the directory of a registered repo.
+- Is, or is in, the repo of the container itself, or holds the directory of a registered repo.
 - Is, is in, or holds `~/.ssh`, `~/.gnupg`, `~/.password-store`, `~/.aws`, `~/.kube`, `~/.docker`, `~/.config/containers`, `~/.config/systemd`, `~/.config/autostart`, `~/.local/share/containers`, `~/.local/share/keyrings`, `~/.claude`, `~/.codex`, `~/.agents`, or a directory of jad.
 
 The daemon resolves symlinks before the checks.
+
+A grant can name the directory of another registered repo, or a directory in it (ADR-022).
+Such a grant is always read-only, and it always has an end: `5m`, `15m`, `1h`, or `stop`.
+The daemon refuses `--write` and `permanent` for it.
+During the grant, the agent of the container reads each file of the other repo, also `.git` and files with secrets.
+In the web interface, the Share button of a repo row makes these grants for the containers that you select.
+With "also reads the selected repos", it makes the grants in both directions.
 It mounts the directory through `podman unshare` in the mount namespace of rootless podman, so the host does not see the mount.
 The directory of the folder mounts of a repo is a shared mount there, and the container mounts it with `rslave` propagation.
 So a new grant shows in the container at once, with no restart.
@@ -845,6 +852,7 @@ The tests prove these claims:
 - In the `guarded` git mode, `.git/hooks` and `.git/config` are read-only, and git works.
 - A second process on `ctl.sock` is refused and recorded, and the guest stays connected.
 - A read-only folder grant cannot be changed, and its revoke removes the folder.
+- A grant of another repo is read-only and has an end. The daemon refuses a writable or a permanent one.
 
 ## Options
 
@@ -912,7 +920,7 @@ The tests prove these claims:
 : With `rm`, also remove the home volume and the scratch directory of the repo. The repo directory stays.
 
 `--write`
-: With `folder grant`, let the container change the folder. Without it, the folder is read-only.
+: With `folder grant`, let the container change the folder. Without it, the folder is read-only. The daemon refuses `--write` for a directory of another repo.
 
 ## Exit status
 

@@ -913,6 +913,9 @@ func (d *Daemon) hGrantFolder(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, err)
 		return
 	}
+	if in.For == "" {
+		in.For = "1h"
+	}
 	ctx, cancel := opCtx(r)
 	defer cancel()
 	g, err := d.GrantFolder(ctx, id, in.Path, in.Write, in.For)

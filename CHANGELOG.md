@@ -8,6 +8,7 @@ Before 1.0.0, a minor version may break the command line, the state files, or th
 
 ### Added
 
+- A folder grant can show another registered repo in a container, read-only and with an end of `5m`, `15m`, `1h`, or `stop` (ADR-022). The Share button of a repo row makes these grants, in one or both directions.
 - The repo list has a filter for the name, the path, and the state of a repo. A repo that waits for your answer stays in the list.
 - Debian packages for amd64 and arm64 in a signed apt repository at `https://scuq.github.io/jad` (ADR-020). Each release updates the repository.
 

@@ -40,11 +40,14 @@ var (
 
 // Grant gives a repo one host folder.
 type Grant struct {
-	ID        string    `json:"id"`
-	Repo      string    `json:"repo"`
-	Path      string    `json:"path"` // on the host, with no symlink
-	Name      string    `json:"name"` // the directory below /folders
-	Write     bool      `json:"write,omitempty"`
+	ID    string `json:"id"`
+	Repo  string `json:"repo"`
+	Path  string `json:"path"` // on the host, with no symlink
+	Name  string `json:"name"` // the directory below /folders
+	Write bool   `json:"write,omitempty"`
+	// Shared is the directory of the registered repo that the grant shows,
+	// or empty. Such a grant is read-only and has an end (ADR-022).
+	Shared    string    `json:"shared,omitempty"`
 	Until     time.Time `json:"until,omitzero"` // zero for no time limit
 	UntilStop bool      `json:"until_stop,omitempty"`
 	Created   time.Time `json:"created"`
@@ -138,34 +141,59 @@ func (m *Manager) Close() {
 // must be a directory strictly below the home directory, must not be, be
 // in, or hold a denied directory, and must not be, be in, or hold a repo.
 func (m *Manager) Check(path string, repos []string) (string, error) {
+	real, _, err := m.check(path, "", repos, false)
+	return real, err
+}
+
+// CheckShare is Check for a grant to the repo with the directory own, with
+// one more permission: path can be the directory of another registered
+// repo, or a directory in it. CheckShare then returns the directory of
+// that repo as shared, and the grant must go through GrantShared.
+func (m *Manager) CheckShare(path, own string, repos []string) (real, shared string, err error) {
+	return m.check(path, own, repos, true)
+}
+
+func (m *Manager) check(path, own string, repos []string, share bool) (string, string, error) {
 	if path == "" || strings.ContainsAny(path, "\x00\n") || !filepath.IsAbs(path) {
-		return "", fmt.Errorf("%w: %q is not an absolute path", ErrRefused, path)
+		return "", "", fmt.Errorf("%w: %q is not an absolute path", ErrRefused, path)
 	}
 	real, err := filepath.EvalSymlinks(path)
 	if err != nil {
-		return "", fmt.Errorf("%w: %w", ErrRefused, err)
+		return "", "", fmt.Errorf("%w: %w", ErrRefused, err)
 	}
 	st, err := os.Stat(real)
 	if err != nil || !st.IsDir() {
-		return "", fmt.Errorf("%w: %s is not a directory", ErrRefused, path)
+		return "", "", fmt.Errorf("%w: %s is not a directory", ErrRefused, path)
 	}
 	home := resolve(m.opt.Home)
 	if !below(real, home) {
-		return "", fmt.Errorf("%w: %s is not below %s", ErrRefused, real, home)
+		return "", "", fmt.Errorf("%w: %s is not below %s", ErrRefused, real, home)
 	}
 	for _, d := range m.opt.Deny {
 		d = resolve(d)
 		if real == d || below(real, d) || below(d, real) {
-			return "", fmt.Errorf("%w: %s is, is in, or holds %s", ErrRefused, real, d)
+			return "", "", fmt.Errorf("%w: %s is, is in, or holds %s", ErrRefused, real, d)
 		}
+	}
+	shared := ""
+	if own != "" {
+		own = resolve(own)
 	}
 	for _, r := range repos {
 		r = resolve(r)
-		if real == r || below(real, r) || below(r, real) {
-			return "", fmt.Errorf("%w: %s is, is in, or holds the repo %s", ErrRefused, real, r)
+		switch {
+		case below(r, real):
+			return "", "", fmt.Errorf("%w: %s holds the repo %s", ErrRefused, real, r)
+		case real != r && !below(real, r):
+		case !share:
+			return "", "", fmt.Errorf("%w: %s is or is in the repo %s", ErrRefused, real, r)
+		case r == own:
+			return "", "", fmt.Errorf("%w: %s is in the repo of this container, which is at /workspace", ErrRefused, real)
+		default:
+			shared = r
 		}
 	}
-	return real, nil
+	return real, shared, nil
 }
 
 // resolve returns p with its symlinks resolved, or p as it is if it does
@@ -216,6 +244,9 @@ func detail(g Grant) map[string]any {
 	if g.UntilStop {
 		d["until_stop"] = true
 	}
+	if g.Shared != "" {
+		d["shared_repo"] = g.Shared
+	}
 	return d
 }
 
@@ -254,6 +285,20 @@ func (m *Manager) Grants(repo string) []Grant {
 // A second grant of the same folder replaces the end and the access of the
 // first.
 func (m *Manager) Grant(repo, path string, write bool, life string) (Grant, error) {
+	return m.grant(repo, path, "", write, life)
+}
+
+// GrantShared gives repo a directory of another registered repo, whose
+// directory is shared. The grant is read-only and must have an end: the
+// lifetime "permanent" is refused.
+func (m *Manager) GrantShared(repo, path, shared, life string) (Grant, error) {
+	if life == "permanent" {
+		return Grant{}, fmt.Errorf("%w: a grant of another repo needs an end: 5m, 15m, 1h, or stop", ErrRefused)
+	}
+	return m.grant(repo, path, shared, false, life)
+}
+
+func (m *Manager) grant(repo, path, shared string, write bool, life string) (Grant, error) {
 	now := time.Now().UTC()
 	until, untilStop, err := lifetime.Parse(life, now)
 	if err != nil {
@@ -280,7 +325,7 @@ func (m *Manager) Grant(repo, path string, write bool, life string) (Grant, erro
 			g.Name = base + "-" + strconv.Itoa(i)
 		}
 	}
-	g.Write, g.Until, g.UntilStop = write, until, untilStop
+	g.Write, g.Until, g.UntilStop, g.Shared = write, until, untilStop, shared
 	m.gs[g.ID] = g
 	err = m.saveLocked()
 	m.scheduleLocked()
@@ -296,6 +341,9 @@ func (m *Manager) Extend(repo, id, life string) (Grant, error) {
 	m.mu.Unlock()
 	if !ok || g.Repo != repo {
 		return Grant{}, ErrNoGrant
+	}
+	if g.Shared != "" {
+		return m.GrantShared(repo, g.Path, g.Shared, life)
 	}
 	return m.Grant(repo, g.Path, g.Write, life)
 }

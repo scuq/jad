@@ -67,7 +67,8 @@ It can read the key file, the state, and the audit log, and it can use `daemon.s
 |---|---|---|
 | The file API leaves `/work` | `os.Root` refuses `..`, absolute paths, and symlinks that lead out | `the file API refuses paths out of the work directory` |
 | The agent plants a git hook that git on the host runs | The `guarded` git mode mounts `.git/hooks` and `.git/config` read-only. The file API never writes in `.git` | `guarded git mode keeps hooks and config read-only` |
-| A folder grant reaches keys or the state of jad | The daemon resolves symlinks and refuses each folder that is, is in, or holds a denied directory or a repo | `TestCheck` in `internal/folder` |
+| A folder grant reaches keys or the state of jad | The daemon resolves symlinks and refuses each folder that is, is in, or holds a denied directory. It also refuses a folder that holds a repo or is in the repo of the container | `TestCheck` in `internal/folder` |
+| The agent of a repo changes another repo, or keeps access to it | A grant of another repo is read-only and has an end. The daemon refuses a writable or a permanent one (ADR-022) | `another repo shows read-only with an end, and never writable` |
 | A read-only folder grant becomes writable | The mount is read-only before it attaches, and the daemon checks the flag after each mount | `a read-only folder grant cannot be changed` |
 
 ### Web interface

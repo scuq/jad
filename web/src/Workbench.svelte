@@ -4,6 +4,8 @@
   import Confirm from "./Confirm.svelte";
   import { errorText, send } from "./lib/auth";
   import { filterItems } from "./lib/repofilter";
+  import ShareRepo from "./ShareRepo.svelte";
+  import Share2 from "@lucide/svelte/icons/share-2";
   import { Realtime } from "./lib/realtime";
   import { TermSocket } from "./lib/term";
   import { type EgressRequest, type Kind, kinds, type Repo, type SecretRequest, type SessionInfo } from "./lib/types";
@@ -77,6 +79,7 @@
   let notice = $state("");
   let busy = $state("");
   let confirmStop = $state<Repo | null>(null);
+  let sharing = $state<Repo | null>(null);
   let confirmRemove = $state<Repo | null>(null);
   let removeVolumes = $state(false);
   let adding = $state(false);
@@ -915,6 +918,9 @@
       </button>
       {#if !railMin}
         <span class="racts">
+          {#if repos.length > 1}
+            <button class="icon" title="Share the code of {r.name} with other containers, read-only and for a time" aria-label="Share {r.name}" onclick={() => (sharing = r)}><Share2 size={14} /></button>
+          {/if}
           {#if r.state === "running"}
             <button class="icon" disabled={busy !== ""} title={r.host ? `Stop ${r.name} on the host` : `Stop the container of ${r.name}`} aria-label="Stop {r.name}" onclick={() => (confirmStop = r)}><Square size={14} /></button>
           {:else}
@@ -1215,6 +1221,9 @@
   </footer>
 </div>
 
+{#if sharing}
+  <ShareRepo repo={sharing} {repos} onclose={() => (sharing = null)} />
+{/if}
 {#if confirmStop}
   {@const r = confirmStop}
   <Confirm
@@ -1510,7 +1519,7 @@
   .rrow.selected .repo,
   .rrow:hover .repo,
   .rrow:focus-within .repo {
-    padding-right: 64px;
+    padding-right: 92px;
   }
   .racts .icon {
     width: 26px;
