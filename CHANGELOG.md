@@ -6,6 +6,8 @@ Before 1.0.0, a minor version may break the command line, the state files, or th
 
 ## [Unreleased]
 
+## [0.3.3] - 2026-12-22
+
 ### Added
 
 - After an upgrade of jad, a window that stayed open shows "New version of jad: Reload" in the status bar. A click loads the new client. Before, the window kept the old client until a manual reload.
@@ -208,7 +210,8 @@ The first release.
 - `aditor install --image` and `--linger`, and a doctor check for an image of an older recipe.
 - A local layer of the image in `~/.config/aditor/image/Containerfile`, and `aditor image init` for an example.
 
-[Unreleased]: https://github.com/scuq/jad/compare/v0.3.2...HEAD
+[Unreleased]: https://github.com/scuq/jad/compare/v0.3.3...HEAD
+[0.3.3]: https://github.com/scuq/jad/compare/v0.3.2...v0.3.3
 [0.3.2]: https://github.com/scuq/jad/compare/v0.3.0...v0.3.2
 [0.3.0]: https://github.com/scuq/jad/compare/v0.2.9...v0.3.0
 [0.2.9]: https://github.com/scuq/jad/compare/v0.2.8...v0.2.9
