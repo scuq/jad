@@ -714,7 +714,7 @@ export function sessionLines(code: string, lang: string): SessionLine[] | null {
   const out: SessionLine[] = [];
   let open = false;
   for (const line of lines) {
-    const m = open ? null : re.exec(line);
+    const m: RegExpExecArray | null = open ? null : re.exec(line);
     const output: boolean = !open && !m;
     const prompt = m?.[1] ?? "";
     out.push({ prompt, text: line.slice(prompt.length), output });
