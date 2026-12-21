@@ -8,6 +8,7 @@ Before 1.0.0, a minor version may break the command line, the state files, or th
 
 ### Added
 
+- The repo list has a filter for the name, the path, and the state of a repo. A repo that waits for your answer stays in the list.
 - Debian packages for amd64 and arm64 in a signed apt repository at `https://scuq.github.io/jad` (ADR-020). Each release updates the repository.
 
 ### Changed

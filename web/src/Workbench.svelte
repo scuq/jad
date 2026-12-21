@@ -3,6 +3,7 @@
   import AddRepo from "./AddRepo.svelte";
   import Confirm from "./Confirm.svelte";
   import { errorText, send } from "./lib/auth";
+  import { filterItems } from "./lib/repofilter";
   import { Realtime } from "./lib/realtime";
   import { TermSocket } from "./lib/term";
   import { type EgressRequest, type Kind, kinds, type Repo, type SecretRequest, type SessionInfo } from "./lib/types";
@@ -143,6 +144,21 @@
   let brandShown = $derived(!appWindow || inOverlay);
 
   let railMin = $state(localStorage.getItem("jad.rail") === "min");
+  // The filter of the repo list. A repo that waits for an answer stays in
+  // the list with each filter.
+  let repoFilter = $state("");
+  const waits = (id: string): boolean =>
+    requests.some((q) => q.repo === id) || secretRequests.some((q) => q.repo === id);
+  let shownRepos = $derived(
+    railMin
+      ? repos
+      : filterItems(
+          repos,
+          repoFilter,
+          (r) => `${r.name} ${r.path} ${stateOf(r).text}${r.host ? " host" : ""}`,
+          (r) => waits(r.id),
+        ),
+  );
   function toggleRail(): void {
     railMin = !railMin;
     localStorage.setItem("jad.rail", railMin ? "min" : "full");
@@ -854,10 +870,31 @@
         {#if railMin}<ChevronsRight size={16} />{:else}<ChevronsLeft size={16} />{/if}
       </button>
     </div>
-    {#each repos as r (r.id)}
+    {#if !railMin && repos.length > 1}
+      <div class="railfilter">
+        <input
+          type="search"
+          placeholder="Filter repos"
+          aria-label="Filter the repo list by name, path, or state"
+          autocomplete="off"
+          spellcheck="false"
+          bind:value={repoFilter}
+          onkeydown={(e) => {
+            if (e.key === "Escape" && repoFilter !== "") {
+              e.stopPropagation();
+              repoFilter = "";
+            }
+          }}
+        />
+        {#if repoFilter.trim() !== ""}
+          <span class="count" aria-live="polite">{shownRepos.length} of {repos.length}</span>
+        {/if}
+      </div>
+    {/if}
+    {#each shownRepos as r (r.id)}
       {@const st = stateOf(r)}
       {@const n = agents(r.id)}
-      {@const asks = requests.some((q) => q.repo === r.id) || secretRequests.some((q) => q.repo === r.id)}
+      {@const asks = waits(r.id)}
       <div class="rrow" class:selected={r.id === selected}>
       <button class="repo" class:selected={r.id === selected} onclick={() => select(r.id)} title="{r.name}: {st.text}. {r.path}">
         <span class="ricon">
@@ -888,7 +925,13 @@
       {/if}
       </div>
     {:else}
-      {#if !railMin}<p class="muted pad">No repo is registered.</p>{/if}
+      {#if !railMin}
+        {#if repos.length === 0}
+          <p class="muted pad">No repo is registered.</p>
+        {:else}
+          <p class="muted pad">No repo matches the filter. <button class="link" onclick={() => (repoFilter = "")}>Clear</button></p>
+        {/if}
+      {/if}
     {/each}
     {#if railMin}
       <button class="icon addmin" title="Add repo" aria-label="Add repo" onclick={() => (adding = true)}><Plus size={16} /></button>
@@ -1383,6 +1426,40 @@
     font-weight: 600;
     letter-spacing: 0.08em;
     color: var(--fg-muted);
+  }
+  .railfilter {
+    display: flex;
+    align-items: center;
+    gap: var(--space-1);
+    flex: none;
+    padding: 0 var(--space-2) var(--space-1);
+  }
+  .railfilter input {
+    flex: 1;
+    min-width: 0;
+    height: 24px;
+    padding: 0 6px;
+    font: inherit;
+    font-size: 12px;
+    color: var(--fg);
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+  }
+  .railfilter .count {
+    flex: none;
+    font-size: 11px;
+    color: var(--fg-muted);
+    white-space: nowrap;
+  }
+  .link {
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--accent);
+    font: inherit;
+    cursor: pointer;
+    text-decoration: underline;
   }
   .railmin .railhead {
     justify-content: center;
