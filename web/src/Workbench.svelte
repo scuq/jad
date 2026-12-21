@@ -4,6 +4,7 @@
   import Confirm from "./Confirm.svelte";
   import { errorText, send } from "./lib/auth";
   import { filterItems } from "./lib/repofilter";
+  import { currentEntry, newBuild } from "./lib/update";
   import ShareRepo from "./ShareRepo.svelte";
   import Share2 from "@lucide/svelte/icons/share-2";
   import { Realtime } from "./lib/realtime";
@@ -39,6 +40,7 @@
   import Pencil from "@lucide/svelte/icons/pencil";
   import Play from "@lucide/svelte/icons/play";
   import Plus from "@lucide/svelte/icons/plus";
+  import RefreshCw from "@lucide/svelte/icons/refresh-cw";
   import Search from "@lucide/svelte/icons/search";
   import Settings from "@lucide/svelte/icons/settings";
   import Square from "@lucide/svelte/icons/square";
@@ -412,10 +414,23 @@
   let palette = $state<{ title: string; placeholder: string; items: Item[]; pick: (i: Item) => void } | null>(null);
   let searching = $state(false);
 
+  // The daemon of a new jad version serves a new client. A window that
+  // stays open keeps the old one, so the status bar offers a reload.
+  const entry = currentEntry();
+  let stale = $state(false);
+  async function checkBuild(): Promise<void> {
+    if (!stale && (await newBuild(entry))) {
+      stale = true;
+    }
+  }
+
   const rt = new Realtime(`wss://${location.host}/ws`, (up) => {
     eventsUp = up;
     if (!up) {
       void recheck();
+    } else {
+      // A new connection follows a restart of the daemon.
+      void checkBuild();
     }
   });
   const ts = new TermSocket(`wss://${location.host}/ws/term`, (up) => {
@@ -1207,6 +1222,11 @@
     <span class="muted">{Object.keys(sessions).reduce((n, id) => n + agents(id), 0)} sessions</span>
     {#if pending > 0}<span class="warn">{pending} pending</span>{/if}
     <span class="spacer"></span>
+    {#if stale}
+      <button class="update" title="This window runs the client of an older jad. Save your files, then reload." onclick={() => location.reload()}>
+        <RefreshCw size={13} /> New version of jad: Reload
+      </button>
+    {/if}
     {#if busy}<span class="muted">{busy}</span>{/if}
     {#if notice}<span class="error" role="alert">{notice}</span>{/if}
     {#if eventsUp && termUp}
@@ -1267,6 +1287,7 @@
 
 <svelte:window
   onkeydowncapture={onKey}
+  onfocus={() => void checkBuild()}
   onclick={(e) => {
     if (plusOpen && !(e.target instanceof Element && e.target.closest(".plus"))) {
       plusOpen = false;
@@ -1435,6 +1456,18 @@
     font-weight: 600;
     letter-spacing: 0.08em;
     color: var(--fg-muted);
+  }
+  .update {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 0 6px;
+    border: 1px solid var(--attention);
+    border-radius: 4px;
+    background: none;
+    color: var(--attention);
+    font: inherit;
+    cursor: pointer;
   }
   .railfilter {
     display: flex;

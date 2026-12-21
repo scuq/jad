@@ -6,6 +6,10 @@ Before 1.0.0, a minor version may break the command line, the state files, or th
 
 ## [Unreleased]
 
+### Added
+
+- After an upgrade of jad, a window that stayed open shows "New version of jad: Reload" in the status bar. A click loads the new client. Before, the window kept the old client until a manual reload.
+
 ## [0.3.2] - 2026-12-22
 
 Version 0.3.1 has a tag and no release: its build failed.
