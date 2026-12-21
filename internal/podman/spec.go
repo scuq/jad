@@ -59,6 +59,10 @@ func (s Spec) Argv() ([]string, error) {
 		"--network=none",
 		"--cap-drop=ALL",
 		"--security-opt=no-new-privileges",
+		// The mounts come from the home directory, with home labels. With
+		// the label of a container, SELinux refuses to run the guest
+		// binary and to read the repo (ADR-021).
+		"--security-opt=label=disable",
 		"--userns=" + UserNS,
 	}
 	if s.Hostname != "" {

@@ -138,6 +138,8 @@ A repo container gets these mounts:
 | `/usr/local/bin/jad-guest` | The guest binary | Read-only |
 
 The container runs with `--network=none`, `--cap-drop=ALL`, `no-new-privileges`, and a limit of 4096 processes.
+It runs with `label=disable`, so on a host with SELinux, such as RHEL or Fedora, the container has no SELinux confinement (ADR-021).
+The mounts come from your home directory, and SELinux does not let a container run or read files with those labels.
 
 The git mode of a repo sets what the container can change in `.git`:
 

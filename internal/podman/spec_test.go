@@ -23,7 +23,7 @@ func TestArgvHardening(t *testing.T) {
 	}
 	joined := strings.Join(argv, " ")
 	for _, want := range []string{
-		"--network=none", "--cap-drop=ALL", "--security-opt=no-new-privileges", "--userns=" + UserNS,
+		"--network=none", "--cap-drop=ALL", "--security-opt=no-new-privileges", "--security-opt=label=disable", "--userns=" + UserNS,
 		"type=bind,src=/run/user/1/jad/i/x,dst=/run/jad,ro",
 		"type=volume,src=jad-home-x,dst=/home/jad",
 		"--label io.jad.managed=true", "--entrypoint /g img run",
