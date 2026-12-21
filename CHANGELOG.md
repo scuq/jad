@@ -6,6 +6,8 @@ Before 1.0.0, a minor version may break the command line, the state files, or th
 
 ## [Unreleased]
 
+## [0.3.1] - 2026-12-22
+
 ### Added
 
 - A folder grant can show another registered repo in a container, read-only and with an end of `5m`, `15m`, `1h`, or `stop` (ADR-022). The Share button of a repo row makes these grants, in one or both directions.
@@ -200,7 +202,8 @@ The first release.
 - `aditor install --image` and `--linger`, and a doctor check for an image of an older recipe.
 - A local layer of the image in `~/.config/aditor/image/Containerfile`, and `aditor image init` for an example.
 
-[Unreleased]: https://github.com/scuq/jad/compare/v0.3.0...HEAD
+[Unreleased]: https://github.com/scuq/jad/compare/v0.3.1...HEAD
+[0.3.1]: https://github.com/scuq/jad/compare/v0.3.0...v0.3.1
 [0.3.0]: https://github.com/scuq/jad/compare/v0.2.9...v0.3.0
 [0.2.9]: https://github.com/scuq/jad/compare/v0.2.8...v0.2.9
 [0.2.8]: https://github.com/scuq/jad/compare/v0.2.7...v0.2.8
