@@ -6,7 +6,9 @@ Before 1.0.0, a minor version may break the command line, the state files, or th
 
 ## [Unreleased]
 
-## [0.3.1] - 2026-12-22
+## [0.3.2] - 2026-12-22
+
+Version 0.3.1 has a tag and no release: its build failed.
 
 ### Added
 
@@ -202,8 +204,8 @@ The first release.
 - `aditor install --image` and `--linger`, and a doctor check for an image of an older recipe.
 - A local layer of the image in `~/.config/aditor/image/Containerfile`, and `aditor image init` for an example.
 
-[Unreleased]: https://github.com/scuq/jad/compare/v0.3.1...HEAD
-[0.3.1]: https://github.com/scuq/jad/compare/v0.3.0...v0.3.1
+[Unreleased]: https://github.com/scuq/jad/compare/v0.3.2...HEAD
+[0.3.2]: https://github.com/scuq/jad/compare/v0.3.0...v0.3.2
 [0.3.0]: https://github.com/scuq/jad/compare/v0.2.9...v0.3.0
 [0.2.9]: https://github.com/scuq/jad/compare/v0.2.8...v0.2.9
 [0.2.8]: https://github.com/scuq/jad/compare/v0.2.7...v0.2.8
