@@ -672,3 +672,65 @@ export function highlight(code: string, lang: string): Token[] {
   }
   return out;
 }
+
+// Terminal sessions.
+
+/** One line of a terminal session: a prompt and a command, or output. */
+export interface SessionLine {
+  prompt: string;
+  text: string;
+  output: boolean;
+}
+
+const sessionLangs = new Set(["console", "shell-session", "sh-session", "terminal"]);
+const shellLangs = new Set(["sh", "bash", "zsh", "shell"]);
+
+// A prompt: "$ ", "# ", "% ", or "user@host:~$ ". "> " is not a prompt: it
+// starts the continuation of a quote, and Markdown quotes use it too.
+const consolePrompt = /^((?:[\w.-]+@[\w.-]+(?::[^\s$#%]*)?\s?)?[$#%] )/;
+// In a script, "# " starts a comment, so only "$ " is a prompt.
+const shellPrompt = /^(\$ )/;
+
+/**
+ * Returns the lines of a code block as a terminal session, or null if the
+ * block is no session. A console block is a session if one line has a
+ * prompt; a shell block, if its first line starts with "$ ". A line after
+ * a command that ends with a backslash continues that command.
+ */
+export function sessionLines(code: string, lang: string): SessionLine[] | null {
+  const l = lang.toLowerCase();
+  const lines = code.replace(/\n$/, "").split("\n");
+  let re: RegExp;
+  if (sessionLangs.has(l)) {
+    re = consolePrompt;
+  } else if (shellLangs.has(l) && shellPrompt.test(lines.find((x) => x.trim() !== "") ?? "")) {
+    re = shellPrompt;
+  } else {
+    return null;
+  }
+  if (!lines.some((x) => re.test(x))) {
+    return null;
+  }
+  const out: SessionLine[] = [];
+  let open = false;
+  for (const line of lines) {
+    const m = open ? null : re.exec(line);
+    if (open) {
+      out.push({ prompt: "", text: line, output: false });
+    } else if (m) {
+      out.push({ prompt: m[1] ?? "", text: line.slice(m[1]?.length ?? 0), output: false });
+    } else {
+      out.push({ prompt: "", text: line, output: true });
+    }
+    open = !out[out.length - 1]!.output && /\\$/.test(line);
+  }
+  return out;
+}
+
+/** Returns the commands of a session, without prompts and output: the text to copy. */
+export function sessionCommands(lines: SessionLine[]): string {
+  return lines
+    .filter((x) => !x.output)
+    .map((x) => x.text)
+    .join("\n");
+}

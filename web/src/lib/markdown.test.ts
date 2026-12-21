@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { fileRef, highlight, inlines, parseMarkdown, safeHref } from "./markdown";
+import { fileRef, highlight, inlines, parseMarkdown, safeHref, sessionCommands, sessionLines } from "./markdown";
 
 describe("parseMarkdown", () => {
   it("parses headings, paragraphs, lists, quotes, rules and code", () => {
@@ -158,5 +158,31 @@ describe("highlight", () => {
         .map((x) => x.v)
         .join(""),
     ).toBe(code);
+  });
+});
+
+describe("sessionLines", () => {
+  it("copies the commands without the prompts and the output", () => {
+    const code = "$ g=$(ls | head -1)\n$ podman run --rm \\\n    --mount x \\\n    img version\njad-guest v0.3.0\n# dnf install podman\n";
+    const s = sessionLines(code, "console");
+    expect(s?.map((x) => x.prompt)).toEqual(["$ ", "$ ", "", "", "", "# "]);
+    expect(s?.[4]?.output).toBe(true);
+    expect(sessionCommands(s ?? [])).toBe(
+      "g=$(ls | head -1)\npodman run --rm \\\n    --mount x \\\n    img version\ndnf install podman",
+    );
+  });
+  it("knows the prompt of user@host", () => {
+    const s = sessionLines("nis@rhel:~$ getenforce\nEnforcing", "console");
+    expect(s?.[0]).toEqual({ prompt: "nis@rhel:~$ ", text: "getenforce", output: false });
+    expect(s?.[1]?.output).toBe(true);
+  });
+  it("leaves a console block with no prompt and a script alone", () => {
+    expect(sessionLines("ls -l\nmake", "console")).toBeNull();
+    expect(sessionLines("# a comment\nls", "bash")).toBeNull();
+    expect(sessionLines("echo $ x", "ts")).toBeNull();
+  });
+  it("takes a shell block that starts with a prompt, but not # as a prompt", () => {
+    const s = sessionLines("$ ls\n# a comment", "sh");
+    expect(sessionCommands(s ?? [])).toBe("ls");
   });
 });
