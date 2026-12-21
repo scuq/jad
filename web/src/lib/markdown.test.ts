@@ -1,5 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { fileRef, highlight, inlines, parseMarkdown, safeHref, sessionCommands, sessionLines } from "./markdown";
+import {
+  fileRef,
+  highlight,
+  inlines,
+  parseMarkdown,
+  safeHref,
+  sessionCommands,
+  sessionLines,
+} from "./markdown";
 
 describe("parseMarkdown", () => {
   it("parses headings, paragraphs, lists, quotes, rules and code", () => {
@@ -163,7 +171,8 @@ describe("highlight", () => {
 
 describe("sessionLines", () => {
   it("copies the commands without the prompts and the output", () => {
-    const code = "$ g=$(ls | head -1)\n$ podman run --rm \\\n    --mount x \\\n    img version\njad-guest v0.3.0\n# dnf install podman\n";
+    const code =
+      "$ g=$(ls | head -1)\n$ podman run --rm \\\n    --mount x \\\n    img version\njad-guest v0.3.0\n# dnf install podman\n";
     const s = sessionLines(code, "console");
     expect(s?.map((x) => x.prompt)).toEqual(["$ ", "$ ", "", "", "", "# "]);
     expect(s?.[4]?.output).toBe(true);

@@ -715,14 +715,10 @@ export function sessionLines(code: string, lang: string): SessionLine[] | null {
   let open = false;
   for (const line of lines) {
     const m = open ? null : re.exec(line);
-    if (open) {
-      out.push({ prompt: "", text: line, output: false });
-    } else if (m) {
-      out.push({ prompt: m[1] ?? "", text: line.slice(m[1]?.length ?? 0), output: false });
-    } else {
-      out.push({ prompt: "", text: line, output: true });
-    }
-    open = !out[out.length - 1]!.output && /\\$/.test(line);
+    const output: boolean = !open && !m;
+    const prompt = m?.[1] ?? "";
+    out.push({ prompt, text: line.slice(prompt.length), output });
+    open = !output && /\\$/.test(line);
   }
   return out;
 }
