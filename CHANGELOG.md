@@ -16,6 +16,7 @@ Before 1.0.0, a minor version may break the command line, the state files, or th
 
 ### Fixed
 
+- In a narrow column, the actions of the empty editor spilled out of the column, and a chip of a repo row broke its text over two lines. The actions now shrink and drop their shortcuts, and a chip moves to the next line as a whole.
 - On a host with SELinux in enforcing mode, such as RHEL, each repo container exited at the start with "Permission denied". The containers now run with `--security-opt=label=disable` (ADR-021). Stop and start each repo after the upgrade.
 
 ## [0.3.0] - 2026-12-20

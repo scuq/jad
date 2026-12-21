@@ -962,8 +962,11 @@
     align-items: center;
     justify-content: center;
     gap: 16px;
+    padding: 0 8px;
+    overflow: hidden;
     background: var(--bg);
     pointer-events: none;
+    container-type: inline-size;
   }
   .empty > * {
     pointer-events: auto;
@@ -975,7 +978,7 @@
     display: flex;
     flex-direction: column;
     gap: 2px;
-    width: 260px;
+    width: min(300px, 100%);
   }
   .actions button {
     display: flex;
@@ -994,7 +997,23 @@
   }
   .actions button span:first-of-type {
     flex: 1;
+    min-width: 0;
+    overflow: hidden;
     text-align: left;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .actions button :global(svg),
+  .actions kbd,
+  .count {
+    flex-shrink: 0;
+  }
+  /* A narrow column keeps the names of the actions, not their keys. */
+  @container (max-width: 220px) {
+    .actions kbd,
+    .tip {
+      display: none;
+    }
   }
   .actions kbd,
   .count {
@@ -1010,6 +1029,7 @@
   }
   .tip {
     margin: 0;
+    text-align: center;
     font-size: 11px;
     color: var(--line-number);
   }

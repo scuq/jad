@@ -1512,11 +1512,17 @@
     text-overflow: ellipsis;
     white-space: nowrap;
   }
+  /* In a narrow rail, a whole chip moves to the next line; its text
+     never breaks. */
   .state {
     display: flex;
-    gap: 6px;
+    flex-wrap: wrap;
+    gap: 2px 6px;
     align-items: center;
     font-size: 12px;
+  }
+  .state > * {
+    white-space: nowrap;
   }
   .chip {
     padding: 0 5px;
