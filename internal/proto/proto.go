@@ -562,3 +562,30 @@ type HomeWrite struct {
 	Data      []byte `json:"data"`
 	IfMissing bool   `json:"if_missing,omitempty"` // keep a file that exists
 }
+
+// The port methods and events (ADR-023). The guest reports the TCP ports
+// that a process listens on in the container. For a forward, the daemon
+// gives a token, and the guest connects the port to the forward socket and
+// sends the token as the first line.
+const (
+	MPortList  = "port.list" // nothing -> []PortInfo
+	MPortDial  = "port.dial" // PortDial -> nothing, after the guest connected
+	TopicPorts = "ports"     // []PortInfo, after a change
+)
+
+// PortTokenLen is the length of the token of a PortDial: 16 random bytes in
+// hex.
+const PortTokenLen = 32
+
+// PortInfo is a TCP port that a process listens on in the container.
+type PortInfo struct {
+	Port    int    `json:"port"`
+	Addr    string `json:"addr"`              // the listen addresses, as 127.0.0.1,::
+	Process string `json:"process,omitempty"` // the command name of the process
+}
+
+// PortDial asks the guest to connect a port to the forward socket.
+type PortDial struct {
+	Port  int    `json:"port"`
+	Token string `json:"token"`
+}

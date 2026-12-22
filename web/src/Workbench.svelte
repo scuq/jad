@@ -53,6 +53,7 @@
   import Palette, { type Item } from "./Palette.svelte";
   import SearchDialog from "./SearchDialog.svelte";
   import FoldersPanel from "./FoldersPanel.svelte";
+  import PortsPanel from "./PortsPanel.svelte";
   import RepoSettings from "./RepoSettings.svelte";
   import SecretsPanel from "./SecretsPanel.svelte";
   import HousekeepingPanel from "./HousekeepingPanel.svelte";
@@ -87,7 +88,7 @@
   let adding = $state(false);
   let requests = $state<EgressRequest[]>([]);
   let secretRequests = $state<SecretRequest[]>([]);
-  const views = ["workspace", "terminals", "editor", "network", "secrets", "folders", "settings", "housekeeping"] as const;
+  const views = ["workspace", "terminals", "editor", "network", "secrets", "folders", "ports", "settings", "housekeeping"] as const;
   type View = (typeof views)[number];
   const savedView = localStorage.getItem("jad.view");
   let view = $state<View>(views.find((v) => v === savedView) ?? "workspace");
@@ -1019,7 +1020,7 @@
       {#if repo && editorShown && !(repo.state === "running" && repo.guest.connected)}
         <p class="muted pad">{repo.host ? "The editor reads the files through the guest on the host. Start the repo to edit." : "The editor reads the files through the container. Start the container to edit."}</p>
       {/if}
-      {#if repo?.host && (view === "network" || view === "folders" || view === "settings")}
+      {#if repo?.host && (view === "network" || view === "folders" || view === "ports" || view === "settings")}
         <div class="network">
           <div class="hostnote">
             <h3><ShieldAlert size={16} aria-hidden="true" /> Host repo: no sandbox</h3>
@@ -1028,6 +1029,8 @@
               <p>Its processes have the full network of the host. Network rules and requests do not apply.</p>
             {:else if view === "folders"}
               <p>Its processes reach all your files. Folder grants do not apply.</p>
+            {:else if view === "ports"}
+              <p>Its processes listen on the host. Open a dev server at <code>http://127.0.0.1:PORT</code> without a forward.</p>
             {:else}
               <p>The git mode, the host skills mount, the logins of jad and the home volume do not apply. The agents use your own logins and settings on the host.</p>
             {/if}
@@ -1041,6 +1044,9 @@
       {/if}
       {#if repo && !repo.host && view === "folders"}
         <div class="network"><FoldersPanel {rt} {repo} /></div>
+      {/if}
+      {#if repo && !repo.host && view === "ports"}
+        <div class="network"><PortsPanel {rt} {repo} /></div>
       {/if}
       {#if repo && !repo.host && view === "settings"}
         <div class="network"><RepoSettings {repo} /></div>

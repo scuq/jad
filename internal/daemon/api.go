@@ -82,6 +82,9 @@ func (d *Daemon) Handler() http.Handler {
 	mux.HandleFunc("POST /v1/repos/{id}/folders", d.hGrantFolder)
 	mux.HandleFunc("DELETE /v1/repos/{id}/folders/{grant}", d.hRevokeFolder)
 	mux.HandleFunc("POST /v1/repos/{id}/folders/{grant}/extend", d.hExtendFolder)
+	mux.HandleFunc("GET /v1/repos/{id}/ports", d.hPorts)
+	mux.HandleFunc("POST /v1/repos/{id}/ports", d.hAddForward)
+	mux.HandleFunc("DELETE /v1/repos/{id}/ports/{port}", d.hRemoveForward)
 	mux.HandleFunc("GET /v1/repos/{id}/files", d.hListFiles)
 	mux.HandleFunc("GET /v1/repos/{id}/file", d.hReadFile)
 	mux.HandleFunc("GET /v1/repos/{id}/files/all", d.hAllFiles)
@@ -145,7 +148,7 @@ func writeErr(w http.ResponseWriter, err error) {
 		code = http.StatusBadRequest
 	case errors.Is(err, egress.ErrNoRule), errors.Is(err, egress.ErrNoRequest),
 		errors.Is(err, secret.ErrNoSecret), errors.Is(err, secret.ErrNoGrant),
-		errors.Is(err, secret.ErrNoRequest), errors.Is(err, folder.ErrNoGrant):
+		errors.Is(err, secret.ErrNoRequest), errors.Is(err, folder.ErrNoGrant), errors.Is(err, ErrNoForward):
 		code = http.StatusNotFound
 	case errors.Is(err, ErrRunning), errors.Is(err, ErrNoGuest), errors.Is(err, ErrNoImage),
 		errors.Is(err, ErrNoLogin):
@@ -992,4 +995,43 @@ func (d *Daemon) hPreviewDoc(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusCreated, map[string]any{"token": tok, "until": until.UTC()})
+}
+
+func (d *Daemon) hPorts(w http.ResponseWriter, r *http.Request) {
+	st, err := d.Ports(r.Context(), r.PathValue("id"))
+	if err != nil {
+		writeErr(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, st)
+}
+
+func (d *Daemon) hAddForward(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		Port     int `json:"port"`
+		HostPort int `json:"host_port"`
+	}
+	if err := readJSON(r, &in); err != nil {
+		writeErr(w, err)
+		return
+	}
+	f, err := d.AddForward(r.Context(), r.PathValue("id"), in.Port, in.HostPort)
+	if err != nil {
+		writeErr(w, err)
+		return
+	}
+	writeJSON(w, http.StatusCreated, f)
+}
+
+func (d *Daemon) hRemoveForward(w http.ResponseWriter, r *http.Request) {
+	port, err := strconv.Atoi(r.PathValue("port"))
+	if err != nil {
+		writeErr(w, errBadPort)
+		return
+	}
+	if err := d.RemoveForward(r.PathValue("id"), port); err != nil {
+		writeErr(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
 }

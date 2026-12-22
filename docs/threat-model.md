@@ -48,6 +48,8 @@ It can read the key file, the state, and the audit log, and it can use `daemon.s
 |---|---|---|
 | The agent replaces a socket with a link to a socket of the host | `/run/jad` is a read-only mount, and the daemon is the listener | `the socket directory is read-only` |
 | The agent poses as the guest on `ctl.sock` | The daemon accepts only process 1 of the container, through `SO_PEERCRED`, and records each refusal. For a host repo, only the main process of its unit `jad-host-ID` | `a second process on ctl.sock is refused`, `TestHostRepo` |
+| The agent opens a port of the container to the host | A forward starts only with an action of the user. The daemon dials only a port with a forward, and `fwd.sock` takes only process 1 of the container (ADR-023) | `a port of the container reaches the host only through a forward of the user` |
+| A page of a dev server on the forward origin of the gateway uses the session | The API checks `Origin` on each change and each WebSocket. The gateway removes `__Host-jad` and `jad-fwd` from each request to the dev server and from each `Set-Cookie` of it | `TestGatewayForwards` in `internal/web` |
 | The guest sends bad data | Frames of at most 1 MiB, and all data is untrusted input of the daemon | Unit tests of `internal/proto` and `internal/daemon` |
 
 ### Secrets
@@ -94,6 +96,7 @@ It can read the key file, the state, and the audit log, and it can use `daemon.s
 - A process with a writable folder grant can replace a subdirectory with a symlink.
   A later grant of that subdirectory then follows the symlink.
 - A preview token works for each program that knows it, until it ends after one hour.
+- A port forward on `127.0.0.1` of the host has no login. Each process of the host can connect to it, also a process of another user.
 - An agent changes its own repo, also a Makefile or a script.
   A person or a tool can run that file later on the host.
 - The `read-write` git mode lets the agent plant hooks. Use it only for a repo whose hooks you check.

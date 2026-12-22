@@ -8,6 +8,7 @@ Before 1.0.0, a minor version may break the command line, the state files, or th
 
 ### Added
 
+- Port forwards (ADR-023): the Ports view of a repo lists the TCP ports that listen in its container. Forward gives such a port on `127.0.0.1` of the host. `jad port ls`, `jad port add`, and `jad port rm` do the same. On the gateway, a forward also opens on port 7435 after the login. A container that started before this version needs a restart.
 - On Linux, `install.sh` asks one time if it must install the network gateway, and installs it with `sudo`. `JAD_GATEWAY=1` or `0` answers without the question. Each run updates an installed gateway.
 
 ### Changed

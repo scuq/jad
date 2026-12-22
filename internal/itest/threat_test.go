@@ -369,6 +369,47 @@ except Exception as e:
 		}
 	})
 
+	t.Run("a port of the container reaches the host only through a forward of the user", func(t *testing.T) {
+		if out, err := exec.Command("podman", "exec", "-d", e.name, "python3", "-m", "http.server", "--bind", "127.0.0.1", "18080").CombinedOutput(); err != nil {
+			t.Fatalf("start the server: %v %s", err, out)
+		}
+		waitFor(t, "the guest reports port 18080", 15*time.Second, func() bool {
+			st, err := e.d.Ports(ctx, e.id)
+			for _, l := range st.Listening {
+				if err == nil && l.Port == 18080 {
+					return true
+				}
+			}
+			return false
+		})
+		// A process of the container cannot use the forward socket: only
+		// process 1, the guest, counts.
+		out, _ := e.exec(t, 10*time.Second, "python3", "-c",
+			"import socket;s=socket.socket(socket.AF_UNIX);s.connect('/run/jad/fwd.sock');s.sendall(b'0'*32+b'\\n')\ntry: print(repr(s.recv(10)))\nexcept ConnectionResetError: print('closed')")
+		if o := strings.TrimSpace(out); o != "b''" && o != "closed" {
+			t.Fatalf("fwd.sock answered a process of the container: %q", out)
+		}
+		f, err := e.d.AddForward(ctx, e.id, 18080, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		res, err := http.Get(f.URL)
+		if err != nil {
+			t.Fatalf("through the forward: %v", err)
+		}
+		_ = res.Body.Close()
+		if res.StatusCode != http.StatusOK {
+			t.Fatalf("through the forward: %s", res.Status)
+		}
+		if err := e.d.RemoveForward(e.id, 18080); err != nil {
+			t.Fatal(err)
+		}
+		if c, err := net.DialTimeout("tcp", fmt.Sprintf("127.0.0.1:%d", f.HostPort), time.Second); err == nil {
+			_ = c.Close()
+			t.Fatal("the host port listens after the end of the forward")
+		}
+	})
+
 	t.Run("a second process on ctl.sock is refused", func(t *testing.T) {
 		script := `import socket,struct,json
 s=socket.socket(socket.AF_UNIX)

@@ -75,6 +75,8 @@ func (d *Daemon) Snapshot(ctx context.Context, topic string) (any, error) {
 		return d.fileChanges(id), nil
 	case TopicFolders:
 		return d.folders.Grants(id), nil
+	case TopicPorts:
+		return d.Ports(ctx, id)
 	}
 	return nil, ErrBadTopic
 }

@@ -223,8 +223,13 @@ func linkedDaemon(ctx context.Context, stop func(), d *daemon.Daemon, hub *realt
 	p paths.Paths, log *slog.Logger, audit func(string) func(string, map[string]any, error)) int {
 	ui := web.Linked(web.Options{Daemon: d, Hub: hub, Log: log, Audit: audit("web")})
 	pv := preview.Handler(preview.Options{Tokens: d.Previews(), Files: d, Log: log, Linked: true})
+	fwd := d.ForwardHandler()
 	link := &gateway.Link{Path: gateway.LinkSocket, Log: log,
 		Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if r.Header.Get(web.ForwardHeader) != "" {
+				fwd.ServeHTTP(w, r)
+				return
+			}
 			if r.Header.Get("X-Jad-Preview") != "" {
 				pv.ServeHTTP(w, r)
 				return

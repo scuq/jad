@@ -123,6 +123,8 @@ type instance struct {
 	pid    int  // host process ID of process 1 of the container, or of the guest of a host repo
 	host   bool // a host repo: container is the name of its systemd unit (ADR-014)
 	client *guestclient.Client
+
+	ports portState
 }
 
 // New opens the state and writes the guest binary. It starts no container.
@@ -373,6 +375,12 @@ func (d *Daemon) attach(id, container string, pid int) (*instance, error) {
 		return nil, err
 	}
 	in = &instance{repo: id, container: container, dir: dir, ln: ln, egress: eln, req: rln, pid: pid}
+	if err := d.openFwd(in); err != nil {
+		_ = ln.Close()
+		_ = eln.Close()
+		_ = rln.Close()
+		return nil, err
+	}
 	d.mu.Lock()
 	d.inst[id] = in
 	d.mu.Unlock()
@@ -393,6 +401,7 @@ func (d *Daemon) detach(id string) {
 	_ = in.ln.Close()
 	_ = in.egress.Close()
 	_ = in.req.Close()
+	in.closePorts()
 	in.mu.Lock()
 	c := in.client
 	in.client = nil
@@ -517,6 +526,13 @@ func (h *handler) Event(ev proto.Event) {
 		var c proto.FsChange
 		if json.Unmarshal(ev.Data, &c) == nil {
 			h.d.fileChanged(h.repo, c)
+		}
+		return
+	}
+	if ev.Topic == proto.TopicPorts {
+		var list []proto.PortInfo
+		if json.Unmarshal(ev.Data, &list) == nil && list != nil {
+			h.d.portsEvent(h.repo, list)
 		}
 		return
 	}

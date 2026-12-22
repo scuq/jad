@@ -104,6 +104,15 @@ host folders (the daemon must run):
   folder extend [--for LIFE] REPO GRANT
                              give a folder grant a new end
 
+port forwards (the daemon must run):
+  port ls REPO               the ports that listen in the container, and
+                             their forwards
+  port add [--host-port N] REPO PORT
+                             give PORT of the container on 127.0.0.1 of the
+                             host, on the same port or a free one; on the
+                             gateway also on its forward origin, port 7435
+  port rm REPO PORT          end the forward and its connections
+
 git mode (the daemon must run):
   git-mode REPO MODE         set the access of the container to .git: read-only,
                              guarded (hooks and config read-only), or
@@ -152,6 +161,8 @@ func run(args []string) int {
 		return cmdLogin(args[1:])
 	case "folder":
 		return cmdFolder(args[1:])
+	case "port":
+		return cmdPort(args[1:])
 	case "git-mode":
 		return cmdGitMode(args[1:])
 	case "skills":

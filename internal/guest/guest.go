@@ -28,6 +28,7 @@ type Config struct {
 	CtlSocket    string // unix socket of the daemon for this instance
 	EgressSocket string // unix socket of the proxy of this instance
 	ReqSocket    string // unix socket for secrets and requests
+	FwdSocket    string // unix socket of the port forwards; empty for none
 	ProxyListen  string // TCP address in the container for the proxy; empty for none
 	WorkDir      string // the repo, for the file methods and the watch; empty for none
 	Home         string // the home directory, for the login files; empty for none
@@ -69,6 +70,7 @@ func DefaultConfig() Config {
 		CtlSocket:    "/run/jad/ctl.sock",
 		EgressSocket: "/run/jad/egress.sock",
 		ReqSocket:    "/run/jad/req.sock",
+		FwdSocket:    "/run/jad/fwd.sock",
 		ProxyListen:  "127.0.0.1:3128",
 		WorkDir:      "/work",
 		Home:         home,
@@ -128,6 +130,9 @@ func (s *Server) Run() error {
 	defer close(done)
 	if s.cfg.Home != "" {
 		go s.colorLoop(done)
+	}
+	if !s.cfg.HostMode {
+		go s.portLoop(done)
 	}
 	if s.root != nil {
 		go func() {
@@ -364,6 +369,14 @@ func (s *Server) call(method string, params json.RawMessage) (any, error) {
 			return nil, err
 		}
 		return nil, s.lspStop(p.ID)
+	case proto.MPortList:
+		return s.ports(), nil
+	case proto.MPortDial:
+		var p proto.PortDial
+		if err := json.Unmarshal(params, &p); err != nil {
+			return nil, err
+		}
+		return nil, s.dialPort(p)
 	case proto.MGitStatus:
 		return s.gitStatus()
 	case proto.MGitHead:

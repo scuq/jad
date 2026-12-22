@@ -93,6 +93,12 @@ To install or upgrade, run the install command in Examples.
 
 **jad** **folder** **revoke** | **extend** [**--for** *life*] *repo* *grant*
 
+**jad** **port** **ls** *repo*
+
+**jad** **port** **add** [**--host-port** *n*] *repo* *port*
+
+**jad** **port** **rm** *repo* *port*
+
 **jad** **git-mode** *repo* **read-only** | **guarded** | **read-write**
 
 **jad** **skills** *repo* **on** | **off**
@@ -604,6 +610,7 @@ Remove of a secret asks for a confirmation and names the repos with a grant or a
 The Folders view of a repo shows its folder grants, with extend and revoke.
 Choose a folder opens the folder dialog, and the grant takes the access and the lifetime of the view.
 The dialog shows the reason of a refusal.
+The Ports view of a repo lists the ports that listen in its container, and starts and stops their forwards.
 The Settings view sets the git mode of the repo.
 
 ### Desktop app
@@ -682,6 +689,32 @@ So the page runs no script, has no origin of its own, and loads images only from
 The CSP `frame-src` of the web interface permits only the preview origin, so a link in a preview cannot load another site into the frame.
 The plan preview of the chat uses a token of its own that shows only the plan text, with the same CSP.
 The daemon keeps at most 16 such texts of up to 256 KiB each, and each ends after one hour.
+
+### Port forwards
+
+A port forward gives a TCP port of a container on `127.0.0.1` of the host, as for a dev server on `127.0.0.1:18080` in the container (ADR-023).
+The container has no network, so the forward goes through the guest and the socket `fwd.sock` of the daemon.
+
+The guest reads the listening ports of the container every 2 seconds.
+The Ports view of a repo lists them, with the process and the listen addresses.
+Forward on a row starts a forward, and Stop ends it.
+The field under the list forwards a port that the list does not show.
+`jad port ls`, `jad port add`, and `jad port rm` do the same from the command line.
+No port gets a forward by itself.
+
+The daemon listens on the same port number of the host, or on a free port if that port is in use.
+`--host-port` sets the port of the host.
+A forward ends when you stop it, when the container stops, or when the daemon stops.
+The audit log records each start and end of a forward.
+
+On the gateway, a forward is also on the forward origin, port 7435.
+Open in the Ports view opens `https://HOST:7435/_jad/open/REPO/PORT`, after the login on port 7433.
+That path selects the forward, and the origin then serves it from `/`, so the paths of the dev server work.
+The origin shows one forward at a time in a browser.
+To show another forward, open it again from the Ports view.
+The gateway removes its session cookie from each request to the dev server, and sends the `Host` `localhost:PORT`.
+
+A host repo has no forwards, because its processes listen on the host.
 
 ### Customize the image
 
@@ -763,7 +796,7 @@ The network gateway lets each user of a Linux host log in to their own daemon fr
 The user logs in with a user name and a password.
 It has three parts:
 
-- `jad-gateway.service` runs `jad gateway` as the system user `jad-gateway`. It listens on `0.0.0.0:7433` for the workbench and on the next port for the previews.
+- `jad-gateway.service` runs `jad gateway` as the system user `jad-gateway`. It listens on `0.0.0.0:7433` for the workbench, on the next port for the previews, and on port 7435 for the port forwards.
 - `jad-login.socket` starts `jad login-helper` as root, with no network. Only the gateway can connect to its socket `/run/jad-login.sock`. The helper checks the password through PAM, with the service `jad`, and starts the daemon of the user.
 - The daemon of each user in the group `jad-users` connects to the gateway through the socket `/run/jad/link.sock`. The gateway gets the user ID of each link from the kernel. The daemon then listens on no TCP port.
 
@@ -804,6 +837,8 @@ To read a new certificate, run `systemctl reload jad-gateway`.
 
 The gateway refuses a request with a `Host` that is not a name or an address of the host, or of `hosts`.
 The previews of a user are at `https://HOST:7434/u/UID/`.
+The port forwards of a user are on `https://HOST:7435/`, with the session of the login.
+A firewall must let the three ports through.
 
 ### macOS
 
@@ -860,6 +895,7 @@ The tests prove these claims:
 - A second process on `ctl.sock` is refused and recorded, and the guest stays connected.
 - A read-only folder grant cannot be changed, and its revoke removes the folder.
 - A grant of another repo is read-only and has an end. The daemon refuses a writable or a permanent one.
+- A port of the container reaches the host only through a forward of the user, and a process in the container cannot use `fwd.sock`.
 
 ## Options
 
@@ -907,6 +943,9 @@ The tests prove these claims:
 
 `--for` *life*
 : With `egress allow`, `egress answer`, and `egress extend`, the lifetime of the rule. With `secret grant` and `secret extend`, the lifetime of the grant. The default is `15m`. With `folder grant` and `folder extend`, the lifetime of the folder grant. The default there is `1h`.
+
+`--host-port` *n*
+: With `port add`, the port on `127.0.0.1` of the host. Without it, the daemon takes the same port number as in the container, or a free port if that port is in use.
 
 `--private`
 : With `egress allow`, also let the rule reach private and link-local addresses, for a host in the LAN.
@@ -1116,6 +1155,9 @@ $ printf 'auth required pam_unix.so\naccount required pam_unix.so\n' | sudo tee 
 - A restart of the daemon closes all open proxy connections. The rules stay.
 - A process that read a secret can keep it after the grant ends. Revoke ends the next read, not the copies.
 - A process with an open file or its working directory in a folder keeps that access after the grant ends. The daemon detaches the mount lazily.
+- A port forward listens on `127.0.0.1` of the host without a login. Each process of the host can connect to it, also a process of another user. On a shared host, forward only a server that the other users can see.
+- A restart of the daemon ends all port forwards. Start them again in the Ports view.
+- The forwards of one browser on the forward origin of the gateway share its cookies.
 - A preview link works for each program that has it, until its token ends. The page does not show the link, and it sends no referrer.
 - A program that an overlay adds as root, with the setuid bit, does not gain privileges: each container runs with `no-new-privileges`.
 - The servers for TypeScript and Python come with the image of this version. An older image has only `gopls`. Run `jad image build`, then stop and start the container.

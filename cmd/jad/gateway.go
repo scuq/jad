@@ -143,9 +143,11 @@ func cmdGateway(args []string) int {
 		},
 		Host: func(h string) bool { return hosts[h] },
 	})
+	fwd := web.GatewayForwards(web.GatewayOptions{Sessions: sessions, Links: links, Port: port, Log: log,
+		Host: func(h string) bool { return hosts[h] }})
 	host, _, _ := net.SplitHostPort(cfg.Listen)
 	var srvs []*http.Server
-	for i, h := range []http.Handler{ui, pv} {
+	for i, h := range []http.Handler{ui, pv, fwd} {
 		addr := net.JoinHostPort(host, strconv.Itoa(port+i))
 		ln, err := net.Listen("tcp", addr)
 		if err != nil {

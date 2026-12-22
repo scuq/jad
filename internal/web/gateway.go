@@ -34,7 +34,7 @@ type GatewayOptions struct {
 	// Login checks the user name and the password. A refusal is an
 	// *auth.Refusal. Each other error is a fault.
 	Login func(ctx context.Context, user, password, addr string) (auth.Owner, error)
-	Port  int // the listen port of the workbench, the previews are on Port+1
+	Port  int // the listen port of the workbench, the previews are on Port+1, the forwards on Port+2
 	// Host reports whether the gateway answers to the hostname of a
 	// request. Nil permits each hostname.
 	Host func(hostname string) bool
@@ -277,6 +277,7 @@ func (g *gateway) me(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{
 		"user": sess.Owner.User, "expires": sess.Expires.UTC(), "gateway": true,
 		"preview_port": g.opt.Port + 1, "preview_prefix": fmt.Sprintf("/u/%d", sess.Owner.UID),
+		"forward_port": g.opt.Port + 2,
 	})
 }
 
