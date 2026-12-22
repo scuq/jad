@@ -610,6 +610,8 @@ Remove of a secret asks for a confirmation and names the repos with a grant or a
 The Folders view of a repo shows its folder grants, with extend and revoke.
 Choose a folder opens the folder dialog, and the grant takes the access and the lifetime of the view.
 The dialog shows the reason of a refusal.
+The status bar shows the version of the daemon, as `jad v0.3.4`.
+After an upgrade, `New version of jad: Reload` loads the client of that version.
 The Ports view of a repo lists the ports that listen in its container, and starts and stops their forwards.
 The Settings view sets the git mode of the repo.
 

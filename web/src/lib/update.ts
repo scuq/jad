@@ -34,3 +34,27 @@ export async function newBuild(current: string | null): Promise<boolean> {
     return false;
   }
 }
+
+/**
+ * Returns the version of the daemon for the status bar, as v0.3.4. A build
+ * between two tags keeps the suffix of git describe, as v0.3.4-2-gabc123.
+ */
+export function versionLabel(v: string): string {
+  if (v === "") {
+    return "";
+  }
+  return /^[0-9]/.test(v) ? `v${v}` : v;
+}
+
+/** Returns the version of the daemon, or "" if the status fails. */
+export async function daemonVersion(): Promise<string> {
+  try {
+    const r = await fetch("/api/v1/status");
+    if (!r.ok) {
+      return "";
+    }
+    return ((await r.json()) as { version?: string }).version ?? "";
+  } catch {
+    return "";
+  }
+}

@@ -4,7 +4,7 @@
   import Confirm from "./Confirm.svelte";
   import { errorText, send } from "./lib/auth";
   import { filterItems } from "./lib/repofilter";
-  import { currentEntry, newBuild } from "./lib/update";
+  import { currentEntry, daemonVersion, newBuild, versionLabel } from "./lib/update";
   import ShareRepo from "./ShareRepo.svelte";
   import Share2 from "@lucide/svelte/icons/share-2";
   import { Realtime } from "./lib/realtime";
@@ -419,6 +419,13 @@
   // stays open keeps the old one, so the status bar offers a reload.
   const entry = currentEntry();
   let stale = $state(false);
+  // The version of the daemon. After an upgrade, it is newer than the client
+  // until the reload.
+  let version = $state("");
+  async function loadVersion(): Promise<void> {
+    version = await daemonVersion();
+  }
+  void loadVersion();
   async function checkBuild(): Promise<void> {
     if (!stale && (await newBuild(entry))) {
       stale = true;
@@ -432,6 +439,7 @@
     } else {
       // A new connection follows a restart of the daemon.
       void checkBuild();
+      void loadVersion();
     }
   });
   const ts = new TermSocket(`wss://${location.host}/ws/term`, (up) => {
@@ -1241,6 +1249,7 @@
       {#if !eventsUp}<span class="warn">events reconnecting</span>{/if}
       {#if !termUp}<span class="warn">terminals reconnecting</span>{/if}
     {/if}
+    {#if version}<span class="muted" title="The version of the jad daemon">jad {versionLabel(version)}</span>{/if}
     <span class="muted">{user}</span>
     <button class="icon" title="Settings of the repo" aria-label="Settings of the repo" onclick={() => (view = "settings")}><Settings size={14} /></button>
     <button class="icon" title="Log out" aria-label="Log out" onclick={onlogout}><LogOut size={14} /></button>

@@ -6,6 +6,10 @@ Before 1.0.0, a minor version may break the command line, the state files, or th
 
 ## [Unreleased]
 
+### Added
+
+- The status bar of the web interface shows the version of the daemon, as `jad v0.3.4`.
+
 ## [0.3.4] - 2026-12-22
 
 ### Added
