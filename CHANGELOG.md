@@ -6,6 +6,8 @@ Before 1.0.0, a minor version may break the command line, the state files, or th
 
 ## [Unreleased]
 
+## [0.3.4] - 2026-12-22
+
 ### Added
 
 - Port forwards (ADR-023): the Ports view of a repo lists the TCP ports that listen in its container. Forward gives such a port on `127.0.0.1` of the host. `jad port ls`, `jad port add`, and `jad port rm` do the same. On the gateway, a forward also opens on port 7435 after the login. A container that started before this version needs a restart.
@@ -219,7 +221,8 @@ The first release.
 - `aditor install --image` and `--linger`, and a doctor check for an image of an older recipe.
 - A local layer of the image in `~/.config/aditor/image/Containerfile`, and `aditor image init` for an example.
 
-[Unreleased]: https://github.com/scuq/jad/compare/v0.3.3...HEAD
+[Unreleased]: https://github.com/scuq/jad/compare/v0.3.4...HEAD
+[0.3.4]: https://github.com/scuq/jad/compare/v0.3.3...v0.3.4
 [0.3.3]: https://github.com/scuq/jad/compare/v0.3.2...v0.3.3
 [0.3.2]: https://github.com/scuq/jad/compare/v0.3.0...v0.3.2
 [0.3.0]: https://github.com/scuq/jad/compare/v0.2.9...v0.3.0
