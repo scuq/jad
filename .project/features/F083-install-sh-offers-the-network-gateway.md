@@ -9,6 +9,7 @@ files: [install.sh, cmd/jad/gatewayinstall.go, README.md, CHANGELOG.md]
 ---
 
 ## Goal
+On Linux, install.sh installs and updates the network gateway, so a new host needs no separate sudo step.
 
 ## Requirements
 
