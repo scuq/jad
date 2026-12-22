@@ -50,6 +50,9 @@ jobs:
   # no unsigned code.
   desktop-darwin:
     runs-on: macos-15
+    # The release goes out without it (ADR-018): GitHub can fail to give a
+    # macOS runner for a long time.
+    continue-on-error: true
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4

@@ -6,9 +6,16 @@ Before 1.0.0, a minor version may break the command line, the state files, or th
 
 ## [Unreleased]
 
+## [0.3.5] - 2026-12-22
+
 ### Added
 
 - The status bar of the web interface shows the version of the daemon, as `jad v0.3.4`.
+
+### Changed
+
+- If GitHub gives no macOS runner, a release goes out without the desktop app for macOS. `install.sh` then installs no app, and the apt repository still gets the packages.
+- The release v0.3.4 did not go out, because of that missing runner. This release holds its changes.
 
 ## [0.3.4] - 2026-12-22
 
@@ -225,7 +232,8 @@ The first release.
 - `aditor install --image` and `--linger`, and a doctor check for an image of an older recipe.
 - A local layer of the image in `~/.config/aditor/image/Containerfile`, and `aditor image init` for an example.
 
-[Unreleased]: https://github.com/scuq/jad/compare/v0.3.4...HEAD
+[Unreleased]: https://github.com/scuq/jad/compare/v0.3.5...HEAD
+[0.3.5]: https://github.com/scuq/jad/compare/v0.3.4...v0.3.5
 [0.3.4]: https://github.com/scuq/jad/compare/v0.3.3...v0.3.4
 [0.3.3]: https://github.com/scuq/jad/compare/v0.3.2...v0.3.3
 [0.3.2]: https://github.com/scuq/jad/compare/v0.3.0...v0.3.2

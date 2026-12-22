@@ -121,8 +121,14 @@ jobs:
     with:
       version: ${{ github.ref_name }}
 
+  # The desktop app is optional: GitHub can fail to give a macOS runner
+  # for a long time. A release without it gets no app, and install.sh then
+  # installs no app.
   release:
     needs: [notes, build, build-darwin, desktop]
+    if: >-
+      always() && needs.notes.result == 'success' && needs.build.result == 'success' &&
+      needs.build-darwin.result == 'success'
     runs-on: ubuntu-24.04
     permissions:
       contents: write
@@ -139,7 +145,10 @@ jobs:
           cp install.sh dist/
           cd dist
           chmod 0755 jad-linux-* jad-darwin-*
-          sha256sum jad-linux-* jad-darwin-* jad-desktop-* install.sh > SHA256SUMS
+          apps=$(ls jad-desktop-* 2>/dev/null || true)
+          [ -n "$apps" ] || echo "::warning::this release has no desktop app"
+          # shellcheck disable=SC2086
+          sha256sum jad-linux-* jad-darwin-* $apps install.sh > SHA256SUMS
           cat SHA256SUMS
           # A tag with a pre-release suffix, such as v0.2.0-rc.1, is a
           # pre-release, and releases/latest skips it.
@@ -148,6 +157,4 @@ jobs:
           gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" \
             --title "$GITHUB_REF_NAME" --notes-file notes.md $pre \
             jad-linux-amd64 jad-linux-arm64 jad-darwin-amd64 jad-darwin-arm64 \
-            jad-desktop-linux-amd64.tar.gz jad-desktop-linux-arm64.tar.gz \
-            jad-desktop-darwin-amd64.zip jad-desktop-darwin-arm64.zip \
-            install.sh SHA256SUMS
+            $apps install.sh SHA256SUMS

@@ -1,6 +1,9 @@
 # Publishes the signed apt repository and the landing page on GitHub Pages
-# (ADR-020). It runs after each successful release, on the default branch,
-# and by hand. The site holds the packages of the latest release only.
+# (ADR-020). It runs after each run of the release workflow, on the default
+# branch, and by hand. The site holds the packages of the latest release
+# only, so a run after a failed release publishes the earlier one again.
+# A release without the desktop app for macOS ends as a failure, and its
+# packages must still go out.
 name: pages
 
 on:
@@ -18,7 +21,7 @@ concurrency:
 
 jobs:
   build:
-    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
+    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion != 'skipped'
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
