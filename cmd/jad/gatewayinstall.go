@@ -5,6 +5,7 @@ import (
 	"flag"
 	"fmt"
 	"os"
+	"os/exec"
 	"os/user"
 	"path/filepath"
 	"runtime"
@@ -107,6 +108,18 @@ MemoryDenyWriteExecute=yes
 SystemCallArchitectures=native
 `
 
+// sudoUser returns the user that started the install through sudo, or "".
+func sudoUser() string {
+	name := os.Getenv("SUDO_USER")
+	if name == "" || name == "root" {
+		return ""
+	}
+	if u, err := user.Lookup(name); err != nil || u.Uid == "0" {
+		return ""
+	}
+	return name
+}
+
 // cmdGatewayInstall installs the gateway as root: the system user and
 // group, a copy of the binary, the configuration, the PAM service, and the
 // system units.
@@ -184,8 +197,27 @@ func cmdGatewayInstall(args []string) int {
 			return fail("%v", err)
 		}
 	}
+	// The user who runs the install through sudo gets the gateway at once:
+	// that user joins the group, and the daemon of that user restarts in the
+	// gateway mode, which frees the port of the gateway.
+	invoker := sudoUser()
+	if invoker != "" {
+		if err := runCmd("usermod", "-aG", gateway.Group, invoker); err != nil {
+			return fail("add %s to the group %s: %v", invoker, gateway.Group, err)
+		}
+		fmt.Printf("%s is in the group %s\n", invoker, gateway.Group)
+	}
+	if err := runCmd("systemctl", "daemon-reload"); err != nil {
+		return fail("%v", err)
+	}
+	if invoker != "" && exec.Command("systemctl", "--user", "-M", invoker+"@.host", "is-active", "--quiet", "jad.service").Run() == nil {
+		if err := runCmd("systemctl", "--user", "-M", invoker+"@.host", "restart", "jad.service"); err != nil {
+			fmt.Fprintf(os.Stderr, "warn: restart the daemon of %s: %v\n", invoker, err)
+		} else {
+			fmt.Printf("restarted the daemon of %s in the gateway mode\n", invoker)
+		}
+	}
 	for _, c := range [][]string{
-		{"systemctl", "daemon-reload"},
 		{"systemctl", "enable", "jad-login.socket", "jad-gateway.service"},
 		{"systemctl", "restart", "jad-login.socket"},
 		{"systemctl", "try-restart", "jad-login.service"},
@@ -197,7 +229,7 @@ func cmdGatewayInstall(args []string) int {
 	}
 	fmt.Printf(`the gateway runs; its configuration is %s
 next steps:
-  add each user to the group:  usermod -aG %s USER
+  add each other user to the group:  usermod -aG %s USER
   restart the daemon of each user (as that user):  systemctl --user restart jad
   CA certificate for the browsers:  %s
 `, gateway.ConfigPath, gateway.Group, filepath.Join(gateway.StateDir, "ca.pem"))

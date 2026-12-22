@@ -767,12 +767,19 @@ It has three parts:
 - `jad-login.socket` starts `jad login-helper` as root, with no network. Only the gateway can connect to its socket `/run/jad-login.sock`. The helper checks the password through PAM, with the service `jad`, and starts the daemon of the user.
 - The daemon of each user in the group `jad-users` connects to the gateway through the socket `/run/jad/link.sock`. The gateway gets the user ID of each link from the kernel. The daemon then listens on no TCP port.
 
-To install the gateway, run `sudo jad gateway install`.
+On Linux, `install.sh` asks one time if it must install the gateway, and it runs `jad gateway install` with `sudo`.
+If you answer no, it does not ask again: it writes `~/.config/jad/no-gateway`.
+If the gateway is installed, each run of `install.sh` updates it, so the gateway and the daemons have the same version.
+Set `JAD_GATEWAY=1` or `JAD_GATEWAY=0` to answer without the question.
+Without a terminal, as in a script, `install.sh` does not install the gateway.
+
+To install the gateway by hand, run `sudo jad gateway install`.
 It adds the group `jad-users` and the system user `jad-gateway`, copies `jad` to `/usr/local/bin/jad` unless it runs from the Debian package, and writes `/etc/jad/gateway.json`, `/etc/pam.d/jad`, and the system units.
+It adds the user that runs `sudo` to `jad-users`, and restarts the daemon of that user in the gateway mode.
 Then do these steps:
 
-1. Add each user to the group: `sudo usermod -aG jad-users USER`.
-2. Each user runs `jad install --now`, or restarts the daemon with `systemctl --user restart jad`.
+1. Add each other user to the group: `sudo usermod -aG jad-users USER`.
+2. Each other user runs `jad install --now`, or restarts the daemon with `systemctl --user restart jad`.
 3. Open `https://HOST:7433` and log in with a user name and its password.
 
 The gateway applies these rules to each login:
@@ -937,6 +944,12 @@ The tests prove these claims:
 
 `XDG_RUNTIME_DIR`
 : Necessary on Linux. The sockets go into `$XDG_RUNTIME_DIR/jad`. On macOS without it, the sockets go into `~/Library/Caches/jad/run`.
+
+`JAD_GATEWAY`
+: For `install.sh` on Linux: `1` installs or updates the network gateway with `sudo`, and `0` skips it. Without it, `install.sh` updates an installed gateway and asks one time on a new host.
+
+`JAD_DESKTOP`
+: For `install.sh`: `0` installs no desktop app.
 
 `XDG_STATE_HOME`, `XDG_CONFIG_HOME`, `XDG_DATA_HOME`
 : The base of the state directory, of the unit directory, and of the menu entry. The defaults are `~/.local/state`, `~/.config`, and `~/.local/share`.
@@ -1114,7 +1127,8 @@ $ printf 'auth required pam_unix.so\naccount required pam_unix.so\n' | sudo tee 
 - Without linger, a logout stops the containers. `jad doctor` shows the setting.
 - macOS has no container repos and no password login (ADR-015).
 - Without linger, the end of the last session of a user stops the user manager and the daemon. This also applies after a login through the gateway. `jad install` turns linger on.
-- The system units of the gateway run `/usr/bin/jad` of the Debian package, or else a copy in `/usr/local/bin/jad`. After an upgrade of jad, run `sudo jad gateway install` again.
+- The system units of the gateway run `/usr/bin/jad` of the Debian package, or else a copy in `/usr/local/bin/jad`. `install.sh` updates that copy. After another upgrade, run `sudo jad gateway install` again.
+- In the gateway mode, a daemon has no web interface of its own. If the gateway does not run, `jad open` and the desktop app fail with "the daemon has no link to jad-gateway".
 - With `/etc/jad/gateway.json`, a daemon that runs `daemon` without `--listen` listens on no TCP port. If the gateway does not run, use the workbench through the gateway only after it starts again.
 - In WSL2, the containers stop when WSL stops the distribution. Keep a terminal of the distribution open while the agents work.
 - On macOS, the launchd jobs run in the graphical login session. Without a login at the screen, as with SSH only, `start` of a host repo fails.

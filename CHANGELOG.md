@@ -6,6 +6,14 @@ Before 1.0.0, a minor version may break the command line, the state files, or th
 
 ## [Unreleased]
 
+### Added
+
+- On Linux, `install.sh` asks one time if it must install the network gateway, and installs it with `sudo`. `JAD_GATEWAY=1` or `0` answers without the question. Each run updates an installed gateway.
+
+### Changed
+
+- `jad gateway install` adds the user that runs `sudo` to `jad-users` and restarts the daemon of that user in the gateway mode. So the gateway starts at the first install, also while that daemon used port 7433.
+
 ## [0.3.3] - 2026-12-22
 
 ### Added

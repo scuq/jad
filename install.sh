@@ -10,6 +10,9 @@
 #   PREFIX           the binary goes to PREFIX/bin; default ~/.local
 #   JAD_BASE_URL  download from this URL instead of GitHub
 #   JAD_DESKTOP   0 installs no desktop app (ADR-018); default 1
+#   JAD_GATEWAY   1 installs or updates the network gateway with sudo, 0
+#                 skips it (ADR-019); without it, the script updates an
+#                 installed gateway and asks one time on a new host
 # Run it again to upgrade.
 set -eu
 
@@ -141,4 +144,45 @@ esac
 # Linux: the unit, the menu entry, linger, the image, the start, and the
 # checks. macOS: the launch agent, the keychain trust, the start, and the
 # checks.
-exec "$prefix/bin/jad" install --now "$@"
+"$prefix/bin/jad" install --now "$@"
+
+# The network gateway (ADR-019) needs root and opens port 7433 to the
+# network, so it is a question. An installed gateway runs a copy of jad in
+# /usr/local/bin, so each run updates it with the new binary.
+[ "$os" = linux ] && [ -z "${WSL_DISTRO_NAME:-}" ] || exit 0
+declined=${XDG_CONFIG_HOME:-$HOME/.config}/jad/no-gateway
+want=${JAD_GATEWAY:-}
+if [ -z "$want" ]; then
+	if [ -e /etc/jad/gateway.json ]; then
+		want=1
+	elif [ -e "$declined" ]; then
+		want=0
+	elif (: </dev/tty >/dev/tty) 2>/dev/null; then
+		# The script reads the answer from the terminal: with "curl | sh",
+		# stdin is the script.
+		printf '%s' "Install the network gateway, so each user in the group jad-users logs in from the network on port 7433? It needs sudo. [y/N] " >/dev/tty
+		read -r answer </dev/tty || answer=
+		case $answer in
+		y | Y | yes | YES) want=1 ;;
+		*)
+			want=0
+			mkdir -p "$(dirname "$declined")"
+			: >"$declined"
+			echo "no gateway; run this script with JAD_GATEWAY=1 to install it later"
+			;;
+		esac
+	else
+		want=0
+	fi
+fi
+[ "$want" = 1 ] || exit 0
+command -v sudo >/dev/null 2>&1 || die "the gateway needs sudo; as root, run: $prefix/bin/jad gateway install"
+# root runs the downloaded copy in /tmp: a home directory on NFS can refuse
+# root.
+chmod 0755 "$tmp/$name"
+if ! sudo "$tmp/$name" gateway install; then
+	echo "jad install: the gateway install failed; as root, run: $prefix/bin/jad gateway install" >&2
+	[ ! -e /etc/jad/gateway.json ] || echo "  the gateway and your daemon need the same version of jad" >&2
+	exit 1
+fi
+rm -f "$declined"
