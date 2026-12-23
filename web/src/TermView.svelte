@@ -4,7 +4,7 @@
   import { Terminal } from "@xterm/xterm";
   import "@xterm/xterm/css/xterm.css";
   import { onMount } from "svelte";
-  import { binaryString, type TermSocket } from "./lib/term";
+  import { binaryString, copyWindow, isCopyKey, linkTarget, osc52Text, type TermSocket } from "./lib/term";
 
   interface Props {
     sock: TermSocket;
@@ -25,6 +25,24 @@
   let error = $state("");
   let term: Terminal | null = null;
   let fit: FitAddon | null = null;
+  let copied = $state("");
+  let copiedTimer: ReturnType<typeof setTimeout> | undefined;
+  const mac = /Mac/.test(navigator.platform);
+
+  function copy(text: string): void {
+    navigator.clipboard.writeText(text).then(
+      () => {
+        copied = `Copied ${text.length} ${text.length === 1 ? "character" : "characters"} to the clipboard.`;
+        clearTimeout(copiedTimer);
+        copiedTimer = setTimeout(() => {
+          copied = "";
+        }, 3000);
+      },
+      () => {
+        error = "The browser refused the copy to the clipboard.";
+      },
+    );
+  }
 
   function token(name: string): string {
     return getComputedStyle(document.documentElement)
@@ -45,6 +63,20 @@
       fontSize: Number.parseInt(token("--font-size-code"), 10) || 14,
       scrollback: 10_000,
       cursorBlink: true,
+      // A program with mouse mode, as claude, gets each click. Shift, or
+      // Option on macOS, selects text anyway.
+      macOptionClickForcesSelection: true,
+      // A link of a program (OSC 8) opens in a new tab, or in the default
+      // browser from the desktop app. The default of xterm.js opens an
+      // empty window first, which the desktop app drops.
+      linkHandler: {
+        activate: (_e, uri) => {
+          const u = linkTarget(uri);
+          if (u) {
+            window.open(u, "_blank", "noopener,noreferrer");
+          }
+        },
+      },
       theme: {
         background: token("--terminal-bg"),
         foreground: token("--fg"),
@@ -79,6 +111,29 @@
     } catch {
       // Without WebGL, xterm.js draws with the DOM.
     }
+    // A program copies with OSC 52, as "c to copy" of claude. The page
+    // takes a copy only shortly after a key press in this terminal, so a
+    // process cannot fill the clipboard on its own.
+    let lastKey = 0;
+    t.attachCustomKeyEventHandler((e) => {
+      if (e.type !== "keydown") {
+        return true;
+      }
+      lastKey = Date.now();
+      if (isCopyKey(e, mac) && t.hasSelection()) {
+        e.preventDefault();
+        copy(t.getSelection());
+        return false;
+      }
+      return true;
+    });
+    const osc = t.parser.registerOscHandler(52, (data) => {
+      const text = osc52Text(data);
+      if (text !== null && Date.now() - lastKey < copyWindow) {
+        copy(text);
+      }
+      return true;
+    });
     term = t;
     fit = f;
     refit();
@@ -118,6 +173,7 @@
       t.onData((d) => chan.input(d)),
       t.onBinary((d) => chan.input(binaryString(d))),
       t.onResize(({ cols, rows }) => chan.resize(cols, rows)),
+      osc,
     ];
     const ro = new ResizeObserver(() => refit());
     ro.observe(el);
@@ -152,6 +208,9 @@
   {/if}
   {#if error}
     <p class="banner error" role="alert">{error}</p>
+  {/if}
+  {#if copied}
+    <p class="banner" role="status">{copied}</p>
   {/if}
 </div>
 

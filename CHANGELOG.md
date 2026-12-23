@@ -6,6 +6,15 @@ Before 1.0.0, a minor version may break the command line, the state files, or th
 
 ## [Unreleased]
 
+### Added
+
+- In a terminal, Ctrl+Shift+C, or Cmd+C on macOS, copies the selection. Option on macOS selects text in a program with mouse mode, as Shift does on Linux.
+- `c to copy` of the terminal UI of Claude reaches the clipboard (OSC 52), within 2 seconds after a key press in that terminal.
+
+### Fixed
+
+- A click on a link in a terminal, as the sign-in URL of an MCP server, opened nothing in the desktop app. It now opens the default browser.
+
 ## [0.3.5] - 2026-12-22
 
 ### Added

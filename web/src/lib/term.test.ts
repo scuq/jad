@@ -1,5 +1,14 @@
 import { describe, expect, it } from "vitest";
-import { binaryString, dispatch, frame, parseFrame, type TermHandlers } from "./term";
+import {
+  binaryString,
+  dispatch,
+  frame,
+  isCopyKey,
+  linkTarget,
+  osc52Text,
+  parseFrame,
+  type TermHandlers,
+} from "./term";
 
 describe("frames", () => {
   it("put the channel in the first 4 bytes, big-endian", () => {
@@ -34,5 +43,46 @@ describe("dispatch", () => {
     dispatch({ op: "error", ch: 1, error: "gone" }, h);
     dispatch({ op: "other", ch: 1 }, h);
     expect(got).toEqual(["reset", "reset", "exit 0", "error gone"]);
+  });
+});
+
+describe("osc52Text", () => {
+  it("decodes the text of a copy", () => {
+    expect(osc52Text(`c;${btoa("https://example.com/a?b=1")}`)).toBe("https://example.com/a?b=1");
+    expect(osc52Text(`;${btoa("x")}`)).toBe("x");
+  });
+  it("refuses a read and bad data", () => {
+    expect(osc52Text("c;?")).toBeNull();
+    expect(osc52Text("c;%%%")).toBeNull();
+    expect(osc52Text("nosemicolon")).toBeNull();
+    expect(osc52Text(`c;${btoa("\xff\xfe")}`)).toBeNull();
+  });
+});
+
+describe("linkTarget", () => {
+  it("opens only http and https", () => {
+    expect(linkTarget("https://chaoz.example/oauth/authorize?x=1")).toBe(
+      "https://chaoz.example/oauth/authorize?x=1",
+    );
+    expect(linkTarget("javascript:alert(1)")).toBeNull();
+    expect(linkTarget("file:///etc/passwd")).toBeNull();
+    expect(linkTarget("not a url")).toBeNull();
+  });
+});
+
+describe("isCopyKey", () => {
+  const k = (key: string, m: Partial<KeyboardEvent>) => ({
+    key,
+    ctrlKey: false,
+    shiftKey: false,
+    metaKey: false,
+    altKey: false,
+    ...m,
+  });
+  it("is Ctrl+Shift+C on Linux and Cmd+C on macOS", () => {
+    expect(isCopyKey(k("C", { ctrlKey: true, shiftKey: true }), false)).toBe(true);
+    expect(isCopyKey(k("c", { ctrlKey: true }), false)).toBe(false);
+    expect(isCopyKey(k("c", { metaKey: true }), true)).toBe(true);
+    expect(isCopyKey(k("c", { ctrlKey: true }), true)).toBe(false);
   });
 });

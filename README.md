@@ -513,6 +513,13 @@ A message to a cold cache writes the whole conversation to the cache again, and 
 Slash commands of the terminal UI do not work in a chat.
 The 512 KiB buffer holds the recent part of a chat: after a reload, a long chat shows only its end.
 A switch to another repo or tab keeps each terminal and its scrollback in the page.
+
+In a terminal, these actions copy text and open links:
+
+- Ctrl+Shift+C, or Cmd+C on macOS, copies the selected text.
+- A program with mouse mode, as the terminal UI of Claude, gets each click. Hold Shift, or Option on macOS, to select text anyway.
+- A copy of a program, as `c to copy` of Claude, reaches the clipboard through OSC 52. The page takes it only within 2 seconds after a key press in that terminal, and it never lets a program read the clipboard.
+- A click on a link of a program opens an `http` or `https` URL in a new tab. The desktop app opens it in the default browser.
 The buttons Start, Stop, and Remove are on the row of each repo in the repo list.
 They show on the selected row, on a row under the mouse pointer, and on keyboard focus.
 Stop asks for a confirmation, because each session in the container ends.

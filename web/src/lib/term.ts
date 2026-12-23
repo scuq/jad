@@ -204,3 +204,53 @@ export class TermSocket {
     }
   }
 }
+
+/** The largest text that a program in the terminal can copy (OSC 52). */
+export const maxCopy = 1 << 20;
+
+/** The time after a key press in which a copy of a program counts. */
+export const copyWindow = 2000;
+
+/**
+ * Returns the text of an OSC 52 sequence ("c;BASE64"), or null for a read
+ * ("?"), bad base64, or a text above maxCopy. The page never answers a
+ * read: a program in the container must not see the clipboard.
+ */
+export function osc52Text(data: string): string | null {
+  const semi = data.indexOf(";");
+  if (semi < 0) {
+    return null;
+  }
+  const b64 = data.slice(semi + 1);
+  if (b64 === "?" || b64 === "" || b64.length > (maxCopy * 4) / 3 + 4) {
+    return null;
+  }
+  try {
+    const bin = atob(b64);
+    const bytes = Uint8Array.from(bin, (c) => c.charCodeAt(0));
+    return new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+  } catch {
+    return null;
+  }
+}
+
+/** Returns uri if a click on a terminal link may open it: http and https only. */
+export function linkTarget(uri: string): string | null {
+  try {
+    const u = new URL(uri);
+    return u.protocol === "http:" || u.protocol === "https:" ? u.href : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Reports whether a key event is the copy key of a terminal: Ctrl+Shift+C, or Cmd+C on macOS. */
+export function isCopyKey(
+  e: Pick<KeyboardEvent, "key" | "ctrlKey" | "shiftKey" | "metaKey" | "altKey">,
+  mac: boolean,
+): boolean {
+  if (e.key.toLowerCase() !== "c" || e.altKey) {
+    return false;
+  }
+  return mac ? e.metaKey && !e.ctrlKey : e.ctrlKey && e.shiftKey && !e.metaKey;
+}
