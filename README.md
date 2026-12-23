@@ -780,6 +780,14 @@ Each removal goes to the audit log.
 `stop` stops and removes the container.
 The home volume and the scratch directory keep their content for the next `start`.
 
+The next `start` resumes the agent sessions that ran at the stop: each Claude chat, each Claude terminal UI with `claude --resume`, and each Codex session with `codex resume`.
+Each one continues its conversation.
+A shell starts empty.
+The daemon keeps the list in `~/.local/state/jad/repos/ID/reopen.json` and updates it at each change of the sessions.
+So the sessions also come back after a crash of the container or of the host.
+The list holds only the kind and the id of each conversation.
+A session gets its id some seconds after its start, so a session that was younger at the stop does not come back.
+
 ### Host repos
 
 A host repo runs directly on the host, without a container (ADR-014).

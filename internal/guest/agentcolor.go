@@ -159,6 +159,10 @@ func (s *Server) colorLoop(done <-chan struct{}) {
 		}
 		seen := map[uint32]bool{}
 		for _, ss := range s.list() {
+			if ss.meta.Kind == "codex" {
+				s.codexResume(ss)
+				continue
+			}
 			if ss.meta.Kind != "claude" && ss.chat == nil {
 				continue
 			}
@@ -183,9 +187,14 @@ func (s *Server) colorLoop(done <-chan struct{}) {
 			}
 			title := w.title()
 			ss.mu.Lock()
-			changed := ss.meta.Color != c || ss.meta.Title != title
+			resume := ""
+			if validSessionID(w.sid) {
+				resume = w.sid
+			}
+			changed := ss.meta.Color != c || ss.meta.Title != title || ss.meta.Resume != resume
 			ss.meta.Color = c
 			ss.meta.Title = title
+			ss.meta.Resume = resume
 			info := ss.meta
 			ss.mu.Unlock()
 			if changed {

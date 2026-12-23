@@ -16,6 +16,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"syscall"
 	"time"
 
@@ -103,6 +104,7 @@ type Daemon struct {
 	stop      chan struct{}             // closed by Close
 	started   time.Time
 
+	reopenMu sync.Mutex     // the files of the open sessions
 	jmu      sync.Mutex     // one scan or clean of the janitor at a time
 	jlast    *JanitorReport // the last report of the janitor
 	stopOnce sync.Once
@@ -125,6 +127,8 @@ type instance struct {
 	client *guestclient.Client
 
 	ports portState
+
+	stopping atomic.Bool // Stop runs: the session list of the stop stays
 }
 
 // New opens the state and writes the guest binary. It starts no container.
@@ -538,6 +542,7 @@ func (h *handler) Event(ev proto.Event) {
 	}
 	if ev.Topic == proto.TopicSessionMeta {
 		h.d.changed(TopicSessions + "/" + h.repo)
+		h.d.sessionsChanged(h.repo)
 		return
 	}
 	if ev.Topic != proto.TopicSessionExit {
@@ -551,6 +556,7 @@ func (h *handler) Event(ev proto.Event) {
 		b.exit(info.ExitCode)
 	}
 	h.d.record("guest", "session.exit", h.repo, map[string]any{"session": info.ID, "exit_code": info.ExitCode}, nil)
+	h.d.sessionsChanged(h.repo)
 	if h.d.takeClosing(h.repo, info.ID) {
 		go func() {
 			ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
@@ -809,6 +815,7 @@ func (d *Daemon) Start(ctx context.Context, id string) error {
 	}
 	d.record("user", "repo.start", id, map[string]any{"container": name, "image": image}, nil)
 	d.changed(TopicRepos)
+	go d.reopen(id)
 	return nil
 }
 
@@ -821,6 +828,12 @@ func (d *Daemon) Stop(ctx context.Context, id string) error {
 		return registry.ErrNotFound
 	}
 	name := ContainerName(r)
+	d.saveReopen(ctx, id)
+	d.mu.Lock()
+	if in := d.inst[id]; in != nil {
+		in.stopping.Store(true)
+	}
+	d.mu.Unlock()
 	var err error
 	if r.Host {
 		name = HostUnit(id)
@@ -967,8 +980,8 @@ func (d *Daemon) StartSession(ctx context.Context, id, kind string, cols, rows u
 			}
 			d.record("user", "chat.resume", id, detail, err)
 		}()
-		if kind != "chat" {
-			return proto.SessionInfo{}, errResume{"resume needs kind chat", ErrBadKind}
+		if !sessionResumes(kind) {
+			return proto.SessionInfo{}, errResume{"resume needs kind chat, claude, or codex", ErrBadKind}
 		}
 		if !chatID.MatchString(resume) {
 			return proto.SessionInfo{}, errResume{"resume: not the id of a past chat", registry.ErrBadPath}
@@ -977,6 +990,15 @@ func (d *Daemon) StartSession(ctx context.Context, id, kind string, cols, rows u
 	argv, ok := sessionArgv[kind]
 	if !ok {
 		return proto.SessionInfo{}, ErrBadKind
+	}
+	// The guest resumes a chat itself (ADR-011). A terminal UI gets the id
+	// on its command line.
+	chatResume := resume
+	switch {
+	case resume != "" && kind == "claude":
+		argv, chatResume = append(slices.Clone(argv), "--resume", resume), ""
+	case resume != "" && kind == "codex":
+		argv, chatResume = append(slices.Clone(argv), "resume", resume), ""
 	}
 	r, ok := d.reg.Get(id)
 	if !ok {
@@ -1001,10 +1023,10 @@ func (d *Daemon) StartSession(ctx context.Context, id, kind string, cols, rows u
 		detail["login"] = login
 	}
 	err = c.Call(ctx, proto.MSessionStart, proto.SessionStart{
-		Name: kind, Kind: kind, Argv: argv, Env: env, Dir: d.sessionDir(r), Cols: cols, Rows: rows, Resume: resume,
+		Name: kind, Kind: kind, Argv: argv, Env: env, Dir: d.sessionDir(r), Cols: cols, Rows: rows, Resume: chatResume,
 	}, &info)
 	var re *guestclient.RemoteError
-	if err != nil && resume != "" && errors.As(err, &re) {
+	if err != nil && chatResume != "" && errors.As(err, &re) {
 		err = fmt.Errorf("%w: %w", ErrChat, err) // a missing or open past chat
 	}
 	detail["session"] = info.ID

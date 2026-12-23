@@ -162,6 +162,10 @@ type SessionInfo struct {
 	// Title is the title of the conversation of a Claude session: the
 	// /rename of the user, else the title that Claude Code generated.
 	Title string `json:"title,omitempty"`
+	// Resume is the id of the conversation of an agent session: the Claude
+	// session id, or the Codex session id. The daemon starts the session
+	// again with it after a restart of the container. Empty until known.
+	Resume string `json:"resume,omitempty"`
 }
 
 // ChatCmd is one command of the user for a chat session (ADR-010, ADR-011).

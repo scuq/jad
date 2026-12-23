@@ -189,6 +189,7 @@ func (d *Daemon) startHost(ctx context.Context, r registry.Repo) error {
 	}
 	d.record("user", "repo.start", r.ID, map[string]any{"host": true, "unit": unit}, nil)
 	d.changed(TopicRepos)
+	go d.reopen(r.ID)
 	return nil
 }
 

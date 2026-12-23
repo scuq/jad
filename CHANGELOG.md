@@ -8,6 +8,8 @@ Before 1.0.0, a minor version may break the command line, the state files, or th
 
 ### Added
 
+- A start of a container resumes the agent sessions that ran at its last stop: Claude chats, Claude terminal UIs, and Codex. Each one continues its conversation. So a restart for a new version of jad keeps them. The guest of this version must have started the container.
+
 - The image has Playwright with the headless shell of Chromium in `/opt/playwright`, for browser tests in the container. The image is about 600 MB larger. `jad install` builds it again.
 
 ## [0.3.6] - 2026-12-23
