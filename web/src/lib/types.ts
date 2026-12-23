@@ -20,6 +20,36 @@ export interface Repo {
   guest_old?: boolean;
   /** The repo runs on the host, without a container (ADR-014). */
   host?: boolean;
+  /** A test container: the ID of its repo (ADR-024). */
+  test_of?: string;
+  /** The end of a test container. */
+  until?: string;
+  /** The ports of a test container that its repo reaches besides ssh. */
+  test_ports?: number[];
+}
+
+/** The lifetimes of a test container. */
+export const testLifetimes = ["15m", "1h", "4h", "8h"] as const;
+
+/** Returns the port numbers of a list as "8080, 5432", or null if one is not a port. */
+export function parsePorts(text: string): number[] | null {
+  const out: number[] = [];
+  for (const part of text.split(/[\s,]+/)) {
+    if (part === "") {
+      continue;
+    }
+    if (!/^[0-9]{1,5}$/.test(part)) {
+      return null;
+    }
+    const n = Number(part);
+    if (n < 1 || n > 65535 || n === 22) {
+      return null;
+    }
+    if (!out.includes(n)) {
+      out.push(n);
+    }
+  }
+  return out;
 }
 
 /** The git modes, from the least access to the most. */

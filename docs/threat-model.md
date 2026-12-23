@@ -50,6 +50,7 @@ It can read the key file, the state, and the audit log, and it can use `daemon.s
 | The agent poses as the guest on `ctl.sock` | The daemon accepts only process 1 of the container, through `SO_PEERCRED`, and records each refusal. For a host repo, only the main process of its unit `jad-host-ID` | `a second process on ctl.sock is refused`, `TestHostRepo` |
 | The agent opens a port of the container to the host | A forward starts only with an action of the user. The daemon dials only a port with a forward, and `fwd.sock` takes only process 1 of the container (ADR-023) | `a port of the container reaches the host only through a forward of the user` |
 | A page of a dev server on the forward origin of the gateway uses the session | The API checks `Origin` on each change and each WebSocket. The gateway removes `__Host-jad` and `jad-fwd` from each request to the dev server and from each `Set-Cookie` of it | `TestGatewayForwards` in `internal/web` |
+| The agent of one repo reaches the test container of another repo | The proxy routes the name of a test container only for its own repo. Port 22 leads to sshd, each linked port to itself, and each other port is refused (ADR-024) | `only the repo reaches its test container` |
 | The guest sends bad data | Frames of at most 1 MiB, and all data is untrusted input of the daemon | Unit tests of `internal/proto` and `internal/daemon` |
 
 ### Secrets

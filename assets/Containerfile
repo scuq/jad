@@ -11,7 +11,7 @@ ARG CODEX_VERSION=latest
 # search tools that the agent uses. Debian installs fd and bat as fdfind and
 # batcat, so they get links with their usual names.
 RUN apt-get update && apt-get install -y --no-install-recommends \
-        ca-certificates openssl curl git jq less openssh-client procps \
+        ca-certificates openssl curl git jq less openssh-client openssh-server procps \
         ripgrep fd-find bat fzf tree netcat-openbsd \
         tar bzip2 xz-utils unzip \
         build-essential pkg-config \
@@ -127,10 +127,15 @@ RUN printf 'PATH="%s"\nexport PATH GIT_OPTIONAL_LOCKS=0 LC_ALL=C.UTF-8 LANG=C.UT
     && chmod 0644 /etc/profile.d/10-jad.sh
 
 # ssh has no route out. Each connection goes through the egress proxy of the
-# daemon, with the same rules and the same log as HTTPS.
+# daemon, with the same rules and the same log as HTTPS. The daemon writes
+# ~/.ssh/jad/NAME.conf for each test container of the repo (ADR-024): the
+# proxy leads its name to the sshd of the test container. openssh-server is
+# for that sshd: it runs as the user, on port 2222, only in a test container.
 RUN printf 'Host *\n    ProxyCommand /usr/local/bin/jad-guest connect %%h %%p\n' \
         > /etc/ssh/ssh_config.d/10-jad.conf \
-    && chmod 0644 /etc/ssh/ssh_config.d/10-jad.conf
+    && printf 'Include /home/jad/.ssh/jad/*.conf\n' > /etc/ssh/ssh_config.d/05-jad-tests.conf \
+    && chmod 0644 /etc/ssh/ssh_config.d/10-jad.conf /etc/ssh/ssh_config.d/05-jad-tests.conf \
+    && rm -f /etc/ssh/ssh_host_*
 
 USER jad
 WORKDIR /work

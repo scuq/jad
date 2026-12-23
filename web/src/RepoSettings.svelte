@@ -2,11 +2,13 @@
   import { errorText, send } from "./lib/auth";
   import { chatModes, modeInfo } from "./lib/chat";
   import { gitModes, type Repo } from "./lib/types";
+  import TestsPanel from "./TestsPanel.svelte";
 
   interface Props {
     repo: Repo;
+    repos?: Repo[];
   }
-  let { repo }: Props = $props();
+  let { repo, repos = [] }: Props = $props();
 
   let error = $state("");
   let saved = $derived(repo.git_mode || "guarded");
@@ -41,6 +43,8 @@
 </script>
 
 <div class="sec">
+  <TestsPanel {repo} {repos} />
+  {#if !repo.test_of}
   <section>
     <h3>Git mode of {repo.name}</h3>
     <p class="muted">The mode sets what the container can change in <code>.git</code>. It applies at the next start of the container.</p>
@@ -89,6 +93,7 @@
     {/if}
     {#if error}<p class="error" role="alert">{error}</p>{/if}
   </section>
+  {/if}
 </div>
 
 <style>

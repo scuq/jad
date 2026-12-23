@@ -104,11 +104,13 @@ type Daemon struct {
 	stop      chan struct{}             // closed by Close
 	started   time.Time
 
-	reopenMu sync.Mutex     // the files of the open sessions
-	jmu      sync.Mutex     // one scan or clean of the janitor at a time
-	jlast    *JanitorReport // the last report of the janitor
-	stopOnce sync.Once
-	loopOnce sync.Once
+	reopenMu   sync.Mutex             // the files of the open sessions
+	testMu     sync.Mutex             // testTimers
+	testTimers map[string]*time.Timer // the end of each test container
+	jmu        sync.Mutex             // one scan or clean of the janitor at a time
+	jlast      *JanitorReport         // the last report of the janitor
+	stopOnce   sync.Once
+	loopOnce   sync.Once
 }
 
 // instance is the daemon side of one container: the listener of ctl.sock
@@ -183,7 +185,10 @@ func New(opt Options) (*Daemon, error) {
 		DefaultsPath: opt.Paths.EgressDefaults(),
 		Audit:        d.record,
 		Log:          log,
-		OnChange:     func() { d.changed("egress") },
+		Route: func(ctx context.Context, repo, host string, port int) (net.Conn, bool, error) {
+			return d.routeTest(ctx, repo, host, port)
+		},
+		OnChange: func() { d.changed("egress") },
 	})
 	if err != nil {
 		_ = au.Close()
@@ -289,6 +294,7 @@ func (d *Daemon) Reconcile(ctx context.Context) error {
 	}
 	d.record("daemon", "daemon.start", "", map[string]any{"version": version.Version, "running": len(running)}, nil)
 	d.loopOnce.Do(func() { go d.loginLoop() })
+	go d.scheduleTests()
 	return nil
 }
 
@@ -495,6 +501,7 @@ func (d *Daemon) handshake(in *instance, conn *net.UnixConn) {
 	d.log.Info("guest connected", "repo", in.repo, "version", c.Hello.Version)
 	d.changed(TopicRepos)
 	go d.resync(in.repo, c)
+	go d.linkTests(in.repo)
 	// The files can have changed while no guest was connected.
 	d.fileChanged(in.repo, proto.FsChange{All: true})
 	err = c.Serve()
@@ -718,6 +725,10 @@ func (d *Daemon) RemoveRepo(ctx context.Context, id string, volumes bool) error 
 		case !errors.Is(err, podman.ErrNotFound):
 			return err
 		}
+	}
+	// The test containers of the repo end with it (ADR-024).
+	for _, t := range d.reg.Tests(id) {
+		_ = d.endTest(ctx, t.ID, "repo removed")
 	}
 	var err error
 	d.detach(id)

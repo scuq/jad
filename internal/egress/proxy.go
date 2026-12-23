@@ -147,6 +147,11 @@ func reply(c net.Conn, code int, msg string) {
 // address that answers. The proxy dials the address that it checked, so a
 // second DNS answer cannot change the target.
 func (m *Manager) connect(ctx context.Context, repo, host string, port int) (net.Conn, string, error) {
+	if m.opt.Route != nil {
+		if c, ok, err := m.opt.Route(ctx, repo, host, port); ok {
+			return c, RouteRule, err
+		}
+	}
 	rule, err := m.decide(ctx, repo, host, port)
 	if err != nil {
 		return nil, "", err
@@ -204,7 +209,7 @@ func (t *tunnel) close() {
 func (m *Manager) track(repo, rule string, a, b net.Conn) *tunnel {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	if _, ok := m.rules[rule]; !ok && !slices.ContainsFunc(m.defaults, func(r Rule) bool { return r.ID == rule }) {
+	if _, ok := m.rules[rule]; !ok && rule != RouteRule && !slices.ContainsFunc(m.defaults, func(r Rule) bool { return r.ID == rule }) {
 		return nil
 	}
 	t := &tunnel{repo: repo, a: a, b: b}
@@ -263,3 +268,9 @@ func Port(p int) string {
 	}
 	return strconv.Itoa(p)
 }
+
+// RouteRule is the rule of the log entries and tunnels of Options.Route.
+const RouteRule = "test-container"
+
+// Refuse returns the error of a refusal for Options.Route.
+func Refuse(reason string) error { return refusal{reason} }

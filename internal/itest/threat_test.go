@@ -385,7 +385,7 @@ except Exception as e:
 		// A process of the container cannot use the forward socket: only
 		// process 1, the guest, counts.
 		out, _ := e.exec(t, 10*time.Second, "python3", "-c",
-			"import socket;s=socket.socket(socket.AF_UNIX);s.connect('/run/jad/fwd.sock');s.sendall(b'0'*32+b'\\n')\ntry: print(repr(s.recv(10)))\nexcept ConnectionResetError: print('closed')")
+			"import socket\ns=socket.socket(socket.AF_UNIX)\ns.connect('/run/jad/fwd.sock')\ntry:\n  s.sendall(b'0'*32+b'\\n')\n  print(repr(s.recv(10)))\nexcept (ConnectionResetError, BrokenPipeError):\n  print('closed')")
 		if o := strings.TrimSpace(out); o != "b''" && o != "closed" {
 			t.Fatalf("fwd.sock answered a process of the container: %q", out)
 		}
@@ -407,6 +407,51 @@ except Exception as e:
 		if c, err := net.DialTimeout("tcp", fmt.Sprintf("127.0.0.1:%d", f.HostPort), time.Second); err == nil {
 			_ = c.Close()
 			t.Fatal("the host port listens after the end of the forward")
+		}
+	})
+
+	t.Run("only the repo reaches its test container, with ssh and the linked ports", func(t *testing.T) {
+		tc, err := e.d.StartTest(ctx, e.id, "15m", []int{8080})
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer func() { _ = e.d.EndTest(context.Background(), tc.ID) }()
+		test := daemon.ContainerName(tc)
+		var last string
+		defer func() {
+			if t.Failed() {
+				t.Log("last ssh:", last)
+				b, _ := os.ReadFile(e.p.Audit())
+				t.Log(string(b[max(0, len(b)-3000):]))
+				out, _ := e.exec(t, 10*time.Second, "sh", "-c", "ls -la ~/.ssh/jad; cat ~/.ssh/jad/*.conf")
+				t.Log(out)
+			}
+		}()
+		waitFor(t, "sshd and the ssh configuration of the repo", 60*time.Second, func() bool {
+			out, err := e.exec(t, 20*time.Second, "ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=5", tc.Name, "echo", "via-ssh")
+			last = out
+			return err == nil && strings.Contains(out, "via-ssh")
+		})
+		if out, err := exec.Command("podman", "exec", "-d", test, "python3", "-m", "http.server", "--bind", "127.0.0.1", "8080").CombinedOutput(); err != nil {
+			t.Fatalf("start the server: %v %s", err, out)
+		}
+		waitFor(t, "the linked port", 20*time.Second, func() bool {
+			out, err := e.exec(t, 15*time.Second, "curl", "-sS", "-m", "5", "-o", "/dev/null", "-w", "%{http_code}", "http://"+tc.Name+":8080/")
+			return err == nil && out == "200"
+		})
+		// A port that is not linked stays refused.
+		if out, _ := e.exec(t, 15*time.Second, "curl", "-sS", "-m", "5", "http://"+tc.Name+":9090/"); !strings.Contains(out, "not linked") {
+			t.Fatalf("a port that is not linked: %s", out)
+		}
+		// The test container itself reaches no repo through the name.
+		if out, err := exec.Command("podman", "exec", test, "curl", "-sS", "-m", "5", "http://"+tc.Name+":8080/").CombinedOutput(); err == nil {
+			t.Fatalf("the test container reaches its own name through the proxy: %s", out)
+		}
+		if err := e.d.EndTest(ctx, tc.ID); err != nil {
+			t.Fatal(err)
+		}
+		if out, err := e.exec(t, 20*time.Second, "ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=5", tc.Name, "true"); err == nil {
+			t.Fatalf("ssh works after the end: %s", out)
 		}
 	})
 

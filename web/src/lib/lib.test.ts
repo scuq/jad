@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { ticketFromHash } from "./auth";
 import { type Envelope, isNewer } from "./realtime";
 import { sessionColor, sessionKind } from "./sessions";
+import { parsePorts } from "./types";
 
 describe("ticketFromHash", () => {
   it("takes only a ticket of 64 hexadecimal characters", () => {
@@ -45,5 +46,15 @@ describe("sessionKind", () => {
     expect(sessionKind("claude", true)).toBe("chat");
     expect(sessionKind("claude", false)).toBe("claude");
     expect(sessionKind("shell", true)).toBe("shell");
+  });
+});
+
+describe("parsePorts", () => {
+  it("takes a list of ports, without 22", () => {
+    expect(parsePorts("8080, 5432 8080")).toEqual([8080, 5432]);
+    expect(parsePorts("")).toEqual([]);
+    expect(parsePorts("22")).toBeNull();
+    expect(parsePorts("70000")).toBeNull();
+    expect(parsePorts("80a")).toBeNull();
   });
 });

@@ -99,6 +99,14 @@ To install or upgrade, run the install command in Examples.
 
 **jad** **port** **rm** *repo* *port*
 
+**jad** **test** **ls** [*repo*]
+
+**jad** **test** **start** [**--for** *life*] [**--port** *n*]... *repo*
+
+**jad** **test** **extend** [**--for** *life*] *test*
+
+**jad** **test** **end** *test*
+
 **jad** **git-mode** *repo* **read-only** | **guarded** | **read-write**
 
 **jad** **skills** *repo* **on** | **off**
@@ -725,6 +733,33 @@ The gateway removes its session cookie from each request to the dev server, and 
 
 A host repo has no forwards, because its processes listen on the host.
 
+### Test containers
+
+A test container is a second container of a repo, for a test deployment (ADR-024).
+It runs the image of the repo with sshd, and only its repo reaches it.
+Start one in the Settings view of the repo, or with `jad test start`.
+Its name is the name of the repo with `-test`, as `proj-test`, and a second one gets `proj-test2`.
+
+In the repo container, these commands reach it:
+
+- `ssh proj-test` logs in as the user `jad`. The daemon writes the key and the host key into `~/.ssh/jad` of the repo, so ssh checks the host key.
+- `curl http://proj-test:8080/` reaches a linked port. Give the ports with `--port`, or in the Ports field of the Settings view. A port that is not linked is refused.
+
+The egress proxy of the repo routes the name, before the egress rules.
+No other repo reaches the test container, and it reaches no repo.
+sshd runs as the user on port 2222 of the test container, as a session that shows its log.
+The test container has no agent login, no host skills, and an empty `/work`.
+It reaches the network only through its own egress rules.
+
+A test container always has an end: `15m`, `1h` (the default), `4h`, or `8h`.
+Extend gives it a new end, counted from now.
+At the end, the daemon stops it, removes it with its home volume and its files, and empties the ssh files in the repo.
+A removed repo ends its test containers.
+The audit log records each start, extend, and end.
+
+The repo container needs the image of this version, because the image includes `/home/jad/.ssh/jad/*.conf` in the ssh configuration.
+After an upgrade, run `jad image build`, then stop and start the repo.
+
 ### Customize the image
 
 `jad image build` builds the base `localhost/jad-base:latest` from the recipe in the binary.
@@ -919,6 +954,7 @@ The tests prove these claims:
 - A read-only folder grant cannot be changed, and its revoke removes the folder.
 - A grant of another repo is read-only and has an end. The daemon refuses a writable or a permanent one.
 - A port of the container reaches the host only through a forward of the user, and a process in the container cannot use `fwd.sock`.
+- Only the repo reaches its test container: with ssh and the linked ports. A port that is not linked is refused, and ssh fails after the end.
 
 ## Options
 
@@ -965,7 +1001,10 @@ The tests prove these claims:
 : With `image build`, the final image reference. The default is `localhost/jad:latest`. The base is always `localhost/jad-base:latest`.
 
 `--for` *life*
-: With `egress allow`, `egress answer`, and `egress extend`, the lifetime of the rule. With `secret grant` and `secret extend`, the lifetime of the grant. The default is `15m`. With `folder grant` and `folder extend`, the lifetime of the folder grant. The default there is `1h`.
+: With `test start` and `test extend`, the lifetime of the test container: `15m`, `1h`, `4h`, or `8h`. The default is `1h`. With `egress allow`, `egress answer`, and `egress extend`, the lifetime of the rule. With `secret grant` and `secret extend`, the lifetime of the grant. The default is `15m`. With `folder grant` and `folder extend`, the lifetime of the folder grant. The default there is `1h`.
+
+`--port` *n*
+: With `test start`, a port of the test container that the repo reaches besides ssh. Repeat it for more ports, up to 16.
 
 `--host-port` *n*
 : With `port add`, the port on `127.0.0.1` of the host. Without it, the daemon takes the same port number as in the container, or a free port if that port is in use.

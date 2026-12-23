@@ -8,6 +8,8 @@ Before 1.0.0, a minor version may break the command line, the state files, or th
 
 ### Added
 
+- Test containers (ADR-024): `jad test start REPO`, or Start test container in the Settings view, starts `NAME-test` with sshd for a test deployment. Only the repo reaches it, with `ssh NAME-test` and the linked ports. It ends after `15m`, `1h`, `4h`, or `8h`. The image of this version is necessary in the repo container.
+
 - A start of a container resumes the agent sessions that ran at its last stop: Claude chats, Claude terminal UIs, and Codex. Each one continues its conversation. So a restart for a new version of jad keeps them. The guest of this version must have started the container.
 
 - The image has Playwright with the headless shell of Chromium in `/opt/playwright`, for browser tests in the container. The image is about 600 MB larger. `jad install` builds it again.

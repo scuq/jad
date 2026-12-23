@@ -82,6 +82,9 @@ func (d *Daemon) Handler() http.Handler {
 	mux.HandleFunc("POST /v1/repos/{id}/folders", d.hGrantFolder)
 	mux.HandleFunc("DELETE /v1/repos/{id}/folders/{grant}", d.hRevokeFolder)
 	mux.HandleFunc("POST /v1/repos/{id}/folders/{grant}/extend", d.hExtendFolder)
+	mux.HandleFunc("POST /v1/repos/{id}/tests", d.hStartTest)
+	mux.HandleFunc("POST /v1/repos/{id}/test/extend", d.hExtendTest)
+	mux.HandleFunc("DELETE /v1/repos/{id}/test", d.hEndTest)
 	mux.HandleFunc("GET /v1/repos/{id}/ports", d.hPorts)
 	mux.HandleFunc("POST /v1/repos/{id}/ports", d.hAddForward)
 	mux.HandleFunc("DELETE /v1/repos/{id}/ports/{port}", d.hRemoveForward)
@@ -144,7 +147,7 @@ func writeErr(w http.ResponseWriter, err error) {
 		errors.Is(err, secret.ErrBadInput), errors.Is(err, ErrBadLogin), errors.Is(err, registry.ErrBadGitMode), errors.Is(err, ErrBadSkills),
 		errors.Is(err, registry.ErrBadChatMode),
 		errors.Is(err, ErrFile), errors.Is(err, folder.ErrRefused), errors.Is(err, folder.ErrBadInput), errors.Is(err, ErrChat),
-		errors.Is(err, preview.ErrBadDoc), errors.Is(err, ErrHostRepo), errors.Is(err, podman.ErrNoContainers):
+		errors.Is(err, preview.ErrBadDoc), errors.Is(err, ErrHostRepo), errors.Is(err, ErrBadTest), errors.Is(err, podman.ErrNoContainers):
 		code = http.StatusBadRequest
 	case errors.Is(err, egress.ErrNoRule), errors.Is(err, egress.ErrNoRequest),
 		errors.Is(err, secret.ErrNoSecret), errors.Is(err, secret.ErrNoGrant),
@@ -1030,6 +1033,52 @@ func (d *Daemon) hRemoveForward(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := d.RemoveForward(r.PathValue("id"), port); err != nil {
+		writeErr(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// hStartTest makes a test container of the repo (ADR-024).
+func (d *Daemon) hStartTest(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		For   string `json:"for"`
+		Ports []int  `json:"ports"`
+	}
+	if err := readJSON(r, &in); err != nil {
+		writeErr(w, err)
+		return
+	}
+	ctx, cancel := opCtx(r)
+	defer cancel()
+	t, err := d.StartTest(ctx, r.PathValue("id"), in.For, in.Ports)
+	if err != nil {
+		writeErr(w, err)
+		return
+	}
+	writeJSON(w, http.StatusCreated, t)
+}
+
+func (d *Daemon) hExtendTest(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		For string `json:"for"`
+	}
+	if err := readJSON(r, &in); err != nil {
+		writeErr(w, err)
+		return
+	}
+	t, err := d.ExtendTest(r.PathValue("id"), in.For)
+	if err != nil {
+		writeErr(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, t)
+}
+
+func (d *Daemon) hEndTest(w http.ResponseWriter, r *http.Request) {
+	ctx, cancel := opCtx(r)
+	defer cancel()
+	if err := d.EndTest(ctx, r.PathValue("id")); err != nil {
 		writeErr(w, err)
 		return
 	}

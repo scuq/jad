@@ -113,6 +113,17 @@ port forwards (the daemon must run):
                              gateway also on its forward origin, port 7435
   port rm REPO PORT          end the forward and its connections
 
+test containers (the daemon must run):
+  test ls [REPO]             the test containers, of all repos or of one
+  test start [--for LIFE] [--port N]... REPO
+                             start a test container of the repo, NAME-test:
+                             the same image with sshd, which only the repo
+                             reaches, with "ssh NAME-test" and the ports N;
+                             LIFE is 15m, 1h (default), 4h, or 8h
+  test extend [--for LIFE] TEST
+                             give a test container a new end, from now
+  test end TEST              stop and remove a test container now
+
 git mode (the daemon must run):
   git-mode REPO MODE         set the access of the container to .git: read-only,
                              guarded (hooks and config read-only), or
@@ -161,6 +172,8 @@ func run(args []string) int {
 		return cmdLogin(args[1:])
 	case "folder":
 		return cmdFolder(args[1:])
+	case "test":
+		return cmdTest(args[1:])
 	case "port":
 		return cmdPort(args[1:])
 	case "git-mode":

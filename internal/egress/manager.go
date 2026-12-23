@@ -55,6 +55,11 @@ type Options struct {
 	Resolve      func(ctx context.Context, host string) ([]netip.Addr, error)
 	Dial         func(ctx context.Context, addr netip.AddrPort) (net.Conn, error)
 	LocalAddrs   func() []netip.Addr
+	// Route connects a name that is no host of the network, as a test
+	// container of the repo (ADR-024). It reports false for each other
+	// name, which then goes through the rules. An error of Refuse is a
+	// refusal.
+	Route func(ctx context.Context, repo, host string, port int) (net.Conn, bool, error)
 	// OnChange is called after a change of the rules or the requests.
 	OnChange func()
 }

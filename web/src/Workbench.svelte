@@ -4,6 +4,7 @@
   import Confirm from "./Confirm.svelte";
   import { errorText, send } from "./lib/auth";
   import { filterItems } from "./lib/repofilter";
+  import { endText } from "./lib/egress";
   import { currentEntry, daemonVersion, newBuild, versionLabel } from "./lib/update";
   import ShareRepo from "./ShareRepo.svelte";
   import Share2 from "@lucide/svelte/icons/share-2";
@@ -934,6 +935,7 @@
             <span class="state">
               <span class={st.cls === "ok" ? "muted" : st.cls}>{st.text}</span>
               {#if r.host}<span class="chip host" title="Runs on the host, without a sandbox">host</span>{/if}
+              {#if r.test_of}<span class="chip" title="A test container of {repos.find((x) => x.id === r.test_of)?.name ?? 'a removed repo'}: only that repo reaches it, with ssh {r.name}. {endText({ until: r.until }, Date.now())}.">test</span>{/if}
               {#if r.state === "running" && n > 0}<span class="chip">{n} {n === 1 ? "session" : "sessions"}</span>{/if}
               {#if asks}<span class="asks">waits for you</span>{/if}
             </span>
@@ -1057,7 +1059,7 @@
         <div class="network"><PortsPanel {rt} {repo} /></div>
       {/if}
       {#if repo && !repo.host && view === "settings"}
-        <div class="network"><RepoSettings {repo} /></div>
+        <div class="network"><RepoSettings {repo} {repos} /></div>
       {/if}
       {#if view === "housekeeping"}
         <div class="network"><HousekeepingPanel /></div>
