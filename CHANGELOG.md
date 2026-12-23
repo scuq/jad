@@ -6,6 +6,10 @@ Before 1.0.0, a minor version may break the command line, the state files, or th
 
 ## [Unreleased]
 
+### Added
+
+- The image has Playwright with the headless shell of Chromium in `/opt/playwright`, for browser tests in the container. The image is about 600 MB larger. `jad install` builds it again.
+
 ## [0.3.6] - 2026-12-23
 
 ### Added

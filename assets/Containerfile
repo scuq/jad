@@ -76,6 +76,20 @@ RUN npm install -g @anthropic-ai/claude-code@${CLAUDE_VERSION} @openai/codex@${C
 RUN npm install -g typescript typescript-language-server pyright \
     && npm cache clean --force
 
+# Playwright with the headless shell of Chromium, for browser tests of a dev
+# server in the container. --with-deps installs the system libraries of
+# Chromium. --only-shell leaves out the headed browser: a container has no
+# display. PLAYWRIGHT_BROWSERS_PATH is writable for the user: a project that
+# pins another version of Playwright installs its browser build next to
+# this one with "npx playwright install --only-shell chromium".
+ARG PLAYWRIGHT_VERSION=latest
+ENV PLAYWRIGHT_BROWSERS_PATH=/opt/playwright
+RUN npm install -g @playwright/test@${PLAYWRIGHT_VERSION} \
+    && playwright install --with-deps --only-shell chromium \
+    && rm -rf /var/lib/apt/lists/* \
+    && npm cache clean --force \
+    && chown -R 1000:1000 /opt/playwright
+
 # No program in the image needs setuid or setgid. The container runs with
 # no-new-privileges, which makes the bits inert, but a removed bit cannot
 # come back if that flag changes.

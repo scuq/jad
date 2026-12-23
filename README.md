@@ -732,6 +732,12 @@ If `~/.config/jad/image/Containerfile` exists, it then builds that file on top o
 The build context is that directory, with `--build-arg BASE=localhost/jad-base:latest`.
 Without the file, the base gets the name `localhost/jad:latest` too.
 
+The base has Playwright with the headless shell of Chromium, for browser tests of a dev server in the container.
+`playwright test` and `chromium.launch()` work without a download, and need no network for a page on `127.0.0.1`.
+The browsers are in `/opt/playwright`, which `PLAYWRIGHT_BROWSERS_PATH` names.
+A project that pins another version of Playwright runs `npx playwright install --only-shell chromium` one time, with egress rules for the download hosts of Playwright.
+That browser stays in the container until the container stops.
+
 `jad image init` writes an example overlay.
 The build refuses an overlay whose last stage does not come `FROM ${BASE}`, or that ends with a `USER` other than `jad`.
 So the guest, the user, and the hardening of the base stay.
