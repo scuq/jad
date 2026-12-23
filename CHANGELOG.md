@@ -6,6 +6,8 @@ Before 1.0.0, a minor version may break the command line, the state files, or th
 
 ## [Unreleased]
 
+## [0.3.6] - 2026-12-23
+
 ### Added
 
 - In a terminal, Ctrl+Shift+C, or Cmd+C on macOS, copies the selection. Option on macOS selects text in a program with mouse mode, as Shift does on Linux.
@@ -241,7 +243,8 @@ The first release.
 - `aditor install --image` and `--linger`, and a doctor check for an image of an older recipe.
 - A local layer of the image in `~/.config/aditor/image/Containerfile`, and `aditor image init` for an example.
 
-[Unreleased]: https://github.com/scuq/jad/compare/v0.3.5...HEAD
+[Unreleased]: https://github.com/scuq/jad/compare/v0.3.6...HEAD
+[0.3.6]: https://github.com/scuq/jad/compare/v0.3.5...v0.3.6
 [0.3.5]: https://github.com/scuq/jad/compare/v0.3.4...v0.3.5
 [0.3.4]: https://github.com/scuq/jad/compare/v0.3.3...v0.3.4
 [0.3.3]: https://github.com/scuq/jad/compare/v0.3.2...v0.3.3
