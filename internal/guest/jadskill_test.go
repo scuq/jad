@@ -58,13 +58,14 @@ func TestWriteJadSkill(t *testing.T) {
 		t.Error("the target of the symlink changed")
 	}
 
-	// Without a writable home, there is no plugin.
-	ro := filepath.Join(t.TempDir(), "ro")
-	if err := os.Mkdir(ro, 0o500); err != nil {
+	// Without a usable home, there is no plugin. A file in place of the
+	// home directory fails also for root, as in CI.
+	bad := filepath.Join(t.TempDir(), "file")
+	if err := os.WriteFile(bad, nil, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if plugin, err := writeJadSkill(ro); plugin != "" || err == nil {
-		t.Errorf("read-only home: plugin %q, %v", plugin, err)
+	if plugin, err := writeJadSkill(bad); plugin != "" || err == nil {
+		t.Errorf("unusable home: plugin %q, %v", plugin, err)
 	}
 }
 
