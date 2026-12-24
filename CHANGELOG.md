@@ -6,6 +6,10 @@ Before 1.0.0, a minor version may break the command line, the state files, or th
 
 ## [Unreleased]
 
+### Added
+
+- The flask button of a running repo in the repo list starts a test container, with its ports, its end, and the podman mode.
+
 ## [0.3.10] - 2026-12-24
 
 ### Added

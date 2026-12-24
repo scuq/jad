@@ -7,6 +7,8 @@
   import { endText } from "./lib/egress";
   import { currentEntry, daemonVersion, newBuild, versionLabel } from "./lib/update";
   import ShareRepo from "./ShareRepo.svelte";
+  import TestStart from "./TestStart.svelte";
+  import FlaskConical from "@lucide/svelte/icons/flask-conical";
   import Share2 from "@lucide/svelte/icons/share-2";
   import { Realtime } from "./lib/realtime";
   import { TermSocket } from "./lib/term";
@@ -84,6 +86,7 @@
   let busy = $state("");
   let confirmStop = $state<Repo | null>(null);
   let sharing = $state<Repo | null>(null);
+  let testing = $state<Repo | null>(null);
   let confirmRemove = $state<Repo | null>(null);
   let removeVolumes = $state(false);
   let adding = $state(false);
@@ -947,6 +950,9 @@
           {#if repos.length > 1}
             <button class="icon" title="Share the code of {r.name} with other containers, read-only and for a time" aria-label="Share {r.name}" onclick={() => (sharing = r)}><Share2 size={14} /></button>
           {/if}
+          {#if r.state === "running" && !r.host && !r.test_of}
+            <button class="icon" title="Start a test container of {r.name}: a second container with sshd that only {r.name} reaches" aria-label="Start a test container of {r.name}" onclick={() => (testing = r)}><FlaskConical size={14} /></button>
+          {/if}
           {#if r.state === "running"}
             <button class="icon" disabled={busy !== ""} title={r.host ? `Stop ${r.name} on the host` : `Stop the container of ${r.name}`} aria-label="Stop {r.name}" onclick={() => (confirmStop = r)}><Square size={14} /></button>
           {:else}
@@ -1260,6 +1266,9 @@
 
 {#if sharing}
   <ShareRepo repo={sharing} {repos} onclose={() => (sharing = null)} />
+{/if}
+{#if testing}
+  <TestStart repo={testing} onclose={() => (testing = null)} />
 {/if}
 {#if confirmStop}
   {@const r = confirmStop}

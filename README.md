@@ -776,7 +776,7 @@ A host repo has no forwards, because its processes listen on the host.
 
 A test container is a second container of a repo, for a test deployment (ADR-024).
 It runs the image of the repo with sshd, and only its repo reaches it.
-Start one in the Settings view of the repo, or with `jad test start`.
+Start one with the flask button of a running repo in the repo list, in the Settings view of the repo, or with `jad test start`.
 Its name is the name of the repo with `-test`, as `proj-test`, and a second one gets `proj-test2`.
 
 In the repo container, these commands reach it:
