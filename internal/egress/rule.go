@@ -22,7 +22,7 @@ var ErrBadInput = errors.New("egress: input is not valid")
 // Rule lets one repo, or all repos for a default rule, reach a host.
 type Rule struct {
 	ID   string `json:"id"`
-	Repo string `json:"repo,omitempty"` // empty for a default rule
+	Repo string `json:"repo,omitempty"` // empty for a default rule, AllRepos for all repos
 	// Host is an exact host name or IP address, or ".example.com" for the
 	// domain and each subdomain.
 	Host string `json:"host"`

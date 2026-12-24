@@ -36,10 +36,13 @@
     }
   }
 
-  async function answer(q: EgressRequest, allow: boolean): Promise<void> {
+  // all allows with a rule for all repos (ADR-027): the waiting requests of
+  // the other repos for the same target continue too.
+  async function answer(q: EgressRequest, allow: boolean, all = false): Promise<void> {
     error = "";
     const r = await send(`/api/v1/egress/requests/${q.id}`, "POST", {
       allow,
+      all,
       for: allow ? (life[q.id] ?? "15m") : "",
     });
     if (!r.ok) {
@@ -60,7 +63,11 @@
         <select bind:value={life[q.id]} aria-label="Lifetime of the rule">
           {#each lifetimes as l (l)}<option value={l} selected={l === "15m"}>{l}</option>{/each}
         </select>
-        <button class="allow" onclick={() => answer(q, true)}>Allow</button>
+        <button class="allow" title="A rule for {name(q.repo)} only" onclick={() => answer(q, true)}>Allow</button>
+        <button
+          disabled={life[q.id] === "stop"}
+          title={life[q.id] === "stop" ? "A rule for all repos has no stop: select another lifetime" : `A rule for each repo: ${target(q.host, q.port)} then needs no answer in any repo`}
+          onclick={() => answer(q, true, true)}>Allow all repos</button>
         <button onclick={() => answer(q, false)}>Deny</button>
       </div>
     {/each}

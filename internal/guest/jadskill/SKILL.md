@@ -43,7 +43,7 @@ Each target must have a rule of the user:
 
 If a connection fails, do not try again in a loop.
 Tell the user the host and the port, and the command, for example `jad egress allow REPO example.com:443`.
-The user can also allow it in the Network view.
+The user can also allow it in the Network view, for this repo or for all repos.
 The rules for the API and the login of Claude Code and Codex are on by default.
 
 ## Git

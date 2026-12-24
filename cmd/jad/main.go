@@ -57,18 +57,22 @@ repos (the daemon must run):
   session REPO [KIND]        start a session: shell (default), claude, or codex
 
 egress (the daemon must run):
-  egress ls REPO             the rules of a repo, default rules first
-  egress allow [--for LIFE] [--private] REPO HOST[:PORT]
-                             let the repo reach HOST:PORT; PORT is 443 if
-                             not given, * for any port; .HOST also matches
-                             each subdomain
-  egress revoke REPO RULE    remove a rule and close its connections
-  egress extend [--for LIFE] REPO RULE
+  egress ls REPO|--all       the rules of a repo, default rules first, then
+                             the rules for all repos; --all: only those
+  egress allow [--for LIFE] [--private] REPO|--all HOST[:PORT]
+                             let the repo, or with --all each repo, reach
+                             HOST:PORT; PORT is 443 if not given, * for any
+                             port; .HOST also matches each subdomain
+  egress revoke REPO|--all RULE
+                             remove a rule and close its connections
+  egress extend [--for LIFE] REPO|--all RULE
                              give a rule a new lifetime, counted from now
+  egress share REPO RULE     make a rule of the repo a rule for all repos
   egress log REPO            the last connections of a repo
   egress requests            the connections that wait for an answer
-  egress answer [--for LIFE] REQUEST allow|deny
-                             answer a request within 30 seconds
+  egress answer [--for LIFE] [--all] REQUEST allow|deny
+                             answer a request within 30 seconds; --all
+                             allows it with a rule for all repos
 
 secrets (the daemon must run):
   secret ls                  the secrets of the store, without values

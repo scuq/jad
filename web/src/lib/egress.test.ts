@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { endText, remaining, target } from "./egress";
+import { allLifetimes, endText, remaining, rulePath, ruleScope, target } from "./egress";
 import type { Rule } from "./types";
 
 const now = Date.parse("2026-01-01T00:00:00Z");
@@ -32,5 +32,20 @@ describe("egress helpers", () => {
     expect(endText(rule({ until: "2025-01-01T00:00:00Z" }), now)).toBe("ended");
     expect(endText(rule({ until: "2026-01-01T01:00:00Z" }), now)).toBe("ends in 1 h");
     expect(endText(rule({ until: "2026-01-01T00:59:30Z" }), now)).toBe("ends in 1 h");
+  });
+});
+
+describe("rule scope", () => {
+  it("tells the default rules, the rules for all repos, and the rules of a repo apart", () => {
+    expect(ruleScope({ source: "default" })).toBe("default");
+    expect(ruleScope({ repo: "*", source: "request" })).toBe("all");
+    expect(ruleScope({ repo: "abc", source: "user" })).toBe("repo");
+  });
+  it("sends a change of a rule for all repos to the path of all repos", () => {
+    expect(rulePath("abc", { id: "r1", repo: "*" })).toBe("/api/v1/egress/rules/r1");
+    expect(rulePath("abc", { id: "r2", repo: "abc" })).toBe("/api/v1/repos/abc/egress/rules/r2");
+  });
+  it("gives a rule for all repos no stop", () => {
+    expect(allLifetimes).not.toContain("stop");
   });
 });

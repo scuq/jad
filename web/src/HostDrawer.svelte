@@ -2,7 +2,7 @@
   import ShieldIcon from "@lucide/svelte/icons/shield";
   import X from "@lucide/svelte/icons/x";
   import { errorText, send } from "./lib/auth";
-  import { endText, target } from "./lib/egress";
+  import { endText, rulePath, ruleScope, target } from "./lib/egress";
   import type { Realtime } from "./lib/realtime";
   import type { EgressRequest, FolderGrant, Grant, Repo, Rule, SecretRequest } from "./lib/types";
   import RequestBar from "./RequestBar.svelte";
@@ -81,7 +81,13 @@
     return [
       ...rules
         .filter((r) => r.source !== "default")
-        .map((r) => ({ key: `e${r.id}`, kind: "Network", what: target(r.host, r.port), end: r, url: `/api/v1/repos/${id}/egress/rules/${r.id}` })),
+        .map((r) => ({
+          key: `e${r.id}`,
+          kind: ruleScope(r) === "all" ? "Network, all repos" : "Network",
+          what: target(r.host, r.port),
+          end: r,
+          url: rulePath(id, r),
+        })),
       ...secrets.map((g) => ({ key: `s${g.id}`, kind: "Secret", what: g.name, end: g, url: `/api/v1/repos/${id}/secrets/${g.id}` })),
       ...folders.map((g) => ({
         key: `f${g.id}`,

@@ -6,6 +6,10 @@ Before 1.0.0, a minor version may break the command line, the state files, or th
 
 ## [Unreleased]
 
+### Added
+
+- Rules for all repos (ADR-027): each repo uses such a rule, and it has an end and a revoke. Allow all repos on a request, For all repos on a rule, and `--all` of `jad egress` make one. The Network view groups the rules of the repo, the rules for all repos, and the default rules.
+
 ### Changed
 
 - The host control drawer shows the grants with no end as one row with their count. Show lists them, so a new request no longer comes with a long list.

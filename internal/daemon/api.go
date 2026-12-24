@@ -51,6 +51,12 @@ func (d *Daemon) Handler() http.Handler {
 	mux.HandleFunc("POST /v1/repos/{id}/egress/rules", d.hAllow)
 	mux.HandleFunc("DELETE /v1/repos/{id}/egress/rules/{rule}", d.hRevoke)
 	mux.HandleFunc("POST /v1/repos/{id}/egress/rules/{rule}/extend", d.hExtend)
+	mux.HandleFunc("POST /v1/repos/{id}/egress/rules/{rule}/share", d.hShareRule)
+	// The rules for all repos (ADR-027).
+	mux.HandleFunc("GET /v1/egress/rules", d.hAllRules)
+	mux.HandleFunc("POST /v1/egress/rules", d.hAllow)
+	mux.HandleFunc("DELETE /v1/egress/rules/{rule}", d.hRevoke)
+	mux.HandleFunc("POST /v1/egress/rules/{rule}/extend", d.hExtend)
 	mux.HandleFunc("GET /v1/repos/{id}/egress/log", d.hEgressLog)
 	mux.HandleFunc("GET /v1/repos/{id}/secrets", d.hGrants)
 	mux.HandleFunc("POST /v1/repos/{id}/secrets", d.hGrant)
@@ -366,6 +372,32 @@ func (d *Daemon) repo(w http.ResponseWriter, r *http.Request) (string, bool) {
 	return id, true
 }
 
+// ruleOwner is the repo of the path, or egress.AllRepos for a path of the
+// rules for all repos, which has no repo.
+func (d *Daemon) ruleOwner(w http.ResponseWriter, r *http.Request) (string, bool) {
+	if r.PathValue("id") == "" {
+		return egress.AllRepos, true
+	}
+	return d.repo(w, r)
+}
+
+func (d *Daemon) hAllRules(w http.ResponseWriter, _ *http.Request) {
+	writeJSON(w, http.StatusOK, d.egress.Rules(egress.AllRepos))
+}
+
+func (d *Daemon) hShareRule(w http.ResponseWriter, r *http.Request) {
+	id, ok := d.repo(w, r)
+	if !ok {
+		return
+	}
+	rule, err := d.egress.Share(id, r.PathValue("rule"))
+	if err != nil {
+		writeErr(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, rule)
+}
+
 func (d *Daemon) hRules(w http.ResponseWriter, r *http.Request) {
 	if id, ok := d.repo(w, r); ok {
 		writeJSON(w, http.StatusOK, d.egress.Rules(id))
@@ -373,7 +405,7 @@ func (d *Daemon) hRules(w http.ResponseWriter, r *http.Request) {
 }
 
 func (d *Daemon) hAllow(w http.ResponseWriter, r *http.Request) {
-	id, ok := d.repo(w, r)
+	id, ok := d.ruleOwner(w, r)
 	if !ok {
 		return
 	}
@@ -395,7 +427,7 @@ func (d *Daemon) hAllow(w http.ResponseWriter, r *http.Request) {
 }
 
 func (d *Daemon) hRevoke(w http.ResponseWriter, r *http.Request) {
-	id, ok := d.repo(w, r)
+	id, ok := d.ruleOwner(w, r)
 	if !ok {
 		return
 	}
@@ -407,7 +439,7 @@ func (d *Daemon) hRevoke(w http.ResponseWriter, r *http.Request) {
 }
 
 func (d *Daemon) hExtend(w http.ResponseWriter, r *http.Request) {
-	id, ok := d.repo(w, r)
+	id, ok := d.ruleOwner(w, r)
 	if !ok {
 		return
 	}
@@ -458,12 +490,20 @@ func (d *Daemon) hAnswer(w http.ResponseWriter, r *http.Request) {
 	var in struct {
 		Allow bool   `json:"allow"`
 		For   string `json:"for"`
+		// All allows with a rule for all repos (ADR-027).
+		All bool `json:"all"`
 	}
 	if err := readJSON(r, &in); err != nil {
 		writeErr(w, err)
 		return
 	}
-	rule, err := d.egress.Answer(r.PathValue("req"), in.Allow, in.For)
+	var rule *egress.Rule
+	var err error
+	if in.Allow && in.All {
+		rule, err = d.egress.AnswerAll(r.PathValue("req"), in.For)
+	} else {
+		rule, err = d.egress.Answer(r.PathValue("req"), in.Allow, in.For)
+	}
 	if err != nil {
 		writeErr(w, err)
 		return

@@ -41,6 +41,7 @@ It can read the key file, the state, and the audit log, and it can use `daemon.s
 | The agent reaches the daemon, the host, or the local network | The proxy refuses loopback and the host addresses always, and private ranges without `--private` | `loopback, the host address, and the UI port stay refused` |
 | A name resolves to another address after the check | The daemon resolves the name itself and dials only the address that it checked | `TestAddressChecks` in `internal/egress` |
 | A grant outlives the wish of the user | Each rule ends, and the end or a revoke closes the open tunnels | `its revoke cuts the open tunnel` |
+| One answer opens a host for each repo | A rule for all repos needs its own action, Allow all repos or For all repos, and never comes from Allow. It has an end, takes no `stop`, and its revoke ends it for each repo. The audit log names each repo whose request it answered (ADR-027) | `TestRulesForAllRepos` in `internal/egress` |
 
 ### Sockets
 

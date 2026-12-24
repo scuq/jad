@@ -39,6 +39,10 @@ const (
 	fileVersion = 1
 )
 
+// AllRepos is the repo of a rule for all repos (ADR-027). Unlike a default
+// rule, it has an end, a revoke, and an entry in the audit log.
+const AllRepos = "*"
+
 // Errors of the manager.
 var (
 	ErrNoRule    = errors.New("no such rule")
@@ -361,23 +365,30 @@ func (m *Manager) RemoveRepo(repo string) {
 	}
 }
 
-// Rules returns the default rules and the rules of the repo, with the open
-// connections of the repo on each rule.
+// Rules returns the default rules, the rules for all repos, and the rules
+// of the repo, with the open connections of the repo on each rule. For
+// AllRepos, it returns the default rules and the rules for all repos.
 func (m *Manager) Rules(repo string) []Rule {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	out := slices.Clone(m.defaults)
-	var own []Rule
-	for _, r := range m.rules {
-		if r.Repo == repo {
-			own = append(own, r)
-		}
+	owners := []string{AllRepos, repo}
+	if repo == AllRepos {
+		owners = owners[:1]
 	}
-	slices.SortFunc(own, func(a, b Rule) int { return cmp.Or(cmp.Compare(a.Host, b.Host), cmp.Compare(a.Port, b.Port)) })
-	out = append(out, own...)
+	for _, owner := range owners {
+		var own []Rule
+		for _, r := range m.rules {
+			if r.Repo == owner {
+				own = append(own, r)
+			}
+		}
+		slices.SortFunc(own, func(a, b Rule) int { return cmp.Or(cmp.Compare(a.Host, b.Host), cmp.Compare(a.Port, b.Port)) })
+		out = append(out, own...)
+	}
 	for i := range out {
 		for t := range m.tunnels[out[i].ID] {
-			if t.repo == repo {
+			if repo == AllRepos || t.repo == repo {
 				out[i].Open++
 			}
 		}
@@ -398,6 +409,10 @@ func (m *Manager) Extend(repo, id, lifetime string) (Rule, error) {
 	if err != nil {
 		m.mu.Unlock()
 		return Rule{}, err
+	}
+	if repo == AllRepos && untilStop {
+		m.mu.Unlock()
+		return Rule{}, errAllStop
 	}
 	old := r
 	r.Until, r.UntilStop = until, untilStop
@@ -436,6 +451,9 @@ func (m *Manager) addLocked(repo, host string, port int, lifetime string, privat
 	until, untilStop, err := ParseLifetime(lifetime, now)
 	if err != nil {
 		return Rule{}, err
+	}
+	if repo == AllRepos && untilStop {
+		return Rule{}, errAllStop
 	}
 	r := Rule{
 		ID: newID(), Repo: repo, Host: host, Port: port, Private: private,
@@ -512,15 +530,86 @@ func (m *Manager) Answer(id string, allow bool, lifetime string) (*Rule, error) 
 	return rule, nil
 }
 
+// errAllStop refuses the lifetime "stop" for a rule of all repos: it has no
+// container whose stop ends it.
+var errAllStop = fmt.Errorf("%w: a rule for all repos takes 5m, 15m, 1h, or permanent, not stop", ErrBadInput)
+
+// AnswerAll allows a request with a rule for all repos (ADR-027). The
+// waiting requests of other repos that the rule covers continue too.
+func (m *Manager) AnswerAll(id, lifetime string) (*Rule, error) {
+	m.mu.Lock()
+	req, ok := m.pending[id]
+	if !ok {
+		m.mu.Unlock()
+		return nil, ErrNoRequest
+	}
+	r, err := m.addLocked(AllRepos, req.Host, req.Port, lifetime, false, "request")
+	if err != nil {
+		m.mu.Unlock()
+		return nil, err
+	}
+	var done []*Request
+	for pid, p := range m.pending {
+		if r.Matches(p.Host, p.Port) {
+			p.allowed = true
+			p.timer.Stop()
+			delete(m.pending, pid)
+			close(p.done)
+			done = append(done, p)
+		}
+	}
+	m.mu.Unlock()
+	for _, p := range done {
+		detail := map[string]any{"request": p.ID, "host": p.Host, "port": p.Port, "allowed": true, "all_repos": true}
+		for k, v := range ruleDetail(r) {
+			detail[k] = v
+		}
+		m.opt.Audit("user", "egress.answer", p.Repo, detail, nil)
+	}
+	m.notify()
+	return &r, nil
+}
+
+// Share turns a rule of the repo into a rule for all repos, with the same
+// end (ADR-027). A rule that ends at the stop of the container cannot.
+func (m *Manager) Share(repo, id string) (Rule, error) {
+	m.mu.Lock()
+	r, ok := m.rules[id]
+	if !ok || r.Repo != repo || repo == AllRepos {
+		m.mu.Unlock()
+		return Rule{}, ErrNoRule
+	}
+	if r.UntilStop {
+		m.mu.Unlock()
+		return Rule{}, errAllStop
+	}
+	old := r
+	r.Repo = AllRepos
+	m.rules[id] = r
+	if err := m.saveLocked(); err != nil {
+		m.rules[id] = old
+		m.mu.Unlock()
+		return Rule{}, err
+	}
+	m.mu.Unlock()
+	d := ruleDetail(r)
+	d["from"] = repo
+	m.opt.Audit("user", "egress.share", AllRepos, d, nil)
+	m.notify()
+	return r, nil
+}
+
 func key(repo, host string, port int) string { return repo + "|" + host + "|" + strconv.Itoa(port) }
 
 // findLocked returns the rule in force for the repo, host, and port: a rule
-// of the repo first, then a default rule.
+// of the repo first, then a rule for all repos, then a default rule.
 func (m *Manager) findLocked(repo, host string, port int) (Rule, bool) {
 	now := time.Now()
-	for _, r := range m.rules {
-		if r.Repo == repo && r.Active(now) && r.Matches(host, port) {
-			return r, true
+	for _, owner := range []string{repo, AllRepos} {
+		for _, r := range m.rules {
+			if r.Repo == owner && r.Active(now) && r.Matches(host, port) {
+				return r, true
+			}
 		}
 	}
 	for _, r := range m.defaults {

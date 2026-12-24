@@ -390,3 +390,105 @@ func TestParseTarget(t *testing.T) {
 		}
 	}
 }
+
+func TestRulesForAllRepos(t *testing.T) {
+	w := newWorld(t, echoServer(t))
+	sock2 := filepath.Join(w.dir, "egress2.sock")
+	ln, err := w.m.Serve("repo2", sock2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ln.Close()
+	via := func(sock, target string) int {
+		c, err := net.Dial("unix", sock)
+		if err != nil {
+			return 0
+		}
+		defer c.Close()
+		fmt.Fprintf(c, "CONNECT %s HTTP/1.1\r\nHost: %s\r\n\r\n", target, target)
+		resp, err := http.ReadResponse(bufio.NewReader(c), nil)
+		if err != nil {
+			return 0
+		}
+		return resp.StatusCode
+	}
+
+	// A rule for all repos has no stop: no container ends it.
+	if _, err := w.m.Allow(AllRepos, "x.example", "stop", false); err == nil {
+		t.Fatal("a rule for all repos took the lifetime stop")
+	}
+
+	// One answer for all repos lets both waiting repos through.
+	codes := make(chan int, 2)
+	go func() { codes <- via(w.sock, "shared.example:443") }()
+	go func() { codes <- via(sock2, "shared.example:443") }()
+	waitFor(t, "two requests", func() bool { return len(w.m.Requests()) == 2 })
+	if _, err := w.m.AnswerAll(w.m.Requests()[0].ID, "stop"); err == nil {
+		t.Fatal("AnswerAll took the lifetime stop")
+	}
+	r, err := w.m.AnswerAll(w.m.Requests()[0].ID, "5m")
+	if err != nil || r.Repo != AllRepos {
+		t.Fatalf("AnswerAll = %+v, %v", r, err)
+	}
+	for range 2 {
+		if code := <-codes; code != 200 {
+			t.Fatalf("a waiting repo: code = %d", code)
+		}
+	}
+	if len(w.m.Requests()) != 0 {
+		t.Fatalf("requests left: %+v", w.m.Requests())
+	}
+	// Each repo sees the rule, and a third repo uses it with no request.
+	for _, repo := range []string{"repo1", "repo2", "repo3"} {
+		if !slicesHas(w.m.Rules(repo), r.ID) {
+			t.Errorf("%s does not list the rule for all repos", repo)
+		}
+	}
+	if rules := w.m.Rules(AllRepos); len(rules) != 3 || rules[2].ID != r.ID {
+		t.Fatalf("Rules(AllRepos) = %+v", rules)
+	}
+	// A repo cannot revoke it from its own list.
+	if err := w.m.Revoke("repo1", r.ID); err == nil {
+		t.Fatal("repo1 revoked a rule for all repos")
+	}
+
+	// Share: a rule of repo1 becomes a rule for all repos, and repo2 uses it.
+	own, err := w.m.Allow("repo1", "own.example", "1h", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := w.m.Share("repo2", own.ID); err == nil {
+		t.Fatal("repo2 shared a rule of repo1")
+	}
+	stop, _ := w.m.Allow("repo1", "stop.example", "stop", false)
+	if _, err := w.m.Share("repo1", stop.ID); err == nil {
+		t.Fatal("a rule that ends at the stop became a rule for all repos")
+	}
+	if sh, err := w.m.Share("repo1", own.ID); err != nil || sh.Repo != AllRepos || !sh.Until.Equal(own.Until) {
+		t.Fatalf("Share = %+v, %v", sh, err)
+	}
+	if code := via(sock2, "own.example:443"); code != 200 {
+		t.Fatalf("repo2 after the share: code = %d", code)
+	}
+	// The revoke for all repos ends it for each repo, and survives a restart.
+	if err := w.m.Revoke(AllRepos, r.ID); err != nil {
+		t.Fatal(err)
+	}
+	if code := via(sock2, "shared.example:443"); code != 403 {
+		t.Fatalf("after the revoke: code = %d", code)
+	}
+	m2 := w.open(t)
+	defer m2.Close()
+	if !slicesHas(m2.Rules("repo9"), own.ID) || slicesHas(m2.Rules("repo9"), r.ID) {
+		t.Fatalf("after a restart: %+v", m2.Rules("repo9"))
+	}
+}
+
+func slicesHas(rules []Rule, id string) bool {
+	for _, r := range rules {
+		if r.ID == id {
+			return true
+		}
+	}
+	return false
+}

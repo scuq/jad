@@ -30,3 +30,26 @@ export function endText(r: { until?: string; until_stop?: boolean }, now: number
   const h = Math.floor(min / 60);
   return min % 60 === 0 ? `ends in ${h} h` : `ends in ${h} h ${min % 60} min`;
 }
+
+/** The repo of a rule for all repos (ADR-027). */
+export const allRepos = "*";
+
+/** The lifetimes of a rule for all repos: it has no container whose stop ends it. */
+export const allLifetimes = ["5m", "15m", "1h", "permanent"] as const;
+
+/** Where a rule holds: the default rules, the rules for all repos, or one repo. */
+export type RuleScope = "default" | "all" | "repo";
+
+export function ruleScope(r: { repo?: string; source: string }): RuleScope {
+  if (r.source === "default" || !r.repo) {
+    return "default";
+  }
+  return r.repo === allRepos ? "all" : "repo";
+}
+
+/** The API path of a rule that a user can change: of the repo, or of all repos. */
+export function rulePath(repo: string, r: { id: string; repo?: string }): string {
+  return r.repo === allRepos
+    ? `/api/v1/egress/rules/${r.id}`
+    : `/api/v1/repos/${repo}/egress/rules/${r.id}`;
+}

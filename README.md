@@ -47,15 +47,19 @@ To install or upgrade, run the install command in Examples.
 
 **jad** **egress** **ls** | **log** *repo*
 
-**jad** **egress** **allow** [**--for** *life*] [**--private**] *repo* *host*[**:***port*]
+**jad** **egress** **ls** **--all**
 
-**jad** **egress** **revoke** *repo* *rule*
+**jad** **egress** **allow** [**--for** *life*] [**--private**] *repo* | **--all** *host*[**:***port*]
 
-**jad** **egress** **extend** [**--for** *life*] *repo* *rule*
+**jad** **egress** **revoke** *repo* | **--all** *rule*
+
+**jad** **egress** **extend** [**--for** *life*] *repo* | **--all** *rule*
+
+**jad** **egress** **share** *repo* *rule*
 
 **jad** **egress** **requests**
 
-**jad** **egress** **answer** [**--for** *life*] *request* **allow** | **deny**
+**jad** **egress** **answer** [**--for** *life*] [**--all**] *request* **allow** | **deny**
 
 **jad** **secret** **ls**
 
@@ -232,6 +236,17 @@ Each rule has a lifetime: 5 minutes, 15 minutes, 1 hour, until the container sto
 At the end, the daemon removes the rule and closes the open connections of that rule.
 `egress extend` gives a rule of a repo a new lifetime, counted from now.
 The default rules in `~/.config/jad/egress-default.txt` apply to all repos.
+
+A rule for all repos lets each repo reach its target (ADR-027).
+Unlike a default rule, it has an end, a revoke, and entries in the audit log:
+
+- Allow all repos on a request makes such a rule. The waiting requests of the other repos for the same target then continue too.
+- For all repos on a rule of a repo makes it a rule for all repos, with the same end.
+- `--all` in place of the repo lists, allows, revokes, and extends the rules for all repos.
+
+A rule for all repos takes `5m`, `15m`, `1h`, or `permanent`, but not `stop`, because no single container ends it.
+A connection uses a rule of its repo first, then a rule for all repos, then a default rule.
+The Network view shows the rules of the repo, the rules for all repos, and the default rules in three groups.
 They allow the API and the login hosts of Claude Code and Codex.
 
 If no rule covers a connection, the connection waits up to 30 seconds for your answer.
@@ -1039,6 +1054,9 @@ The tests prove these claims:
 
 `--tag` *ref*
 : With `image build`, the final image reference. The default is `localhost/jad:latest`. The base is always `localhost/jad-base:latest`.
+
+`--all` (since v0.3.9)
+: With `egress ls`, `egress allow`, `egress revoke`, and `egress extend`, the rules for all repos, in place of the repo. With `egress answer`, allow the request with a rule for all repos.
 
 `--for` *life*
 : With `test start` and `test extend`, the lifetime of the test container: `15m`, `1h`, `4h`, or `8h`. The default is `1h`. With `egress allow`, `egress answer`, and `egress extend`, the lifetime of the rule. With `secret grant` and `secret extend`, the lifetime of the grant. The default is `15m`. With `folder grant` and `folder extend`, the lifetime of the folder grant. The default there is `1h`.
