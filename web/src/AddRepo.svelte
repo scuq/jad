@@ -1,4 +1,5 @@
 <script lang="ts">
+  import PixelIcon from "./PixelIcon.svelte";
   import Folder from "@lucide/svelte/icons/folder";
   import FolderGit2 from "@lucide/svelte/icons/folder-git-2";
   import Search from "@lucide/svelte/icons/search";
@@ -270,7 +271,7 @@
     </nav>
   {/if}
   <div class="find">
-    <Search size={15} aria-hidden="true" />
+    <PixelIcon name="search" />
     <input
       bind:this={input}
       bind:value={query}

@@ -12,7 +12,6 @@
   import { type FileKind, fileKind } from "./lib/fileicon";
   import ChevronDown from "@lucide/svelte/icons/chevron-down";
   import ChevronRight from "@lucide/svelte/icons/chevron-right";
-  import ChevronsDownUp from "@lucide/svelte/icons/chevrons-down-up";
   import FileIcon from "@lucide/svelte/icons/file";
   import FileBraces from "@lucide/svelte/icons/file-braces";
   import FileCode from "@lucide/svelte/icons/file-code";
@@ -25,11 +24,6 @@
   import TextSearch from "@lucide/svelte/icons/text-search";
   import Folder from "@lucide/svelte/icons/folder";
   import FolderOpen from "@lucide/svelte/icons/folder-open";
-  import Maximize2 from "@lucide/svelte/icons/maximize-2";
-  import Minimize2 from "@lucide/svelte/icons/minimize-2";
-  import PanelLeftClose from "@lucide/svelte/icons/panel-left-close";
-  import PanelLeftOpen from "@lucide/svelte/icons/panel-left-open";
-  import RefreshCw from "@lucide/svelte/icons/refresh-cw";
   import Search from "@lucide/svelte/icons/search";
 
   const kindIcons: Record<FileKind, typeof FileIcon> = {
@@ -550,8 +544,8 @@
 <div class="editor" bind:this={editorEl} style:grid-template-columns={explorerOpen ? `${explorerWidth}px 4px 1fr` : "32px 1fr"}>
   {#if !explorerOpen}
     <div class="strip">
-      <button class="icon" title="Show the explorer" aria-label="Show the explorer" onclick={() => onexplorer(true)}><PanelLeftOpen size={16} /></button>
-      <button class="icon" title="Search in files (Ctrl-Shift-F)" aria-label="Search in files" onclick={onsearch}><Search size={16} /></button>
+      <button class="icon" title="Show the explorer" aria-label="Show the explorer" onclick={() => onexplorer(true)}><PixelIcon name="sidebar-toggle" flip /></button>
+      <button class="icon" title="Search in files (Ctrl-Shift-F)" aria-label="Search in files" onclick={onsearch}><PixelIcon name="search" /></button>
     </div>
   {/if}
   <nav class="tree" class:hidden={!explorerOpen} aria-label="Files of {repo.name}">
@@ -561,10 +555,10 @@
         <button class:on={showChanges} onclick={() => (showChanges = true)}>Changes {git.files.length}</button>
       {/if}
       <span class="spacer"></span>
-      <button class="icon" title="Search in files (Ctrl-Shift-F)" aria-label="Search in files" onclick={onsearch}><Search size={16} /></button>
-      <button class="icon" title="Refresh" aria-label="Refresh the files" onclick={refresh}><RefreshCw size={16} /></button>
-      <button class="icon" title="Collapse all folders" aria-label="Collapse all folders" onclick={collapseAll}><ChevronsDownUp size={16} /></button>
-      <button class="icon" title="Hide the explorer" aria-label="Hide the explorer" onclick={() => onexplorer(false)}><PanelLeftClose size={16} /></button>
+      <button class="icon" title="Search in files (Ctrl-Shift-F)" aria-label="Search in files" onclick={onsearch}><PixelIcon name="search" /></button>
+      <button class="icon" title="Refresh" aria-label="Refresh the files" onclick={refresh}><PixelIcon name="refresh" /></button>
+      <button class="icon" title="Collapse all folders" aria-label="Collapse all folders" onclick={collapseAll}><PixelIcon name="collapse-all" /></button>
+      <button class="icon" title="Hide the explorer" aria-label="Hide the explorer" onclick={() => onexplorer(false)}><PixelIcon name="sidebar-toggle" /></button>
     </div>
     {#if git.repo && git.branch}<div class="branch muted" title="Branch">{git.branch}</div>{/if}
     {#if showChanges}
@@ -620,7 +614,7 @@
         <button class="difft" class:on={diffing} onclick={toggleDiff} title="Compare the file with HEAD">{diffing ? "Edit" : "Diff"}</button>
       {/if}
       <button class="icon" title={maximized ? "Restore the layout" : "Maximize the editor"} aria-label={maximized ? "Restore the layout" : "Maximize the editor"} onclick={onmaximize}>
-        {#if maximized}<Minimize2 size={16} />{:else}<Maximize2 size={16} />{/if}
+        {#if maximized}<PixelIcon name="panel-restore" />{:else}<PixelIcon name="panel-expand" />{/if}
       </button>
     </div>
     <div class="crumbs" aria-label="Path">

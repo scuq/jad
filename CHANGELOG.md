@@ -9,6 +9,7 @@ Before 1.0.0, a minor version may break the command line, the state files, or th
 ### Changed
 
 - The view tabs use the pixel icons of jad. The icon of the selected tab is red.
+- The buttons of the explorer, the layout, the panes, the chat input, the past chats, and the log out use the pixel icons of jad. The tool rows of the chat use them for commands, searches, and other tools.
 - The Settings view shows your settings for all repos first, then the settings of the repo. The status bar has no settings button.
 - The view tabs show only their icons, and the name of a tab shows when the pointer is on it. To show the names, select Show the names of the view tabs in the Settings view.
 - The editor, the tool rows, the Stop button of the chat, and the plugin offer use the pixel icons of jad. A running subagent shows its mark in green.

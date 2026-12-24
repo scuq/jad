@@ -35,14 +35,8 @@
   import Columns2 from "@lucide/svelte/icons/columns-2";
   import ExternalLink from "@lucide/svelte/icons/external-link";
   import FolderGit2 from "@lucide/svelte/icons/folder-git-2";
-  import LogOut from "@lucide/svelte/icons/log-out";
-  import Maximize2 from "@lucide/svelte/icons/maximize-2";
-  import Minimize2 from "@lucide/svelte/icons/minimize-2";
-  import PanelLeft from "@lucide/svelte/icons/panel-left";
-  import PanelRight from "@lucide/svelte/icons/panel-right";
   import Pencil from "@lucide/svelte/icons/pencil";
   import Plus from "@lucide/svelte/icons/plus";
-  import RefreshCw from "@lucide/svelte/icons/refresh-cw";
   import Search from "@lucide/svelte/icons/search";
   import ShieldIcon from "@lucide/svelte/icons/shield";
   import ShieldAlert from "@lucide/svelte/icons/shield-alert";
@@ -62,7 +56,6 @@
   import ChatView from "./ChatView.svelte";
   import PastChats from "./PastChats.svelte";
   import type { ChatPast } from "./lib/chat";
-  import Clock from "@lucide/svelte/icons/clock";
   import TermView from "./TermView.svelte";
 
   interface Props {
@@ -870,7 +863,7 @@
     {/if}
     <span class="spacer"></span>
     <button class="find" onclick={commands}>
-      <Search size={16} />
+      <PixelIcon name="search" />
       <span>Search commands, repos, and layouts</span>
       <span class="spacer"></span>
       <kbd>Ctrl</kbd><kbd>Shift</kbd><kbd>P</kbd>
@@ -997,9 +990,9 @@
         {#if view === "workspace"}
           {@const pr = lay.max === "" ? presetOf(lay) : ""}
           <div class="presets" role="group" aria-label="Layout">
-            <button class="icon" class:on={pr === "balanced"} title="Balanced: editor and agents side by side" aria-label="Balanced layout" onclick={() => usePreset("balanced")}><Columns2 size={16} /></button>
-            <button class="icon" class:on={pr === "agents"} title="Agent focus: a large agent panel" aria-label="Agent focus layout" onclick={() => usePreset("agents")}><PanelRight size={16} /></button>
-            <button class="icon" class:on={pr === "editor"} title="Editor focus: a large editor" aria-label="Editor focus layout" onclick={() => usePreset("editor")}><PanelLeft size={16} /></button>
+            <button class="icon" class:on={pr === "balanced"} title="Balanced: editor and agents side by side" aria-label="Balanced layout" onclick={() => usePreset("balanced")}><PixelIcon name="layout-balanced" /></button>
+            <button class="icon" class:on={pr === "agents"} title="Agent focus: a large agent panel" aria-label="Agent focus layout" onclick={() => usePreset("agents")}><PixelIcon name="layout-right" /></button>
+            <button class="icon" class:on={pr === "editor"} title="Editor focus: a large editor" aria-label="Editor focus layout" onclick={() => usePreset("editor")}><PixelIcon name="layout-left" /></button>
           </div>
         {/if}
         <div class="views" role="tablist" aria-label="View">
@@ -1186,7 +1179,7 @@
                     </button>
                   {/each}
                   <button role="menuitem" class="sep" onclick={() => { plusOpen = false; pastOf = repo.id; }} title="Continue a past Claude chat of this repo in a new chat session">
-                    <Clock size={14} />
+                    <PixelIcon name="history" />
                     Resume a past chat…
                   </button>
                   <button role="menuitemcheckbox" aria-checked={claudeChat} onclick={() => setClaudeChat(!claudeChat)} title="Claude as a chat with messages, tool cards and permission prompts, or as its terminal UI">
@@ -1206,7 +1199,7 @@
             <button class="icon" title="Open the session in a new window" aria-label="Detach the session" disabled={current === undefined} onclick={() => detach()}><ExternalLink size={16} /></button>
             {#if view === "workspace"}
               <button class="icon" title={lay.max === "agents" ? "Restore the layout" : "Maximize the agent panel"} aria-label={lay.max === "agents" ? "Restore the layout" : "Maximize the agent panel"} onclick={() => setLayout({ max: lay.max === "agents" ? "" : "agents" })}>
-                {#if lay.max === "agents"}<Minimize2 size={16} />{:else}<Maximize2 size={16} />{/if}
+                {#if lay.max === "agents"}<PixelIcon name="panel-restore" />{:else}<PixelIcon name="panel-expand" />{/if}
               </button>
             {/if}
           </div>
@@ -1256,7 +1249,7 @@
     <span class="spacer"></span>
     {#if stale}
       <button class="update" title="This window runs the client of an older jad. Save your files, then reload." onclick={() => location.reload()}>
-        <RefreshCw size={13} /> New version of jad: Reload
+        <PixelIcon name="refresh" /> New version of jad: Reload
       </button>
     {/if}
     {#if busy}<span class="muted">{busy}</span>{/if}
@@ -1269,7 +1262,7 @@
     {/if}
     {#if version}<span class="muted" title="The version of the jad daemon">jad {versionLabel(version)}</span>{/if}
     <span class="muted">{user}</span>
-    <button class="icon" title="Log out" aria-label="Log out" onclick={onlogout}><LogOut size={14} /></button>
+    <button class="icon" title="Log out" aria-label="Log out" onclick={onlogout}><PixelIcon name="logout" /></button>
   </footer>
 </div>
 
@@ -1350,7 +1343,7 @@
     <button role="menuitem" onclick={() => { tabMenu = null; detach(tm.id); }}><ExternalLink size={14} />Open in a new window</button>
     {#if view === "workspace"}
       <button role="menuitem" onclick={() => { tabMenu = null; pick(tm.id); setLayout({ max: lay.max === "agents" ? "" : "agents" }); }}>
-        {#if lay.max === "agents"}<Minimize2 size={14} />Restore the layout{:else}<Maximize2 size={14} />Maximize the agent panel{/if}
+        {#if lay.max === "agents"}<PixelIcon name="panel-restore" />Restore the layout{:else}<PixelIcon name="panel-expand" />Maximize the agent panel{/if}
       </button>
     {/if}
     <button role="menuitem" onclick={() => { tabMenu = null; askClose(tm.id); }}><X size={14} />Close</button>

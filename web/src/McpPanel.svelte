@@ -1,6 +1,6 @@
 <script lang="ts">
+  import PixelIcon from "./PixelIcon.svelte";
   import { onMount } from "svelte";
-  import RefreshCw from "@lucide/svelte/icons/refresh-cw";
   import X from "@lucide/svelte/icons/x";
   import Confirm from "./Confirm.svelte";
   import { type ChatCmd, type McpAdd, type McpServer, pairs } from "./lib/chat";
@@ -96,7 +96,7 @@
 <dialog bind:this={dlg} onclose={onclose} aria-label="MCP servers">
   <header>
     <h2>MCP servers</h2>
-    <button class="icon" title="Ask Claude Code for the list again" disabled={guestOld} onclick={() => run("status", { op: "mcp_status" })}><RefreshCw size={14} /></button>
+    <button class="icon" title="Ask Claude Code for the list again" disabled={guestOld} onclick={() => run("status", { op: "mcp_status" })}><PixelIcon name="refresh" /></button>
     <button class="icon" title="Close" onclick={() => dlg.close()}><X size={14} /></button>
   </header>
   {#if guestOld}

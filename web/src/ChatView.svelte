@@ -9,12 +9,10 @@
   import ChevronRight from "@lucide/svelte/icons/chevron-right";
   import Clock from "@lucide/svelte/icons/clock";
   import Copy from "@lucide/svelte/icons/copy";
-  import Gauge from "@lucide/svelte/icons/gauge";
   import MapIcon from "@lucide/svelte/icons/map";
   import ShieldQuestion from "@lucide/svelte/icons/shield-question-mark";
   import FileText from "@lucide/svelte/icons/file-text";
   import ImageIcon from "@lucide/svelte/icons/image";
-  import Paperclip from "@lucide/svelte/icons/paperclip";
   import X from "@lucide/svelte/icons/x";
   import { errorText, send } from "./lib/auth";
   import { docPreviewURL } from "./lib/preview";
@@ -1053,7 +1051,7 @@
         disabled={exited !== null}
       ></textarea>
       <div class="bar">
-        <button class="icon tool" title="Attach files: images, PDF and text, 512 KB in total" aria-label="Attach files" disabled={exited !== null} onclick={() => picker.click()}><Paperclip size={15} /></button>
+        <button class="icon tool" title="Attach files: images, PDF and text, 512 KB in total" aria-label="Attach files" disabled={exited !== null} onclick={() => picker.click()}><PixelIcon name="attachment" /></button>
         <input bind:this={picker} type="file" multiple hidden onchange={onPick} />
         <span class="pop">
           <button
@@ -1170,7 +1168,7 @@
           {/if}
         </span>
         {#if !noEffort && effortAt >= 0}
-          <button class="pick effortpick" title="Effort: {effortNames[chat.effort]}. Change it in the mode menu." aria-label="Effort {effortNames[chat.effort]}" disabled={exited !== null} onclick={() => openMenu("mode")}><Gauge size={13} />{effortNames[chat.effort]}</button>
+          <button class="pick effortpick" title="Effort: {effortNames[chat.effort]}. Change it in the mode menu." aria-label="Effort {effortNames[chat.effort]}" disabled={exited !== null} onclick={() => openMenu("mode")}><PixelIcon name="effort" />{effortNames[chat.effort]}</button>
         {/if}
         {#if chat.ultracode}
           <button class="badge" title="Ultracode is on: it uses many more tokens" onclick={() => openMenu("mode")}>Ultracode</button>
@@ -1191,12 +1189,12 @@
           </span>
         {/if}
         {#if onHistory}
-          <button class="icon tool" title="Past chats" aria-label="Past chats" onclick={onHistory}><Clock size={15} /></button>
+          <button class="icon tool" title="Past chats" aria-label="Past chats" onclick={onHistory}><PixelIcon name="history" /></button>
         {/if}
         {#if chat.busy && exited === null}
           <button class="stop" onclick={() => cmd({ op: "interrupt" })} title="Stop Claude (Esc)" aria-label="Stop Claude"><span class="stopico"><PixelIcon name="chat-stop" /></span>Stop</button>
         {/if}
-        <button class="send" onclick={submit} title="Send (Enter)" aria-label="Send" disabled={exited !== null || (text.trim() === "" && files.length === 0)}><ArrowUp size={16} /></button>
+        <button class="send" onclick={submit} title="Send (Enter)" aria-label="Send" disabled={exited !== null || (text.trim() === "" && files.length === 0)}><PixelIcon name="send" /></button>
       </div>
     </div>
   </div>

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import PixelIcon from "./PixelIcon.svelte";
+  import PixelIcon, { type PixelName } from "./PixelIcon.svelte";
   import ChevronRight from "@lucide/svelte/icons/chevron-right";
   import CircleX from "@lucide/svelte/icons/circle-x";
   import FilePen from "@lucide/svelte/icons/file-pen";
@@ -10,9 +10,7 @@
   import ListTodo from "@lucide/svelte/icons/list-todo";
   import Loader from "@lucide/svelte/icons/loader";
   import MapIcon from "@lucide/svelte/icons/map";
-  import Search from "@lucide/svelte/icons/search";
   import Terminal from "@lucide/svelte/icons/terminal";
-  import Wrench from "@lucide/svelte/icons/wrench";
   import { errorPreview, msText, type ToolItem, toolHead, toolSummary } from "./lib/chat";
   import { type FileRef, fileRef } from "./lib/markdown";
 
@@ -24,23 +22,22 @@
   let { item, cwd = "", onfile }: Props = $props();
 
   const icons: Record<string, typeof Terminal> = {
-    Bash: Terminal,
-    BashOutput: Terminal,
-    KillShell: Terminal,
     Read: FileText,
     Write: FilePlus,
     Edit: FilePen,
     MultiEdit: FilePen,
     NotebookEdit: FilePen,
     Glob: FolderSearch,
-    Grep: Search,
     WebFetch: Globe,
     WebSearch: Globe,
     TodoWrite: ListTodo,
     ExitPlanMode: MapIcon,
   };
 
-  let Icon = $derived(icons[item.name] ?? Wrench);
+  /** The pixel icon of a tool: the generic tool icon unless a lucide icon fits better. */
+  const pixel: Record<string, PixelName> = { Agent: "subagent", Task: "subagent", Bash: "command", BashOutput: "command", KillShell: "command", Grep: "search" };
+  let px = $derived<PixelName | undefined>(pixel[item.name] ?? (icons[item.name] ? undefined : "tool"));
+  let Icon = $derived(icons[item.name]);
   let root = $derived(cwd.replace(/\/+$/, ""));
   /** The summary with the working directory cut off its paths. */
   let short = $derived.by(() => {
@@ -69,7 +66,7 @@
 
 <details class="tool s-{phase}" bind:open>
   <summary title={short}>
-    {#if head.icon}<span class="ico">{#if item.name === "Agent" || item.name === "Task"}<span class="sub" class:run={phase === "running"}><PixelIcon name="subagent" /></span>{:else}<Icon size={13} />{/if}</span>{/if}
+    {#if head.icon}<span class="ico">{#if px}<span class="sub" class:run={px === "subagent" && phase === "running"}><PixelIcon name={px} /></span>{:else if Icon}<Icon size={13} />{/if}</span>{/if}
     {#if head.label}<span class="name">{head.label}</span>{/if}
     <span class="cmd" class:code={head.code}>{short === item.name ? "" : short}</span>
     {#if item.ms !== undefined}<span class="meta">{msText(item.ms)}</span>{/if}

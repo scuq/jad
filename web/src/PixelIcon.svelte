@@ -27,6 +27,23 @@
     settings: "M7 1h2v1h-2zM2 2h2v1h-2zM7 2h2v1h-2zM12 2h2v1h-2zM2 3h3v1h-3zM6 3h4v1h-4zM11 3h3v1h-3zM3 4h10v1h-10zM4 5h8v1h-8zM2 6h5v1h-5zM9 6h5v1h-5zM1 7h5v1h-5zM10 7h5v1h-5zM1 8h5v1h-5zM10 8h5v1h-5zM2 9h5v1h-5zM9 9h5v1h-5zM4 10h8v1h-8zM3 11h10v1h-10zM2 12h3v1h-3zM6 12h4v1h-4zM11 12h3v1h-3zM2 13h2v1h-2zM7 13h2v1h-2zM12 13h2v1h-2zM7 14h2v1h-2z",
     housekeeping: "M13 1h2v1h-2zM12 2h3v1h-3zM11 3h3v1h-3zM10 4h3v1h-3zM9 5h3v1h-3zM8 6h3v1h-3zM7 7h3v1h-3zM6 8h3v1h-3zM5 9h4v1h-4zM4 10h5v1h-5zM3 11h6v1h-6zM2 12h2v1h-2zM5 12h2v1h-2zM8 12h2v1h-2zM1 13h2v1h-2zM4 13h2v1h-2zM7 13h2v1h-2zM2 14h3v1h-3zM6 14h2v1h-2z",
     ports: "M1 2h14v2H1zM1 4h2v6H1zM13 4h2v6h-2zM1 10h5v2H1zM10 10h5v2h-5zM4 12h2v2H4zM10 12h2v2h-2zM4 14h8v1H4zM4 4h1v3H4zM6 4h1v3H6zM9 4h1v3H9zM11 4h1v3h-1z",
+    search: "M4 1h5v1h-5zM2 2h9v1h-9zM2 3h2v1h-2zM9 3h2v1h-2zM1 4h2v1h-2zM10 4h2v1h-2zM1 5h2v1h-2zM10 5h2v1h-2zM1 6h2v1h-2zM10 6h2v1h-2zM2 7h2v1h-2zM9 7h2v1h-2zM2 8h9v1h-9zM4 9h6v1h-6zM9 10h3v1h-3zM10 11h3v1h-3zM11 12h3v1h-3zM12 13h2v1h-2z",
+    refresh: "M5 1h6v1h-6zM3 2h10v1h-10zM2 3h3v1h-3zM11 3h3v1h-3zM1 4h3v1h-3zM12 4h3v1h-3zM1 5h2v1h-2zM10 5h5v1h-5zM1 6h2v1h-2zM11 6h3v1h-3zM12 7h1v1h-1zM3 8h1v1h-1zM2 9h3v1h-3zM13 9h2v1h-2zM1 10h5v1h-5zM13 10h2v1h-2zM1 11h3v1h-3zM12 11h3v1h-3zM2 12h3v1h-3zM11 12h3v1h-3zM3 13h10v1h-10zM5 14h6v1h-6z",
+    "collapse-all": "M3 1h2v2h-2zM5 3h2v2h-2zM9 3h2v2h-2zM11 1h2v2h-2zM7 5h2v2h-2zM7 9h2v2h-2zM5 11h2v2h-2zM9 11h2v2h-2zM3 13h2v2h-2zM11 13h2v2h-2z",
+    "sidebar-toggle": "M1 2h14v1H1zM1 3h1v10H1zM14 3h1v10h-1zM1 13h14v1H1zM5 3h1v10h-1zM9 5h2v1h-2zM8 6h2v1h-2zM7 7h6v2h-6zM8 9h2v1h-2zM9 10h2v1h-2z",
+    "panel-expand": "M9 1h6v1h-6zM9 2h6v1h-6zM12 3h3v1h-3zM11 4h4v1h-4zM10 5h2v1h-2zM13 5h2v1h-2zM9 6h2v1h-2zM13 6h2v1h-2zM8 7h2v1h-2zM6 8h2v1h-2zM1 9h2v1h-2zM5 9h2v1h-2zM1 10h2v1h-2zM4 10h2v1h-2zM1 11h4v1h-4zM1 12h3v1h-3zM1 13h6v1h-6zM1 14h6v1h-6z",
+    "panel-restore": "M9 2h1v1h-1zM9 3h1v1h-1zM13 3h2v1h-2zM9 4h1v1h-1zM12 4h2v1h-2zM9 5h1v1h-1zM11 5h2v1h-2zM9 6h3v1h-3zM9 7h6v1h-6zM1 8h6v1h-6zM4 9h3v1h-3zM3 10h2v1h-2zM6 10h1v1h-1zM2 11h2v1h-2zM6 11h1v1h-1zM1 12h2v1h-2zM6 12h1v1h-1zM6 13h1v1h-1z",
+    "layout-left": "M1 2h14v1H1zM1 3h1v10H1zM14 3h1v10h-1zM1 13h14v1H1zM3 4h7v8h-7zM11 4h2v8h-2z",
+    "layout-balanced": "M1 2h14v1H1zM1 3h1v10H1zM14 3h1v10h-1zM1 13h14v1H1zM3 4h4v8h-4zM9 4h4v8h-4z",
+    "layout-right": "M1 2h14v1H1zM1 3h1v10H1zM14 3h1v10h-1zM1 13h14v1H1zM3 4h2v8h-2zM6 4h7v8h-7z",
+    tool: "M10 1h2v1h-2zM9 2h3v1h-3zM13 2h2v1h-2zM8 3h3v1h-3zM13 3h2v1h-2zM8 4h3v1h-3zM12 4h3v1h-3zM8 5h6v1h-6zM7 6h6v1h-6zM6 7h3v1h-3zM5 8h3v1h-3zM4 9h3v1h-3zM3 10h3v1h-3zM2 11h3v1h-3zM1 12h3v1h-3zM1 13h2v1h-2z",
+    command: "M2 3h2v2h-2zM4 5h2v2h-2zM6 7h2v2h-2zM4 9h2v2h-2zM2 11h2v2h-2zM9 11h5v2h-5z",
+    attachment: "M7 1h4v1h-4zM6 2h2v1h-2zM10 2h2v1h-2zM6 3h1v1h-1zM11 3h1v1h-1zM4 4h1v1h-1zM6 4h1v1h-1zM11 4h1v1h-1zM4 5h1v1h-1zM6 5h1v1h-1zM8 5h2v1h-2zM11 5h1v1h-1zM4 6h1v1h-1zM6 6h1v1h-1zM8 6h1v1h-1zM11 6h1v1h-1zM4 7h1v1h-1zM6 7h1v1h-1zM8 7h1v1h-1zM11 7h1v1h-1zM4 8h1v1h-1zM6 8h1v1h-1zM8 8h1v1h-1zM11 8h1v1h-1zM4 9h1v1h-1zM6 9h1v1h-1zM8 9h1v1h-1zM11 9h1v1h-1zM4 10h1v1h-1zM6 10h1v1h-1zM8 10h1v1h-1zM11 10h1v1h-1zM4 11h1v1h-1zM6 11h3v1h-3zM11 11h1v1h-1zM4 12h1v1h-1zM11 12h1v1h-1zM4 13h2v1h-2zM10 13h2v1h-2zM5 14h6v1h-6z",
+    effort: "M5 2h6v1h-6zM3 3h4v1h-4zM9 3h4v1h-4zM2 4h2v1h-2zM12 4h2v1h-2zM1 5h2v1h-2zM10 5h2v1h-2zM13 5h2v1h-2zM1 6h2v1h-2zM9 6h2v1h-2zM13 6h2v1h-2zM1 7h2v1h-2zM8 7h2v1h-2zM13 7h2v1h-2zM1 8h2v1h-2zM7 8h2v1h-2zM13 8h2v1h-2zM1 9h2v1h-2zM6 9h3v1h-3zM13 9h2v1h-2zM1 10h2v1h-2zM6 10h3v1h-3zM13 10h2v1h-2zM2 11h12v1h-12z",
+    "cache-timer": "M5 1h6v1h-6zM3 2h10v1h-10zM2 3h2v1h-2zM12 3h2v1h-2zM1 4h2v1h-2zM7 4h2v1h-2zM13 4h2v1h-2zM1 5h2v1h-2zM7 5h2v1h-2zM13 5h2v1h-2zM1 6h2v1h-2zM7 6h2v1h-2zM13 6h2v1h-2zM1 7h2v1h-2zM7 7h5v1h-5zM13 7h2v1h-2zM1 8h2v1h-2zM7 8h5v1h-5zM13 8h2v1h-2zM1 9h2v1h-2zM13 9h2v1h-2zM1 10h2v1h-2zM13 10h2v1h-2zM2 11h2v1h-2zM12 11h2v1h-2zM3 12h10v1h-10zM5 13h6v1h-6z",
+    send: "M7 2h2v2h-2zM5 4h6v2h-6zM3 6h4v2h-4zM9 6h4v2h-4zM7 6h2v8h-2z",
+    logout: "M1 2h9v2h-9zM1 4h2v8h-2zM1 12h9v2h-9zM8 4h2v2h-2zM8 10h2v2h-2zM5 7h9v2h-9zM11 4h2v2h-2zM13 6h2v4h-2zM11 10h2v2h-2z",
+    history: "M5 1h6v1h-6zM3 2h10v1h-10zM2 3h2v1h-2zM12 3h2v1h-2zM1 4h2v1h-2zM7 4h2v1h-2zM13 4h2v1h-2zM1 5h2v1h-2zM7 5h2v1h-2zM13 5h2v1h-2zM1 6h2v1h-2zM7 6h2v1h-2zM13 6h2v1h-2zM1 7h2v1h-2zM7 7h5v1h-5zM13 7h2v1h-2zM1 8h2v1h-2zM7 8h5v1h-5zM13 8h2v1h-2zM1 9h2v1h-2zM13 9h2v1h-2zM1 10h2v1h-2zM13 10h2v1h-2zM2 11h2v1h-2zM12 11h2v1h-2zM3 12h10v1h-10zM5 13h6v1h-6z",
   } as const;
 
   export type PixelName = keyof typeof pixelPaths;
@@ -37,11 +54,13 @@
     name: PixelName;
     /** 16 or 32: other sizes blur the pixel grid. */
     size?: 16 | 32;
+    /** Mirrors the icon, for the reverse direction of an arrow. */
+    flip?: boolean;
   }
-  let { name, size = 16 }: Props = $props();
+  let { name, size = 16, flip = false }: Props = $props();
 </script>
 
-<svg class="pixel" width={size} height={size} viewBox="0 0 16 16" aria-hidden="true" focusable="false">
+<svg class="pixel" class:flip width={size} height={size} viewBox="0 0 16 16" aria-hidden="true" focusable="false">
   <path fill="currentColor" d={pixelPaths[name]} />
 </svg>
 
@@ -51,5 +70,8 @@
     flex: 0 0 auto;
     vertical-align: middle;
     shape-rendering: crispEdges;
+  }
+  .flip {
+    transform: scaleX(-1);
   }
 </style>
