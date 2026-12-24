@@ -609,6 +609,7 @@ The host control drawer at the bottom shows the requests of all repos and the gr
 A new request opens the drawer without a move of the keyboard focus, and the button at the top right opens and closes it.
 A request shows its repo, its target, and the seconds until the refusal.
 Allow takes a lifetime for the new rule, and Revoke ends a grant. The repo list also marks the repo.
+The grants with no end show as one row with their count, and Show lists them.
 The Network view of a repo shows its rules with their end and their open connections.
 It can allow a target, extend a rule, and revoke a rule, which closes its open connections.
 It also shows the last connections, allowed and refused, with the refusal reason.

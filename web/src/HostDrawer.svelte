@@ -30,6 +30,8 @@
   let folders = $state<FolderGrant[]>([]);
   let now = $state(Date.now());
   let error = $state("");
+  // The grants with no end need no action: they collapse into one row.
+  let showPermanent = $state(false);
 
   $effect(() => {
     const id = repo?.id;
@@ -82,6 +84,9 @@
     ];
   });
 
+  let permanent = $derived(rows.filter((r) => !r.end.until && !r.end.until_stop));
+  let shown = $derived(showPermanent ? rows : rows.filter((r) => r.end.until || r.end.until_stop));
+
   async function revoke(r: Row): Promise<void> {
     error = "";
     const resp = await send(r.url, "DELETE");
@@ -114,7 +119,7 @@
       {:else}
         <table>
           <tbody>
-            {#each rows as r (r.key)}
+            {#each shown as r (r.key)}
               <tr>
                 <td class="muted">{r.kind}</td>
                 <td><code>{r.what}</code></td>
@@ -122,6 +127,15 @@
                 <td class="act"><button onclick={() => revoke(r)}>Revoke</button></td>
               </tr>
             {/each}
+            {#if permanent.length > 0}
+              <tr>
+                <td class="muted" colspan="2">{permanent.length} {permanent.length === 1 ? "grant" : "grants"} with no end{showPermanent ? ", in the list above" : ""}</td>
+                <td class="warn">no end</td>
+                <td class="act">
+                  <button aria-expanded={showPermanent} onclick={() => (showPermanent = !showPermanent)}>{showPermanent ? "Hide" : "Show"}</button>
+                </td>
+              </tr>
+            {/if}
           </tbody>
         </table>
       {/if}
