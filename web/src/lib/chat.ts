@@ -805,8 +805,11 @@ function localCommand(st: ChatState, t: string): boolean {
   if (!m) {
     return false;
   }
-  // eslint-disable-next-line no-control-regex
-  const text = (m[2] ?? "").replace(/\x1b\[[0-9;]*m/g, "").replaceAll("`", "").trim();
+  const text = (m[2] ?? "")
+    // biome-ignore lint/suspicious/noControlCharactersInRegex: ANSI color codes start with ESC.
+    .replace(/\x1b\[[0-9;]*m/g, "")
+    .replaceAll("`", "")
+    .trim();
   if (text === "") {
     return true;
   }

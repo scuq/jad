@@ -24,7 +24,6 @@ import {
   headerParts,
   LineReader,
   loadedSkills,
-  turnSkills,
   modeInfo,
   msText,
   newChat,
@@ -43,6 +42,7 @@ import {
   toolLabel,
   toolOf,
   toolSummary,
+  turnSkills,
   turnStats,
   turnText,
   turnTitle,
@@ -914,7 +914,14 @@ describe("stderr of the chat", () => {
 describe("chat header", () => {
   it("gives the skills of the turn after the last user message", () => {
     const skill = (id: string, name: string) =>
-      ({ kind: "tool", id, name: "Skill", input: { skill: name }, result: "", error: false }) as const;
+      ({
+        kind: "tool",
+        id,
+        name: "Skill",
+        input: { skill: name },
+        result: "",
+        error: false,
+      }) as const;
     const items = [
       { kind: "user", text: "a" } as const,
       skill("1", "old"),
@@ -1157,7 +1164,8 @@ describe("local command", () => {
 
   it("shows a model switch as a note and sets the model", () => {
     const st = run(
-      user("<local-command-stdout>Set model to `opus (claude-opus-5-5)`</local-command-stdout>") + "\n",
+      user("<local-command-stdout>Set model to `opus (claude-opus-5-5)`</local-command-stdout>") +
+        "\n",
     );
     expect(st.items).toEqual([{ kind: "note", text: "Model: opus (claude-opus-5-5)" }]);
     expect(st.model).toBe("claude-opus-5-5");
@@ -1166,7 +1174,12 @@ describe("local command", () => {
 
   it("shows stderr as an error note", () => {
     const st = run(
-      user([{ type: "text", text: "<local-command-stderr>\x1b[31mNo such model\x1b[0m</local-command-stderr>" }]) + "\n",
+      user([
+        {
+          type: "text",
+          text: "<local-command-stderr>\x1b[31mNo such model\x1b[0m</local-command-stderr>",
+        },
+      ]) + "\n",
     );
     expect(st.items).toEqual([{ kind: "note", text: "No such model", error: true }]);
   });
