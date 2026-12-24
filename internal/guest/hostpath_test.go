@@ -66,3 +66,25 @@ func TestLoginPathOfAShell(t *testing.T) {
 		t.Error("no PATH from /bin/sh")
 	}
 }
+
+func TestLoginEnvTakesTheAgentSocket(t *testing.T) {
+	if _, err := os.Stat("/bin/sh"); err != nil {
+		t.Skip("no /bin/sh")
+	}
+	t.Setenv("PATH", "/usr/bin:/bin")
+	t.Setenv("SSH_AUTH_SOCK", "/tmp/agent.sock")
+	if p, sock := loginEnv("/bin/sh"); p == "" || sock != "/tmp/agent.sock" {
+		t.Errorf("loginEnv = %q, %q", p, sock)
+	}
+	for in, want := range map[string]string{
+		"x" + sockStart + "/Users/a/Library/Containers/s/Data/socket.ssh" + sockEnd: "/Users/a/Library/Containers/s/Data/socket.ssh",
+		sockStart + sockEnd:              "",
+		sockStart + "relative" + sockEnd: "",
+		sockStart + "/a\nb" + sockEnd:    "",
+		"no markers":                     "",
+	} {
+		if got := parseSock(in); got != want {
+			t.Errorf("parseSock(%q) = %q, want %q", in, got, want)
+		}
+	}
+}

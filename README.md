@@ -967,6 +967,7 @@ The differences from Linux:
 - `install` trusts the local CA in the login keychain with `security add-trusted-cert`. macOS asks for your password. Safari, Chrome, Edge, and Brave use this trust.
 <!-- ste-lint: disable-next-line synonym-rotation -->
 - `start` runs the guest of a host repo as the launchd job `io.jad.host-ID`. Its property list and its log are in `~/.local/state/jad/launchd/`.
+- The guest takes `PATH` and `SSH_AUTH_SOCK` from your login shell, with `~/.zshrc`. So ssh in each session uses the agent of your shell, such as Secretive with keys in the Secure Enclave, and its prompt shows. launchd alone gives the agent of macOS.
 - `stop` ends the process group of the guest. A process that started a session of its own, such as a terminal session, stays until the guest ends it.
 - The sockets are in `~/Library/Caches/jad/run`, or in `$XDG_RUNTIME_DIR/jad` if the variable is set.
 - `open` uses the app window of Chrome, Chromium, Brave, Edge, or Vivaldi from `/Applications` or `~/Applications`. Without one, `open` gives the page to open(1).
