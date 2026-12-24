@@ -935,7 +935,7 @@
             <span class="name">{r.name}</span>
             <span class="state">
               <span class={st.cls === "ok" ? "muted" : st.cls}>{st.text}</span>
-              {#if r.host}<span class="chip host" title="Runs on the host, without a sandbox" aria-label="Host execution, no container sandbox"><PixelIcon name="host" />host</span>{/if}
+              {#if r.host}<span class="hostmark" role="img" title="Host execution: runs on the host, without a container sandbox" aria-label="Host execution, no container sandbox"><PixelIcon name="host" /></span>{/if}
               {#if r.test_of}<span class="chip" title="A test container of {repos.find((x) => x.id === r.test_of)?.name ?? 'a removed repo'}: only that repo reaches it, with ssh {r.name}. {endText({ until: r.until }, Date.now())}.">test</span>{/if}
               {#if r.state === "running" && n > 0}<span class="chip">{n} {n === 1 ? "session" : "sessions"}</span>{/if}
               {#if asks}<span class="asks">waits for you</span>{/if}
@@ -1673,16 +1673,14 @@
     border-radius: 4px;
     color: var(--fg-muted);
     font-size: 11px;
+    white-space: nowrap;
   }
   .asks {
     color: var(--attention);
   }
   /* A host repo has no sandbox: a steady caution, not an alarm. */
-  .chip.host {
+  .hostmark {
     display: inline-flex;
-    align-items: center;
-    gap: 3px;
-    border-color: var(--host);
     color: var(--host);
   }
   .hosttag,
