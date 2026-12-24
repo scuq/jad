@@ -24,6 +24,7 @@ import {
   headerParts,
   LineReader,
   loadedSkills,
+  turnSkills,
   modeInfo,
   msText,
   newChat,
@@ -911,6 +912,21 @@ describe("stderr of the chat", () => {
 });
 
 describe("chat header", () => {
+  it("gives the skills of the turn after the last user message", () => {
+    const skill = (id: string, name: string) =>
+      ({ kind: "tool", id, name: "Skill", input: { skill: name }, result: "", error: false }) as const;
+    const items = [
+      { kind: "user", text: "a" } as const,
+      skill("1", "old"),
+      { kind: "user", text: "b" } as const,
+      skill("2", "new"),
+      skill("3", "new"),
+    ];
+    expect(turnSkills(items)).toEqual(["new"]);
+    expect(turnSkills([skill("1", "x")])).toEqual(["x"]);
+    expect(turnSkills([{ kind: "user", text: "c" }])).toEqual([]);
+  });
+
   it("takes the available skills from init", () => {
     const st = newChat();
     expect(st.skills).toBeNull();

@@ -2034,6 +2034,18 @@ export function msText(ms: number): string {
   return ms < 1000 ? `${Math.round(ms)} ms` : `${(ms / 1000).toFixed(1)} s`;
 }
 
+/** The skills that Claude loaded after the last message of the user: the skills of this turn. */
+export function turnSkills(items: ChatItem[]): string[] {
+  let start = 0;
+  for (let i = items.length - 1; i >= 0; i--) {
+    if (items[i]?.kind === "user") {
+      start = i + 1;
+      break;
+    }
+  }
+  return loadedSkills(items.slice(start));
+}
+
 /** Returns the skills that the chat loaded with the Skill tool, in the order of the first load. */
 export function loadedSkills(items: ChatItem[]): string[] {
   const out: string[] = [];

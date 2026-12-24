@@ -8,6 +8,7 @@ Before 1.0.0, a minor version may break the command line, the state files, or th
 
 ### Changed
 
+- While a turn runs, the chat header shows the skills of the turn and the running agents, each with a pulsing green icon. An agent goes away when it ends, and a skill goes away when the turn ends.
 - The Skills button of the chat header shows the loaded skills of the available skills, for example 1/12. Its list shows all available skills, with the loaded skills first and in red.
 - The colors follow one palette. Red marks the selection and the main action, green marks running, and gold marks host execution and caution. Two grays are for icons. Inactive icons have more contrast.
 - The selected layout button is red. The explorer shows pixel icons for folders and files, and all files have the same icon.

@@ -465,6 +465,8 @@ It stays at the top while the output scrolls.
 Its buttons show the agents that run and the count of all agents, the loaded skills of the available skills, and the MCP servers.
 Agents opens the agent map.
 Skills lists the skills that the chat can use, and marks the skills that Claude loaded in this chat first.
+While a turn runs, a row under the buttons shows the skills that Claude loaded in this turn and the agents that run, each with a pulsing green icon.
+An agent leaves the row when it ends, and a skill leaves it when the turn ends.
 Its tooltip gives the working directory.
 Enter sends, Shift+Enter starts a new line, and Esc or Stop interrupts Claude.
 The message box grows with its text, and the tooltip of the box lists the keys.

@@ -41,6 +41,7 @@
     type ChatState,
     type ElicitItem,
     loadedSkills,
+    turnSkills,
     mcpLevel,
     chatModes,
     chatRows,
@@ -126,7 +127,10 @@
     }
     wasBusy = chat.busy;
   });
-  const running = $derived(chat.agents.filter((a) => a.status === "running").length);
+  const runningAgents = $derived(chat.agents.filter((a) => a.status === "running"));
+  const running = $derived(runningAgents.length);
+  // A skill is in use while the turn that loaded it runs.
+  const activeSkills = $derived(chat.busy ? turnSkills(chat.items) : []);
   const statusNames: Record<string, string> = {
     running: "running",
     completed: "done",
@@ -794,16 +798,17 @@
           aria-expanded={agentsOpen || running > 0}
           title="The agent map: {running} running, {chat.agents.length} in this chat"
           onclick={() => (agentsOpen = !agentsOpen)}
-        ><PixelIcon name="agent" />Agents<span>{running > 0 ? `${running} running` : chat.agents.length}</span></button>
+        ><span class:pulse={running > 0}><PixelIcon name="agent" /></span>Agents<span>{running > 0 ? `${running} running` : chat.agents.length}</span></button>
       {/if}
       <button
         class="mcpchip"
         aria-expanded={skillsOpen}
-        title={chat.skills === null
+        title={(chat.skills === null
           ? `${skills.length} skills loaded`
-          : `${skills.length} of ${chat.skills.length} skills loaded`}
+          : `${skills.length} of ${chat.skills.length} skills loaded`) +
+          (activeSkills.length > 0 ? `, ${activeSkills.length} in use` : "")}
         onclick={() => (skillsOpen = !skillsOpen)}
-      ><PixelIcon name="skill" />Skills<span>{chat.skills === null ? skills.length : `${skills.length}/${chat.skills.length}`}</span></button>
+      ><span class:pulse={activeSkills.length > 0}><PixelIcon name="skill" /></span>Skills<span>{chat.skills === null ? skills.length : `${skills.length}/${chat.skills.length}`}</span></button>
       <button
         class="mcpchip {mcpList.length > 0 ? mcpLevel(mcpList) : 'none'}"
         title="MCP servers: {mcpList.length === 0 ? 'none' : `${mcpUp} of ${mcpList.length} connected`}"
@@ -812,6 +817,17 @@
         <PixelIcon name="mcp" />MCP{#if mcpList.length > 0}<span>{mcpUp}/{mcpList.length}</span>{/if}
       </button>
       </span>
+      {#if activeSkills.length > 0 || running > 0}
+        <div class="activelist" role="status" aria-label="Skills and agents in use">
+          {#each activeSkills as k (k)}
+            <span class="activepill" title="Skill {k}: in use in this turn"><span class="pulse"><PixelIcon name="skill" /></span>{k}</span>
+          {/each}
+          {#each runningAgents as a, i (a.toolUse || a.taskId || i)}
+            <span class="activepill" title="Agent {a.agentType || 'agent'}: running{a.description ? `, ${a.description}` : ''}"
+              ><span class="pulse"><PixelIcon name="subagent" /></span>{a.agentType || a.description || "agent"}</span>
+          {/each}
+        </div>
+      {/if}
       {#if skillsOpen}
         <div class="skilllist" role="region" aria-label="Loaded skills">
           {#if skills.length === 0}
@@ -1357,6 +1373,41 @@
     padding: 0 6px;
     border: 1px solid var(--border);
     border-radius: var(--radius);
+  }
+  .activelist {
+    flex-basis: 100%;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    font-size: 12px;
+  }
+  .activepill {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 0 6px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    font-family: var(--font-code, monospace);
+  }
+  .pulse {
+    display: inline-flex;
+    color: var(--success);
+    animation: icon-pulse 1.8s ease-in-out infinite;
+  }
+  @keyframes icon-pulse {
+    0%,
+    100% {
+      opacity: 0.6;
+    }
+    50% {
+      opacity: 1;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .pulse {
+      animation: none;
+    }
   }
   .skilllist code.on {
     color: var(--accent);
