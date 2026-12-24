@@ -115,8 +115,12 @@ jobs:
           if-no-files-found: error
 
   # The desktop app (ADR-018), from the workflow desktop.
+  # A called workflow gets no more rights than its caller gives: the job
+  # attach-darwin of desktop needs contents: write, its build jobs read.
   desktop:
     needs: notes
+    permissions:
+      contents: write
     uses: ./.github/workflows/desktop.yml
     with:
       version: ${{ github.ref_name }}

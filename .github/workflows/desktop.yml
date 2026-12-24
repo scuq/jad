@@ -31,6 +31,8 @@ jobs:
   desktop-linux:
     if: github.event_name != 'workflow_dispatch' || inputs.version == ''
     runs-on: ubuntu-24.04
+    permissions:
+      contents: read
     steps:
       - uses: actions/checkout@v4
         with:
@@ -62,6 +64,8 @@ jobs:
     # The Intel runners have more capacity than the arm64 runners. One
     # runner builds both architectures.
     runs-on: macos-15-intel
+    permissions:
+      contents: read
     # The release goes out without it (ADR-018): GitHub can fail to give a
     # macOS runner for a long time.
     continue-on-error: true
