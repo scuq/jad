@@ -63,8 +63,11 @@ type Repo struct {
 	Until time.Time `json:"until,omitzero"`
 	// TestPorts are the ports of a test container that its repo reaches,
 	// besides ssh.
-	TestPorts []int            `json:"test_ports,omitempty"`
-	Logins    map[string]Login `json:"logins,omitempty"`
+	TestPorts []int `json:"test_ports,omitempty"`
+	// TestPodman gives a test container the podman mode (ADR-026): podman
+	// runs in it. Only a test container has it.
+	TestPodman bool             `json:"test_podman,omitempty"`
+	Logins     map[string]Login `json:"logins,omitempty"`
 }
 
 // Login names the secret that holds the login of an agent.
@@ -380,11 +383,11 @@ func (s *Store) SetGitMode(id string, m GitMode) (Repo, error) {
 
 // AddTest registers a test container of the repo parent, with dir as its
 // work directory. dir must be a new directory below the home directory.
-func (s *Store) AddTest(dir, name, parent string, until time.Time, ports []int) (Repo, error) {
-	return s.addTest(dir, name, parent, until, ports)
+func (s *Store) AddTest(dir, name, parent string, until time.Time, ports []int, podman bool) (Repo, error) {
+	return s.addTest(dir, name, parent, until, ports, podman)
 }
 
-func (s *Store) addTest(dir, name, parent string, until time.Time, ports []int) (Repo, error) {
+func (s *Store) addTest(dir, name, parent string, until time.Time, ports []int, podman bool) (Repo, error) {
 	id, canon, err := Identity(dir)
 	if err != nil {
 		return Repo{}, err
@@ -400,7 +403,7 @@ func (s *Store) addTest(dir, name, parent string, until time.Time, ports []int) 
 	}
 	r := Repo{
 		ID: id, Path: canon, Name: name, Added: time.Now().UTC().Truncate(time.Second),
-		GitMode: GitReadWrite, NoSkills: true, TestOf: parent, Image: p.Image, Memory: p.Memory, CPUs: p.CPUs, Until: until.UTC(), TestPorts: slices.Clone(ports),
+		GitMode: GitReadWrite, NoSkills: true, TestOf: parent, Image: p.Image, Memory: p.Memory, CPUs: p.CPUs, Until: until.UTC(), TestPorts: slices.Clone(ports), TestPodman: podman,
 	}
 	s.repos[id] = r
 	if err := s.save(); err != nil {

@@ -51,6 +51,7 @@ It can read the key file, the state, and the audit log, and it can use `daemon.s
 | The agent opens a port of the container to the host | A forward starts only with an action of the user. The daemon dials only a port with a forward, and `fwd.sock` takes only process 1 of the container (ADR-023) | `a port of the container reaches the host only through a forward of the user` |
 | A page of a dev server on the forward origin of the gateway uses the session | The API checks `Origin` on each change and each WebSocket. The gateway removes `__Host-jad` and `jad-fwd` from each request to the dev server and from each `Set-Cookie` of it | `TestGatewayForwards` in `internal/web` |
 | The agent of one repo reaches the test container of another repo | The proxy routes the name of a test container only for its own repo. Port 22 leads to sshd, each linked port to itself, and each other port is refused (ADR-024) | `only the repo reaches its test container` |
+| The agent gets capabilities for an attack on the kernel | A repo container has no capabilities. Only a test container that the user starts with the podman mode gets 10 capabilities and `/dev/fuse`, in its user namespace, without `SYS_ADMIN` and with `no-new-privileges` (ADR-026). The agent reaches them through ssh, so the mode opens more kernel code to it | `podman runs only in a test container with the podman mode`, `TestArgvNested` |
 | The guest sends bad data | Frames of at most 1 MiB, and all data is untrusted input of the daemon | Unit tests of `internal/proto` and `internal/daemon` |
 
 ### Secrets

@@ -26,6 +26,7 @@ export interface Repo {
   until?: string;
   /** The ports of a test container that its repo reaches besides ssh. */
   test_ports?: number[];
+  test_podman?: boolean;
 }
 
 /** The lifetimes of a test container. */

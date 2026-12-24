@@ -101,7 +101,7 @@ To install or upgrade, run the install command in Examples.
 
 **jad** **test** **ls** [*repo*]
 
-**jad** **test** **start** [**--for** *life*] [**--port** *n*]... *repo*
+**jad** **test** **start** [**--for** *life*] [**--port** *n*]... [**--podman**] *repo*
 
 **jad** **test** **extend** [**--for** *life*] *test*
 
@@ -773,6 +773,20 @@ sshd runs as the user on port 2222 of the test container, as a session that show
 The test container has no agent login, no host skills, and an empty `/work`.
 It reaches the network only through its own egress rules.
 
+With the podman mode, podman 5 runs nested containers in the test container (ADR-026).
+Turn it on at the start, with Podman inside in the Settings view or `jad test start --podman`.
+The mode gives the test container these rights, in its user namespace only:
+
+- The capabilities `CHOWN`, `DAC_OVERRIDE`, `FOWNER`, `FSETID`, `KILL`, `SETFCAP`, `SETGID`, `SETPCAP`, `SETUID`, and `SYS_CHROOT`. It gets no `SYS_ADMIN` and keeps `no-new-privileges`.
+- The device `/dev/fuse`.
+
+The agent of the repo uses these rights through ssh, so the mode opens more kernel code to it.
+The rights give nothing on the host.
+A pull goes through the egress proxy and needs a rule of the test container for the registry, as `jad egress allow proj-test quay.io`.
+A nested container shares the network, the host name, and `/proc` of the test container.
+So a server in a nested container on a linked port is at `http://proj-test:PORT/` for the repo.
+A repo container and a test container without the mode have no capabilities, and podman fails in them.
+
 A test container always has an end: `15m`, `1h` (the default), `4h`, or `8h`.
 Extend gives it a new end, counted from now.
 At the end, the daemon stops it, removes it with its home volume and its files, and empties the ssh files in the repo.
@@ -785,6 +799,7 @@ After an upgrade, run `jad image build`, then stop and start the repo.
 ### Customize the image
 
 `jad image build` builds the base `localhost/jad-base:latest` from the recipe in the binary.
+The base is Debian 13 (trixie) with Node.js 22.
 If `~/.config/jad/image/Containerfile` exists, it then builds that file on top of the base as `localhost/jad:latest`.
 The build context is that directory, with `--build-arg BASE=localhost/jad-base:latest`.
 Without the file, the base gets the name `localhost/jad:latest` too.
@@ -977,6 +992,7 @@ The tests prove these claims:
 - A grant of another repo is read-only and has an end. The daemon refuses a writable or a permanent one.
 - A port of the container reaches the host only through a forward of the user, and a process in the container cannot use `fwd.sock`.
 - Only the repo reaches its test container: with ssh and the linked ports. A port that is not linked is refused, and ssh fails after the end.
+- podman fails in the repo container. In a test container with the podman mode, it runs a nested container through ssh without `SYS_ADMIN`, and a nested server answers on a linked port.
 
 ## Options
 
@@ -1030,6 +1046,9 @@ The tests prove these claims:
 
 `--host-port` *n*
 : With `port add`, the port on `127.0.0.1` of the host. Without it, the daemon takes the same port number as in the container, or a free port if that port is in use.
+
+`--podman` (since v0.3.8)
+: With `test start`, turn on the podman mode: podman runs nested containers in the test container, which gets 10 capabilities and `/dev/fuse` in its user namespace (ADR-026).
 
 `--private`
 : With `egress allow`, also let the rule reach private and link-local addresses, for a host in the LAN.

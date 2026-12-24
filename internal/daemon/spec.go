@@ -95,8 +95,10 @@ func (d *Daemon) spec(r registry.Repo, name, image, home string) (podman.Spec, e
 			podman.LabelGuest:   guestbin.Hash(),
 			podman.LabelGitMode: string(r.GitMode.Effective()),
 			podman.LabelSkills:  skills,
+			podman.LabelPodman:  onOff(r.TestOf != "" && r.TestPodman),
 		},
 		PidsLimit: 4096,
+		Nested:    r.TestOf != "" && r.TestPodman,
 		Memory:    r.Memory,
 		CPUs:      r.CPUs,
 	}, nil
@@ -157,4 +159,11 @@ func gitMounts(r registry.Repo) ([]podman.Mount, error) {
 		m = append(m, podman.Mount{Source: filepath.Join(dotgit, "config"), Dest: WorkDir + "/.git/config", ReadOnly: true})
 	}
 	return m, nil
+}
+
+func onOff(b bool) string {
+	if b {
+		return "on"
+	}
+	return "off"
 }

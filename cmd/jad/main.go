@@ -115,11 +115,12 @@ port forwards (the daemon must run):
 
 test containers (the daemon must run):
   test ls [REPO]             the test containers, of all repos or of one
-  test start [--for LIFE] [--port N]... REPO
+  test start [--for LIFE] [--port N]... [--podman] REPO
                              start a test container of the repo, NAME-test:
                              the same image with sshd, which only the repo
                              reaches, with "ssh NAME-test" and the ports N;
-                             LIFE is 15m, 1h (default), 4h, or 8h
+                             LIFE is 15m, 1h (default), 4h, or 8h; --podman
+                             lets podman run nested containers in it
   test extend [--for LIFE] TEST
                              give a test container a new end, from now
   test end TEST              stop and remove a test container now

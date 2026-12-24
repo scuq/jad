@@ -49,7 +49,14 @@ const testWait = 2 * time.Minute
 // StartTest makes and starts a test container of the repo parent: a
 // container of the same image with sshd, which only parent reaches, through
 // ssh to its name and through ports. It ends after life.
-func (d *Daemon) StartTest(ctx context.Context, parent, life string, ports []int) (registry.Repo, error) {
+// TestOptions are the choices for a new test container.
+type TestOptions struct {
+	Life   string // 15m, 1h, 4h, or 8h; "" for 1h
+	Ports  []int  // the linked ports besides ssh
+	Podman bool   // the podman mode (ADR-026)
+}
+
+func (d *Daemon) StartTest(ctx context.Context, parent string, o TestOptions) (registry.Repo, error) {
 	p, ok := d.reg.Get(parent)
 	if !ok {
 		return registry.Repo{}, registry.ErrNotFound
@@ -57,11 +64,11 @@ func (d *Daemon) StartTest(ctx context.Context, parent, life string, ports []int
 	if p.Host || p.TestOf != "" {
 		return registry.Repo{}, fmt.Errorf("%w: only a container repo gets a test container", ErrBadTest)
 	}
-	dur, ok := TestLifetimes[cmpOr(life, "1h")]
+	dur, ok := TestLifetimes[cmpOr(o.Life, "1h")]
 	if !ok {
 		return registry.Repo{}, fmt.Errorf("%w: the lifetime must be 15m, 1h, 4h, or 8h", ErrBadTest)
 	}
-	ports, err := testPorts(ports)
+	ports, err := testPorts(o.Ports)
 	if err != nil {
 		return registry.Repo{}, err
 	}
@@ -72,12 +79,12 @@ func (d *Daemon) StartTest(ctx context.Context, parent, life string, ports []int
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return registry.Repo{}, err
 	}
-	t, err := d.reg.AddTest(dir, name, parent, time.Now().Add(dur), ports)
+	t, err := d.reg.AddTest(dir, name, parent, time.Now().Add(dur), ports, o.Podman)
 	if err != nil {
 		_ = os.RemoveAll(filepath.Dir(dir))
 		return registry.Repo{}, err
 	}
-	d.record("user", "test.start", parent, map[string]any{"test": t.ID, "name": name, "until": t.Until, "ports": ports}, nil)
+	d.record("user", "test.start", parent, map[string]any{"test": t.ID, "name": name, "until": t.Until, "ports": ports, "podman": o.Podman}, nil)
 	if err := d.Start(ctx, t.ID); err != nil {
 		_ = d.endTest(context.Background(), t.ID, "start failed")
 		return registry.Repo{}, err

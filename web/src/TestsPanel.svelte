@@ -11,6 +11,7 @@
 
   let life = $state("1h");
   let portText = $state("");
+  let podmanMode = $state(false);
   let busy = $state(false);
   let notice = $state("");
   let error = $state("");
@@ -45,11 +46,12 @@
     if (ports === null) {
       return;
     }
-    const r = await call("Start a test container", `/api/v1/repos/${repo.id}/tests`, "POST", { for: life, ports });
+    const r = await call("Start a test container", `/api/v1/repos/${repo.id}/tests`, "POST", { for: life, ports, podman: podmanMode });
     if (r) {
       const t = (await r.json()) as Repo;
       notice = `${t.name} starts. In ${repo.name}, run: ssh ${t.name}`;
       portText = "";
+      podmanMode = false;
     }
   }
 
@@ -103,7 +105,7 @@
           <tr>
             <td><code>{t.name}</code></td>
             <td>{t.state}</td>
-            <td>22{#if t.test_ports?.length}, {t.test_ports.join(", ")}{/if}</td>
+            <td>22{#if t.test_ports?.length}, {t.test_ports.join(", ")}{/if}{#if t.test_podman}<br /><span class="muted">podman mode</span>{/if}</td>
             <td>{endText({ until: t.until }, now)}</td>
             <td class="actions">
               <select bind:value={extendLife[t.id]} aria-label="New lifetime of {t.name}">
@@ -123,8 +125,16 @@
       <select bind:value={life} aria-label="Lifetime">
         {#each testLifetimes as l (l)}<option value={l}>{l}</option>{/each}
       </select>
-      <button disabled={busy || ports === null} onclick={start}>Start test container</button>
+      <label><input type="checkbox" bind:checked={podmanMode} aria-describedby="podman-effect" /> Podman inside</label>
+      <button disabled={busy || ports === null} onclick={start} aria-describedby="podman-effect">Start test container</button>
     </div>
+    {#if podmanMode}
+      <p class="warn" id="podman-effect">
+        Podman mode: the test container gets 10 capabilities and /dev/fuse, so podman runs nested containers in it.
+        The capabilities hold only in its user namespace, not on the host. The agent of {repo.name} uses them through ssh.
+        Image pulls need egress rules of the test container, as for quay.io.
+      </p>
+    {/if}
     {#if ports === null}<p class="warn">A port must be a number from 1 to 65535. Port 22 is ssh already.</p>{/if}
     {#if notice}<p class="ok" role="status">{notice}</p>{/if}
     {#if error}<p class="error" role="alert">{error}</p>{/if}

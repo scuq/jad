@@ -17,6 +17,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -411,7 +412,7 @@ except Exception as e:
 	})
 
 	t.Run("only the repo reaches its test container, with ssh and the linked ports", func(t *testing.T) {
-		tc, err := e.d.StartTest(ctx, e.id, "15m", []int{8080})
+		tc, err := e.d.StartTest(ctx, e.id, daemon.TestOptions{Life: "15m", Ports: []int{8080}})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -453,6 +454,56 @@ except Exception as e:
 		if out, err := e.exec(t, 20*time.Second, "ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=5", tc.Name, "true"); err == nil {
 			t.Fatalf("ssh works after the end: %s", out)
 		}
+	})
+
+	t.Run("podman runs only in a test container with the podman mode", func(t *testing.T) {
+		// The repo container has no capabilities, so podman fails there.
+		if out, _ := e.exec(t, 20*time.Second, "sh", "-c", "grep CapEff /proc/self/status; podman run --rm scratch true 2>&1 | tail -1"); !strings.Contains(out, "0000000000000000") || !strings.Contains(out, "newuidmap") {
+			t.Fatalf("podman in the repo container: %s", out)
+		}
+		tc, err := e.d.StartTest(ctx, e.id, daemon.TestOptions{Life: "15m", Ports: []int{8080}, Podman: true})
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer func() { _ = e.d.EndTest(context.Background(), tc.ID) }()
+		ssh := func(cmd string) (string, error) {
+			return e.exec(t, 120*time.Second, "ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=5", tc.Name, cmd)
+		}
+		var last string
+		defer func() {
+			if t.Failed() {
+				t.Log("last ssh:", last)
+				out, _ := exec.Command("podman", "logs", "--tail", "30", daemon.ContainerName(tc)).CombinedOutput()
+				t.Log("test container log:", string(out))
+				b, _ := os.ReadFile(e.p.Audit())
+				t.Log(string(b[max(0, len(b)-2000):]))
+			}
+		}()
+		waitFor(t, "ssh into the test container", 60*time.Second, func() bool {
+			out, err := ssh("echo via-ssh")
+			last = out
+			return err == nil && strings.Contains(out, "via-ssh")
+		})
+		// The 10 capabilities of the mode, and no CAP_SYS_ADMIN (bit 21).
+		out, err := ssh("grep CapEff /proc/self/status")
+		if err != nil {
+			t.Fatal(err)
+		}
+		caps, err := strconv.ParseUint(strings.TrimSpace(strings.TrimPrefix(out, "CapEff:")), 16, 64)
+		if err != nil || caps == 0 || caps&(1<<21) != 0 {
+			t.Fatalf("capabilities of the test container: %s", out)
+		}
+		// No network is necessary: the image comes from a tar of the test container.
+		script := "cd / && tar -cf /tmp/r.tar usr/bin/python3* usr/lib/python3* usr/lib/*-linux-gnu usr/lib/ld-linux* lib lib64 2>/dev/null; " +
+			"podman import -q /tmp/r.tar mini >/dev/null && podman run --rm mini /usr/bin/python3 -c 'print(\"nested-ok\")' && " +
+			"podman run -d --name web mini /usr/bin/python3 -m http.server --bind 127.0.0.1 8080 >/dev/null"
+		if out, err := ssh(script); err != nil || !strings.Contains(out, "nested-ok") {
+			t.Fatalf("nested podman: %v %s", err, out)
+		}
+		waitFor(t, "the nested server through the linked port", 30*time.Second, func() bool {
+			out, err := e.exec(t, 15*time.Second, "curl", "-sS", "-m", "5", "-o", "/dev/null", "-w", "%{http_code}", "http://"+tc.Name+":8080/")
+			return err == nil && out == "200"
+		})
 	})
 
 	t.Run("a second process on ctl.sock is refused", func(t *testing.T) {

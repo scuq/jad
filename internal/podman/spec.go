@@ -24,8 +24,9 @@ type Tmpfs struct {
 	Options string
 }
 
-// Spec is a repo container. It has no field that relaxes the hardening:
-// Argv always adds --network=none, --cap-drop=ALL, and no-new-privileges.
+// Spec is a repo container. Argv always adds --network=none, --cap-drop=ALL,
+// no-new-privileges, and the user namespace. Only Nested relaxes the
+// hardening, and only for a test container (ADR-026).
 type Spec struct {
 	Name       string
 	Hostname   string
@@ -43,7 +44,16 @@ type Spec struct {
 	PidsLimit int
 	Memory    string // for example "8g"; empty for no limit
 	CPUs      string // for example "4"; empty for no limit
+	// Nested gives the capabilities and /dev/fuse that rootless podman in
+	// the container needs (ADR-026). The capabilities hold only in the
+	// user namespace of the container, and no-new-privileges stays.
+	Nested bool
 }
+
+// NestedCaps are the capabilities of a container with Nested: the default
+// set of podman without NET_BIND_SERVICE, measured as the smallest set with
+// which podman in the container runs a nested container.
+var NestedCaps = []string{"CHOWN", "DAC_OVERRIDE", "FOWNER", "FSETID", "KILL", "SETFCAP", "SETGID", "SETPCAP", "SETUID", "SYS_CHROOT"}
 
 // UserNS maps the host user onto uid and gid 1000, the user of the image.
 const UserNS = "keep-id:uid=1000,gid=1000"
@@ -64,6 +74,9 @@ func (s Spec) Argv() ([]string, error) {
 		// binary and to read the repo (ADR-021).
 		"--security-opt=label=disable",
 		"--userns=" + UserNS,
+	}
+	if s.Nested {
+		argv = append(argv, "--cap-add="+strings.Join(NestedCaps, ","), "--device=/dev/fuse")
 	}
 	if s.Hostname != "" {
 		argv = append(argv, "--hostname", s.Hostname)

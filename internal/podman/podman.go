@@ -17,6 +17,7 @@ const (
 	LabelGuest   = "io.jad.guest"   // the hash of the guest binary
 	LabelGitMode = "io.jad.gitmode" // the git mode at the creation of the container
 	LabelSkills  = "io.jad.skills"  // on or off: the host skills at the creation
+	LabelPodman  = "io.jad.podman"  // on for a test container with the podman mode (ADR-026)
 	LabelRecipe  = "io.jad.recipe"  // on the image: the hash of the image recipe
 	LabelOverlay = "io.jad.overlay" // on the image: the hash of the local overlay, if any
 )

@@ -1042,8 +1042,9 @@ func (d *Daemon) hRemoveForward(w http.ResponseWriter, r *http.Request) {
 // hStartTest makes a test container of the repo (ADR-024).
 func (d *Daemon) hStartTest(w http.ResponseWriter, r *http.Request) {
 	var in struct {
-		For   string `json:"for"`
-		Ports []int  `json:"ports"`
+		For    string `json:"for"`
+		Ports  []int  `json:"ports"`
+		Podman bool   `json:"podman"`
 	}
 	if err := readJSON(r, &in); err != nil {
 		writeErr(w, err)
@@ -1051,7 +1052,7 @@ func (d *Daemon) hStartTest(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx, cancel := opCtx(r)
 	defer cancel()
-	t, err := d.StartTest(ctx, r.PathValue("id"), in.For, in.Ports)
+	t, err := d.StartTest(ctx, r.PathValue("id"), TestOptions{Life: in.For, Ports: in.Ports, Podman: in.Podman})
 	if err != nil {
 		writeErr(w, err)
 		return

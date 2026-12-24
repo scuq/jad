@@ -29,7 +29,7 @@ func (p *portList) Set(s string) error {
 }
 
 func cmdTest(args []string) int {
-	const form = "test ls [REPO] | test start [--for LIFE] [--port N]... REPO | test extend [--for LIFE] TEST | test end TEST"
+	const form = "test ls [REPO] | test start [--for LIFE] [--port N]... [--podman] REPO | test extend [--for LIFE] TEST | test end TEST"
 	if len(args) == 0 {
 		fmt.Fprintln(os.Stderr, "usage: jad "+form)
 		return 2
@@ -43,6 +43,7 @@ func cmdTest(args []string) int {
 	fs := flag.NewFlagSet("test "+sub, flag.ContinueOnError)
 	life := fs.String("for", "1h", "lifetime: 15m, 1h, 4h, or 8h")
 	var ports portList
+	podmanMode := fs.Bool("podman", false, "let podman run in the test container: it gets 10 capabilities in its user namespace and /dev/fuse (ADR-026)")
 	fs.Var(&ports, "port", "a port of the test container that the repo reaches besides ssh; repeat for more")
 	if fs.Parse(args) != nil {
 		return 2
@@ -74,10 +75,13 @@ func cmdTest(args []string) int {
 		_ = w.Flush()
 	case sub == "start" && len(args) == 1:
 		var t registry.Repo
-		if err := c.do("POST", "/v1/repos/"+repoID(args[0])+"/tests", map[string]any{"for": *life, "ports": ports}, &t); err != nil {
+		if err := c.do("POST", "/v1/repos/"+repoID(args[0])+"/tests", map[string]any{"for": *life, "ports": ports, "podman": *podmanMode}, &t); err != nil {
 			return fail("%v", err)
 		}
 		fmt.Printf("%s runs until %s. In the repo, run: ssh %s\n", t.Name, t.Until.Local().Format(time.DateTime), t.Name)
+		if t.TestPodman {
+			fmt.Printf("  podman runs in %s. Image pulls need egress rules of %s, as: jad egress allow %s quay.io\n", t.Name, t.Name, t.Name)
+		}
 		for _, port := range t.TestPorts {
 			fmt.Printf("  port %d: http://%s:%d/ through the proxy of the repo\n", port, t.Name, port)
 		}

@@ -37,6 +37,33 @@ func TestArgvHardening(t *testing.T) {
 	}
 }
 
+func TestArgvNested(t *testing.T) {
+	s := Spec{Name: "n", Image: "img"}
+	plain, _ := s.Argv()
+	if j := strings.Join(plain, " "); strings.Contains(j, "--cap-add") || strings.Contains(j, "/dev/fuse") {
+		t.Fatalf("a container without Nested has extra rights: %s", j)
+	}
+	s.Nested = true
+	argv, err := s.Argv()
+	if err != nil {
+		t.Fatal(err)
+	}
+	j := strings.Join(argv, " ")
+	for _, want := range []string{
+		"--cap-drop=ALL", "--security-opt=no-new-privileges", "--userns=" + UserNS, "--network=none",
+		"--cap-add=CHOWN,DAC_OVERRIDE,FOWNER,FSETID,KILL,SETFCAP,SETGID,SETPCAP,SETUID,SYS_CHROOT", "--device=/dev/fuse",
+	} {
+		if !strings.Contains(j, want) {
+			t.Errorf("argv has no %q:\n%s", want, j)
+		}
+	}
+	for _, bad := range []string{"SYS_ADMIN", "NET_ADMIN", "--privileged", "NET_RAW"} {
+		if strings.Contains(j, bad) {
+			t.Errorf("argv has %q:\n%s", bad, j)
+		}
+	}
+}
+
 func TestArgvRefusesBadValues(t *testing.T) {
 	for _, s := range []Spec{
 		{Name: "n", Image: "i", Mounts: []Mount{{Source: "/a,b", Dest: "/x"}}},

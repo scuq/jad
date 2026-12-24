@@ -8,7 +8,7 @@ description: How the jad container of this repo works, and what it permits. Load
 ## BLUF
 
 You run in a rootless podman container of jad, one container for each repo.
-The container has no network except through an egress proxy with rules that the user gives, no root, and no podman.
+The container has no network except through an egress proxy with rules that the user gives, no root, and no working podman.
 Ask the user for a rule, a secret, a folder, a port forward, or a test container, with the exact name or port.
 
 ## Files
@@ -86,11 +86,13 @@ It has a time limit of 15 minutes to 8 hours, and at its end, jad removes it wit
 - `ssh proj-test` logs in as `jad`. `scp` works too. rsync is not in the image.
 - `http://proj-test:8080/` reaches a port that the user linked. A port that is not linked is refused.
 - The test container has an empty `/work`, no agent login, and its own egress rules.
+- With the podman mode, podman 5 runs nested containers in the test container: `ssh proj-test podman run --rm IMAGE`. Only the user turns the mode on, at the start: `jad test start --podman REPO`, or Podman inside in the Settings view.
+- A pull needs egress rules of the test container for the registry, such as `jad egress allow proj-test quay.io`. A nested container shares the network of the test container, so a linked port reaches a nested server that listens on it.
 
 ## Not possible
 
 - sudo, root, and setuid programs: the container runs with no capabilities and `no-new-privileges`.
-- podman and docker: there is no container runtime in the container. Use a test container.
+- podman and docker in this container: podman is in the image, but it fails here without capabilities. docker is not in the image. Use a test container with the podman mode.
 - A connection to the host, or to a port of the host.
 - A change of the skills in `~/.claude/skills` and `~/.agents/skills`: they are a read-only mount of the host.
 - A change of the rules, grants, git mode, or image from inside the container. Only the user changes them.

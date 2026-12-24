@@ -8,8 +8,13 @@ Before 1.0.0, a minor version may break the command line, the state files, or th
 
 ### Added
 
+- Podman mode for test containers (ADR-026): with `jad test start --podman` or Podman inside in the Settings view, podman 5 runs nested containers in the test container. The test container gets 10 capabilities and `/dev/fuse` in its user namespace. A repo container gets neither.
 - The skill `jad` (ADR-025) tells Claude Code and Codex in each container what they can do, and what they cannot do. It also names what they must ask the user for. The guest writes it at each start of the container, so stop and start a container to get it.
 - At the start of a container, the guest turns off each aibox skill in `.claude/skills` and `.agents/skills` of the repo. It changes only the settings of the agents in the home volume. The files of the repo stay as they are.
+
+### Changed
+
+- The base image is Debian 13 (trixie), for podman 5.4. Run `jad image build`, then stop and start each container.
 
 ## [0.3.7] - 2026-12-23
 

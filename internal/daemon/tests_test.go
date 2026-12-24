@@ -10,6 +10,10 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/scuq/jad/internal/paths"
+	"github.com/scuq/jad/internal/podman"
+	"github.com/scuq/jad/internal/registry"
 )
 
 // A test container of a repo: only that repo reaches it, port 22 of its
@@ -57,10 +61,10 @@ func TestTestContainer(t *testing.T) {
 	e.runGuest(r.ID)
 	waitFor(t, "guest connects", func() bool { return e.connected(t, r.ID) })
 
-	if _, err := e.d.StartTest(ctx, r.ID, "2h", nil); !errors.Is(err, ErrBadTest) {
+	if _, err := e.d.StartTest(ctx, r.ID, TestOptions{Life: "2h"}); !errors.Is(err, ErrBadTest) {
 		t.Fatalf("a bad lifetime: %v", err)
 	}
-	if _, err := e.d.StartTest(ctx, r.ID, "1h", []int{22}); !errors.Is(err, ErrBadTest) {
+	if _, err := e.d.StartTest(ctx, r.ID, TestOptions{Life: "1h", Ports: []int{22}}); !errors.Is(err, ErrBadTest) {
 		t.Fatalf("port 22 as a linked port: %v", err)
 	}
 	// The guest of the test container must be able to connect when the
@@ -80,7 +84,7 @@ func TestTestContainer(t *testing.T) {
 			time.Sleep(20 * time.Millisecond)
 		}
 	}()
-	tc, err := e.d.StartTest(ctx, r.ID, "1h", []int{8080})
+	tc, err := e.d.StartTest(ctx, r.ID, TestOptions{Life: "1h", Ports: []int{8080}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -136,5 +140,28 @@ func TestTestContainer(t *testing.T) {
 	}
 	if _, ok, _ := e.d.routeTest(ctx, r.ID, "proj-test", 22); ok {
 		t.Fatal("the route stays after the end")
+	}
+}
+
+// TestPodmanMode: only a test container with the podman mode gets the
+// capabilities of nested podman (ADR-026).
+func TestPodmanMode(t *testing.T) {
+	d := &Daemon{opt: Options{Paths: paths.Paths{State: t.TempDir(), Runtime: t.TempDir()}}}
+	for _, c := range []struct {
+		r    registry.Repo
+		want bool
+	}{
+		{registry.Repo{ID: "a", Path: "/home/u/a", Name: "a"}, false},
+		{registry.Repo{ID: "b", Path: "/home/u/b", Name: "b", TestPodman: true}, false},
+		{registry.Repo{ID: "c", Path: "/home/u/c", Name: "c-test", TestOf: "a"}, false},
+		{registry.Repo{ID: "d", Path: "/home/u/d", Name: "c-test2", TestOf: "a", TestPodman: true}, true},
+	} {
+		s, err := d.spec(c.r, "jad-"+c.r.ID, "img", "/home/jad")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if s.Nested != c.want || (s.Labels[podman.LabelPodman] == "on") != c.want {
+			t.Errorf("%s: nested %v, label %q, want %v", c.r.Name, s.Nested, s.Labels[podman.LabelPodman], c.want)
+		}
 	}
 }
