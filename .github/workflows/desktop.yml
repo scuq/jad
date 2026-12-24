@@ -1,6 +1,8 @@
 # Builds the desktop app for Linux and macOS (ADR-018). The release calls
 # it with the tag. A push that changes the app builds it too, so a broken
-# build shows before a tag.
+# build shows before a tag. A manual run with a tag builds that tag and
+# attaches the macOS app to its release, for a release that went out
+# without it.
 name: desktop
 
 on:
@@ -13,6 +15,11 @@ on:
     branches: [main]
     paths: ['desktop/**', '.github/workflows/desktop.yml']
   workflow_dispatch:
+    inputs:
+      version:
+        description: 'A released tag, as v0.3.8: build it and attach the macOS app to its release'
+        type: string
+        required: false
 
 permissions:
   contents: read
@@ -22,9 +29,12 @@ jobs:
   # each architecture; the job packs it. The app has no native module, so
   # one runner builds both architectures.
   desktop-linux:
+    if: github.event_name != 'workflow_dispatch' || inputs.version == ''
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.version || github.ref }}
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -49,12 +59,16 @@ jobs:
   # ad-hoc signature only, without notarization: an Apple silicon Mac runs
   # no unsigned code.
   desktop-darwin:
-    runs-on: macos-15
+    # The Intel runners have more capacity than the arm64 runners. One
+    # runner builds both architectures.
+    runs-on: macos-15-intel
     # The release goes out without it (ADR-018): GitHub can fail to give a
     # macOS runner for a long time.
     continue-on-error: true
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.version || github.ref }}
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -78,3 +92,27 @@ jobs:
           name: jad-desktop-darwin
           path: jad-desktop-darwin-*.zip
           if-no-files-found: error
+
+  # A manual run with a tag: put the macOS app into the release of that tag,
+  # and its checksums into SHA256SUMS of the release.
+  attach-darwin:
+    if: github.event_name == 'workflow_dispatch' && inputs.version != ''
+    needs: desktop-darwin
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: jad-desktop-darwin
+      - name: Attach
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.version }}
+        run: |
+          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern SHA256SUMS
+          grep -v ' jad-desktop-darwin-' SHA256SUMS > sums || true
+          sha256sum jad-desktop-darwin-*.zip >> sums
+          mv sums SHA256SUMS
+          cat SHA256SUMS
+          gh release upload "$TAG" --repo "$GITHUB_REPOSITORY" --clobber jad-desktop-darwin-*.zip SHA256SUMS
