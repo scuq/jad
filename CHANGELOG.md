@@ -6,6 +6,11 @@ Before 1.0.0, a minor version may break the command line, the state files, or th
 
 ## [Unreleased]
 
+### Changed
+
+- The editor, the tool rows, the Stop button of the chat, and the plugin offer use the pixel icons of jad. A running subagent shows its mark in green.
+- A host repo shows the pixel host icon in its badge, in the repo list, and in the host note. The badge has its own gold color, the same when the repo runs and when it is stopped.
+
 ## [0.3.11] - 2026-12-24
 
 ### Added

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import Bot from "@lucide/svelte/icons/bot";
+  import PixelIcon from "./PixelIcon.svelte";
   import ChevronRight from "@lucide/svelte/icons/chevron-right";
   import CircleX from "@lucide/svelte/icons/circle-x";
   import FilePen from "@lucide/svelte/icons/file-pen";
@@ -36,8 +36,6 @@
     Grep: Search,
     WebFetch: Globe,
     WebSearch: Globe,
-    Agent: Bot,
-    Task: Bot,
     TodoWrite: ListTodo,
     ExitPlanMode: MapIcon,
   };
@@ -71,7 +69,7 @@
 
 <details class="tool s-{phase}" bind:open>
   <summary title={short}>
-    {#if head.icon}<span class="ico"><Icon size={13} /></span>{/if}
+    {#if head.icon}<span class="ico">{#if item.name === "Agent" || item.name === "Task"}<span class="sub" class:run={phase === "running"}><PixelIcon name="subagent" /></span>{:else}<Icon size={13} />{/if}</span>{/if}
     {#if head.label}<span class="name">{head.label}</span>{/if}
     <span class="cmd" class:code={head.code}>{short === item.name ? "" : short}</span>
     {#if item.ms !== undefined}<span class="meta">{msText(item.ms)}</span>{/if}
@@ -244,5 +242,11 @@
     white-space: pre-wrap;
     overflow-wrap: anywhere;
     color: var(--text-primary);
+  }
+  .sub {
+    display: inline-flex;
+  }
+  .sub.run {
+    color: var(--success);
   }
 </style>

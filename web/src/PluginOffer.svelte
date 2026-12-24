@@ -1,5 +1,5 @@
 <script lang="ts">
-  import Puzzle from "@lucide/svelte/icons/puzzle";
+  import PixelIcon from "./PixelIcon.svelte";
   import type { PluginOffer } from "./lib/chat";
 
   interface Props {
@@ -15,7 +15,7 @@
 </script>
 
 <section class="offer" aria-label="Plugin offer">
-  <span class="ico" aria-hidden="true"><Puzzle size={14} /></span>
+  <span class="ico" class:busy={status === "installing"} aria-hidden="true"><PixelIcon name="plugin" /></span>
   <div class="text">
     <div>
       Install the plugin <strong>{offer.name}</strong>? Claude then gets the diagnostics and the code navigation of the
@@ -45,7 +45,7 @@
     border-radius: var(--radius);
   }
   .ico {
-    color: var(--fg-muted);
+    color: var(--claude);
     display: inline-flex;
     padding-top: 2px;
   }
@@ -80,5 +80,8 @@
   button:disabled {
     opacity: 0.5;
     cursor: default;
+  }
+  .ico.busy {
+    color: var(--attention);
   }
 </style>

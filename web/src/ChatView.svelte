@@ -12,7 +12,6 @@
   import Gauge from "@lucide/svelte/icons/gauge";
   import MapIcon from "@lucide/svelte/icons/map";
   import ShieldQuestion from "@lucide/svelte/icons/shield-question-mark";
-  import Square from "@lucide/svelte/icons/square";
   import FileText from "@lucide/svelte/icons/file-text";
   import ImageIcon from "@lucide/svelte/icons/image";
   import Paperclip from "@lucide/svelte/icons/paperclip";
@@ -1195,7 +1194,7 @@
           <button class="icon tool" title="Past chats" aria-label="Past chats" onclick={onHistory}><Clock size={15} /></button>
         {/if}
         {#if chat.busy && exited === null}
-          <button class="stop" onclick={() => cmd({ op: "interrupt" })} title="Stop Claude (Esc)" aria-label="Stop Claude"><Square size={11} fill="currentColor" />Stop</button>
+          <button class="stop" onclick={() => cmd({ op: "interrupt" })} title="Stop Claude (Esc)" aria-label="Stop Claude"><span class="stopico"><PixelIcon name="chat-stop" /></span>Stop</button>
         {/if}
         <button class="send" onclick={submit} title="Send (Enter)" aria-label="Send" disabled={exited !== null || (text.trim() === "" && files.length === 0)}><ArrowUp size={16} /></button>
       </div>
@@ -2028,5 +2027,9 @@
   .switch:disabled {
     opacity: 0.5;
     cursor: default;
+  }
+  .stopico {
+    display: inline-flex;
+    color: var(--claude);
   }
 </style>

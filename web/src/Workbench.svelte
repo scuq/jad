@@ -935,7 +935,7 @@
             <span class="name">{r.name}</span>
             <span class="state">
               <span class={st.cls === "ok" ? "muted" : st.cls}>{st.text}</span>
-              {#if r.host}<span class="chip host" title="Runs on the host, without a sandbox">host</span>{/if}
+              {#if r.host}<span class="chip host" title="Runs on the host, without a sandbox" aria-label="Host execution, no container sandbox"><PixelIcon name="host" />host</span>{/if}
               {#if r.test_of}<span class="chip" title="A test container of {repos.find((x) => x.id === r.test_of)?.name ?? 'a removed repo'}: only that repo reaches it, with ssh {r.name}. {endText({ until: r.until }, Date.now())}.">test</span>{/if}
               {#if r.state === "running" && n > 0}<span class="chip">{n} {n === 1 ? "session" : "sessions"}</span>{/if}
               {#if asks}<span class="asks">waits for you</span>{/if}
@@ -984,7 +984,7 @@
         <span class="muted path">{repo.path}</span>
         {#if repo.host}
           <span class="hosttag" role="status" title="Host execution: agents, builds, git hooks and language servers in this repo run as your user, with your files and network. No sandbox.">
-            <ShieldAlert size={14} aria-hidden="true" /> Host · no sandbox
+            <PixelIcon name="host" /> Host · no sandbox
           </span>
         {:else}
           <span class="sandtag" title="Sandboxed execution: agents and tools run in the container of the repo, with the network rules and folder grants of jad.">
@@ -1037,7 +1037,7 @@
       {#if repo?.host && (view === "network" || view === "folders" || view === "ports" || view === "settings")}
         <div class="network">
           <div class="hostnote">
-            <h3><ShieldAlert size={16} aria-hidden="true" /> Host repo: no sandbox</h3>
+            <h3><PixelIcon name="host" /> Host repo: no sandbox</h3>
             <p>{repo.name} runs on the host as your user, not in a container (ADR-014).</p>
             {#if view === "network"}
               <p>Its processes have the full network of the host. Network rules and requests do not apply.</p>
@@ -1679,8 +1679,11 @@
   }
   /* A host repo has no sandbox: a steady caution, not an alarm. */
   .chip.host {
-    border-color: var(--attention);
-    color: var(--attention);
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    border-color: var(--host);
+    color: var(--host);
   }
   .hosttag,
   .sandtag {
@@ -1690,9 +1693,9 @@
     gap: 4px;
     margin-left: var(--space-1);
     padding: 0 6px;
-    border: 1px solid var(--attention);
+    border: 1px solid var(--host);
     border-radius: 4px;
-    color: var(--attention);
+    color: var(--host);
     font-size: 12px;
     font-weight: 500;
     white-space: nowrap;
@@ -1713,7 +1716,7 @@
     gap: 6px;
     margin: 0 0 var(--space-1);
     font-size: 14px;
-    color: var(--attention);
+    color: var(--host);
   }
   .hostnote p {
     margin: 0 0 var(--space-1);

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import PixelIcon from "./PixelIcon.svelte";
   import { onMount, untrack } from "svelte";
   import Confirm from "./Confirm.svelte";
   import { errorText, send } from "./lib/auth";
@@ -19,7 +20,6 @@
   import FileImage from "@lucide/svelte/icons/file-image";
   import FileTerminal from "@lucide/svelte/icons/file-terminal";
   import FileText from "@lucide/svelte/icons/file-text";
-  import Bot from "@lucide/svelte/icons/bot";
   import FileSearch from "@lucide/svelte/icons/file-search";
   import GitCompare from "@lucide/svelte/icons/git-compare";
   import TextSearch from "@lucide/svelte/icons/text-search";
@@ -662,7 +662,7 @@
             <button onclick={reviewChanges} disabled={git.files.length === 0}><GitCompare size={14} /><span>Review changes</span><span class="count">{git.files.length}</span></button>
           {/if}
           {#if onfocusagent}
-            <button onclick={onfocusagent}><Bot size={14} /><span>Focus the agent</span></button>
+            <button class="focusagent" onclick={onfocusagent}><PixelIcon name="agent-focus" /><span>Focus the agent</span></button>
           {/if}
         </div>
         <p class="tip">{mod}+S saves · F1 lists the commands of the editor</p>
@@ -1047,5 +1047,8 @@
   }
   .error {
     color: var(--error);
+  }
+  .focusagent:is(:hover, :focus-visible) :global(.pixel) {
+    color: var(--claude);
   }
 </style>

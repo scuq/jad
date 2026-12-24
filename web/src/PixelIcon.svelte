@@ -13,6 +13,11 @@
       "M11 1h3v1h-3zM10 2h5v1h-5zM10 3h2v1h-2zM13 3h2v1h-2zM8 4h7v1h-7zM7 5h2v1h-2zM11 5h3v1h-3zM2 6h3v1h-3zM6 6h2v1h-2zM1 7h6v1h-6zM1 8h2v1h-2zM4 8h2v1h-2zM1 9h6v1h-6zM2 10h3v1h-3zM6 10h2v1h-2zM11 10h3v1h-3zM7 11h2v1h-2zM10 11h5v1h-5zM8 12h4v1h-4zM13 12h2v1h-2zM10 13h5v1h-5zM11 14h3v1h-3z",
     start: "M4 2h2v2h3v2h3v1h1v2h-1v1h-3v2h-3v2H4z",
     stop: "M4 3h8v1h-8zM3 4h10v8h-10zM4 12h8v1h-8z",
+    "agent-focus": "M1 1h4v1H2v3H1zM11 1h4v4h-1V2h-3zM1 11h1v3h3v1H1zM14 11h1v4h-4v-1h3zM7 3h2v2h-2zM5 5h6v1h-6zM4 6h8v1h-8zM4 7h1v2h-1zM7 7h2v2h-2zM11 7h1v2h-1zM4 9h8v1h-8zM5 10h6v1h-6z",
+    subagent: "M1 2h2v7h3v2H1zM9 3h2v2h-2zM7 5h6v1h-6zM6 6h8v1h-8zM6 7h1v2h-1zM9 7h2v2h-2zM13 7h1v2h-1zM6 9h8v2h-8zM7 11h6v1h-6zM8 12h2v2h-2zM11 12h2v2h-2z",
+    "chat-stop": "M4 3h8v1h-8zM3 4h10v8h-10zM4 12h8v1h-8z",
+    plugin: "M7 1h2v1h-2zM6 2h4v2H6zM3 4h10v3H3zM5 7h9v1H5zM6 8h9v2H6zM5 10h9v1H5zM3 11h10v1H3zM3 12h3v2H3zM9 12h4v2H9z",
+    host: "M2 1h12v1H2zM1 2h14v1H1zM1 3h2v7H1zM13 3h2v7h-2zM1 10h14v1H1zM2 11h12v1H2zM7 12h2v2H7zM5 14h6v1H5zM4 4h1v1H4zM5 5h1v1H5zM6 6h1v1H6zM5 7h1v1H5zM4 8h1v1H4zM8 8h4v1H8z",
   } as const;
 
   export type PixelName = keyof typeof pixelPaths;
