@@ -6,6 +6,12 @@ Before 1.0.0, a minor version may break the command line, the state files, or th
 
 ## [Unreleased]
 
+## [0.3.12] - 2026-12-25
+
+### Added
+
+- If a slash command of Claude Code gives output, the chat shows it as a note. Output on stderr shows as an error note. After `/model`, the chat shows the new model.
+
 ### Changed
 
 - While a turn runs, the chat header shows the skills of the turn and the running agents, each with a pulsing green icon. An agent goes away when it ends, and a skill goes away when the turn ends.
@@ -307,7 +313,8 @@ The first release.
 - `aditor install --image` and `--linger`, and a doctor check for an image of an older recipe.
 - A local layer of the image in `~/.config/aditor/image/Containerfile`, and `aditor image init` for an example.
 
-[Unreleased]: https://github.com/scuq/jad/compare/v0.3.11...HEAD
+[Unreleased]: https://github.com/scuq/jad/compare/v0.3.12...HEAD
+[0.3.12]: https://github.com/scuq/jad/compare/v0.3.11...v0.3.12
 [0.3.11]: https://github.com/scuq/jad/compare/v0.3.10...v0.3.11
 [0.3.10]: https://github.com/scuq/jad/compare/v0.3.8...v0.3.10
 [0.3.8]: https://github.com/scuq/jad/compare/v0.3.7...v0.3.8
