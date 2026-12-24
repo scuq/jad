@@ -1988,3 +1988,23 @@ export function recommended(label: string): { text: string; rec: boolean } {
 export function msText(ms: number): string {
   return ms < 1000 ? `${Math.round(ms)} ms` : `${(ms / 1000).toFixed(1)} s`;
 }
+
+/** Returns the skills that the chat loaded with the Skill tool, in the order of the first load. */
+export function loadedSkills(items: ChatItem[]): string[] {
+  const out: string[] = [];
+  for (const it of items) {
+    if (
+      it.kind !== "tool" ||
+      it.name !== "Skill" ||
+      typeof it.input !== "object" ||
+      it.input === null
+    ) {
+      continue;
+    }
+    const name = (it.input as Record<string, unknown>).skill;
+    if (typeof name === "string" && name !== "" && !out.includes(name)) {
+      out.push(name);
+    }
+  }
+  return out;
+}

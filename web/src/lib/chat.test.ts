@@ -23,6 +23,7 @@ import {
   headerLine,
   headerParts,
   LineReader,
+  loadedSkills,
   modeInfo,
   msText,
   newChat,
@@ -1100,5 +1101,28 @@ describe("errorPreview", () => {
   it("gives nothing for empty output", () => {
     expect(errorPreview("")).toEqual({ text: "", more: false });
     expect(errorPreview("Exit code 1")).toEqual({ text: "", more: false });
+  });
+});
+
+describe("loadedSkills", () => {
+  it("lists each skill of a Skill call once, in the order of the first load", () => {
+    const tool = (name: string, input: unknown) => ({
+      kind: "tool" as const,
+      id: name,
+      name,
+      input,
+      result: null,
+      error: false,
+    });
+    expect(
+      loadedSkills([
+        tool("Skill", { skill: "scuq-scraibe" }),
+        tool("Bash", { command: "ls" }),
+        tool("Skill", { skill: "jad:jad", args: "x" }),
+        tool("Skill", { skill: "scuq-scraibe" }),
+        tool("Skill", null),
+        { kind: "text", text: "hi" },
+      ]),
+    ).toEqual(["scuq-scraibe", "jad:jad"]);
   });
 });

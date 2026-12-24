@@ -6,13 +6,14 @@ Before 1.0.0, a minor version may break the command line, the state files, or th
 
 ## [Unreleased]
 
-### Fixed
-
-- On macOS, ssh in a claude or codex session of a host repo uses the ssh agent of the login shell, as Secretive. Before, it used the agent of macOS. Stop and start the repo to get it.
-
 ### Added
 
 - The flask button of a running repo in the repo list starts a test container, with its ports, its end, and the podman mode.
+- The header of the chat stays at the top while the output scrolls. Next to MCP, it shows the running agents and the loaded skills.
+
+### Fixed
+
+- On macOS, ssh in a claude or codex session of a host repo uses the ssh agent of the login shell, as Secretive. Before, it used the agent of macOS. Stop and start the repo to get it.
 
 ## [0.3.10] - 2026-12-24
 

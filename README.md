@@ -461,6 +461,9 @@ Two or more successful calls of one tool in a row show as one row.
 Under each turn, the chat shows the time and the tokens in and out.
 The tooltip gives the cache reads and writes, the cost, and the number of requests.
 The header of the chat shows the version of Claude Code, the model, the effort, and the plan.
+It stays at the top while the output scrolls.
+Its buttons show the agents that run and the count of all agents, the count of the loaded skills, and the MCP servers.
+Agents opens the agent map, and Skills lists the names of the skills that Claude loaded in this chat.
 Its tooltip gives the working directory.
 Enter sends, Shift+Enter starts a new line, and Esc or Stop interrupts Claude.
 The message box grows with its text, and the tooltip of the box lists the keys.

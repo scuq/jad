@@ -25,6 +25,7 @@
   import McpPanel from "./McpPanel.svelte";
   import PluginOffer from "./PluginOffer.svelte";
   import Plug from "@lucide/svelte/icons/plug";
+  import Sparkles from "@lucide/svelte/icons/sparkles";
   import Markdown from "./Markdown.svelte";
   import QuestionCard from "./QuestionCard.svelte";
   import ToolRow from "./ToolRow.svelte";
@@ -44,6 +45,7 @@
     type ChatModel,
     type ChatState,
     type ElicitItem,
+    loadedSkills,
     mcpLevel,
     chatModes,
     chatRows,
@@ -112,6 +114,9 @@
   let menu = $state<"" | "mode" | "model">("");
   // The agent map shows while agents run, and when the user opens it.
   let agentsOpen = $state(false);
+  // The list of the loaded skills under the header.
+  let skillsOpen = $state(false);
+  const skills = $derived(loadedSkills(chat.items));
   // The clock of the cache timer.
   let now = $state(Date.now());
   const cache = $derived(cacheState(chat.cache, chat.compacted, now));
@@ -784,6 +789,22 @@
           {#if !head.model && !head.plan}<span>Starting…</span>{/if}
         </span>
       </span>
+      <span class="hchips">
+      {#if chat.agents.length > 0}
+        <button
+          class="mcpchip"
+          class:live={running > 0}
+          aria-expanded={agentsOpen || running > 0}
+          title="The agent map: {running} running, {chat.agents.length} in this chat"
+          onclick={() => (agentsOpen = !agentsOpen)}
+        ><Bot size={12} />Agents<span>{running > 0 ? `${running} running` : chat.agents.length}</span></button>
+      {/if}
+      <button
+        class="mcpchip"
+        aria-expanded={skillsOpen}
+        title={skills.length === 0 ? "No skill loaded in this chat" : `Loaded skills: ${skills.join(", ")}`}
+        onclick={() => (skillsOpen = !skillsOpen)}
+      ><Sparkles size={12} />Skills<span>{skills.length}</span></button>
       <button
         class="mcpchip {mcpList.length > 0 ? mcpLevel(mcpList) : 'none'}"
         title="MCP servers: {mcpList.length === 0 ? 'none' : `${mcpUp} of ${mcpList.length} connected`}"
@@ -791,6 +812,16 @@
       >
         <Plug size={12} />MCP{#if mcpList.length > 0}<span>{mcpUp}/{mcpList.length}</span>{/if}
       </button>
+      </span>
+      {#if skillsOpen}
+        <div class="skilllist" role="region" aria-label="Loaded skills">
+          {#if skills.length === 0}
+            <span class="meta">No skill loaded in this chat yet. Claude loads a skill when a task needs it.</span>
+          {:else}
+            {#each skills as k (k)}<code>{k}</code>{/each}
+          {/if}
+        </div>
+      {/if}
     </header>
     {#if offer}
       {@const o = offer}
@@ -1290,20 +1321,50 @@
     font-size: 11px;
     color: var(--text-secondary);
   }
+  /* The header stays at the top of the log while the output scrolls. The
+     negative top covers the padding of the log. */
   .head {
+    position: sticky;
+    top: -12px;
+    z-index: 2;
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     gap: 10px;
-    margin-bottom: 8px;
+    margin: -12px -16px 8px;
+    padding: 8px 16px;
     line-height: 1.35;
     cursor: default;
+    background: var(--chat-bg);
+    border-bottom: 1px solid var(--border);
+  }
+  .hchips {
+    margin-left: auto;
+    display: inline-flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  .mcpchip.live {
+    color: var(--accent);
+    border-color: var(--accent);
+  }
+  .skilllist {
+    flex-basis: 100%;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    font-size: 12px;
+  }
+  .skilllist code {
+    padding: 0 6px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
   }
   .logo {
     display: inline-flex;
     color: var(--claude);
   }
   .mcpchip {
-    margin-left: auto;
     display: inline-flex;
     align-items: center;
     gap: 4px;
