@@ -714,7 +714,7 @@ func TestChatSessionTakesTheClaudeLoginAndCommands(t *testing.T) {
 		return bytes.Contains(b, []byte(`"content":"hello"`))
 	})
 	b, _ := os.ReadFile(out)
-	if !bytes.Contains(b, []byte("login=login-value-77 args=-p --input-format stream-json")) || bytes.Contains(b, []byte("raw input")) {
+	if !bytes.Contains(b, []byte("login=login-value-77 args=--plugin-dir ")) || !bytes.Contains(b, []byte("/.local/share/jad/claude-plugin -p --input-format stream-json")) || bytes.Contains(b, []byte("raw input")) {
 		t.Fatalf("chat process saw:\n%s", b)
 	}
 	if !bytes.Contains(b, []byte("--permission-mode auto")) {

@@ -185,6 +185,18 @@ Put the skills for Codex in `~/.agents/skills` on the host.
 The mount is on for each repo.
 `jad skills REPO off` and the Settings view turn it off, at the next start of the container.
 
+Each container also gets the skill `jad`, which tells the agents how the container works (ADR-025).
+It names what an agent can do and what it cannot do, such as sudo or podman.
+It also names what the agent must ask you for, such as an egress rule or a secret.
+The guest has the text, and writes it at each start of the container:
+
+- For Codex, to `~/.codex/skills/jad`.
+- For Claude Code, as the plugin `~/.local/share/jad/claude-plugin`. The guest adds `--plugin-dir` with it to each `claude` and `chat` session, so Claude Code shows the skill as `jad:jad`.
+
+The skill is there also with the host skills off.
+A `claude` that you start in a shell session gets no plugin.
+A host repo gets no skill.
+
 The guest `jad-guest` is process 1 of the container.
 It holds the terminal sessions, so a session continues when the daemon stops.
 At its next start, the daemon finds the containers that run and opens their sockets again.

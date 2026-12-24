@@ -94,6 +94,8 @@ type Server struct {
 
 	root *os.Root // the work directory; nil without one
 
+	plugin string // the Claude Code plugin with the jad skill; "" for none
+
 	lmu     sync.Mutex // lsps and lspNext
 	lsps    map[uint32]*lspServer
 	lspNext uint32
@@ -113,6 +115,12 @@ func New(cfg Config) *Server {
 func (s *Server) Run() error {
 	for _, err := range linkSkills(s.cfg.SkillsDir, s.cfg.Home) {
 		fmt.Fprintln(os.Stderr, "jad-guest:", err)
+	}
+	if !s.cfg.HostMode && s.cfg.Home != "" {
+		var err error
+		if s.plugin, err = writeJadSkill(s.cfg.Home); err != nil {
+			fmt.Fprintln(os.Stderr, "jad-guest: jad skill:", err)
+		}
 	}
 	if s.cfg.ProxyListen != "" {
 		l, err := net.Listen("tcp", s.cfg.ProxyListen)

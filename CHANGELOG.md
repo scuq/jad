@@ -6,6 +6,10 @@ Before 1.0.0, a minor version may break the command line, the state files, or th
 
 ## [Unreleased]
 
+### Added
+
+- The skill `jad` (ADR-025) tells Claude Code and Codex in each container what they can do, and what they cannot do. It also names what they must ask the user for. The guest writes it at each start of the container, so stop and start a container to get it.
+
 ## [0.3.7] - 2026-12-23
 
 ### Added

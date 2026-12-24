@@ -63,6 +63,7 @@ func (s *Server) startSession(p proto.SessionStart) (proto.SessionInfo, error) {
 		project = readMCPJSON(p.Dir)
 		argv = chatArgv(argv, p.Resume, projectNames(project))
 	}
+	argv = pluginArgv(argv, p.Kind, s.plugin)
 	cmd := exec.Command(argv[0], argv[1:]...)
 	cmd.Env = append(os.Environ(), p.Env...)
 	cmd.Dir = p.Dir
