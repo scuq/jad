@@ -9,6 +9,7 @@ Before 1.0.0, a minor version may break the command line, the state files, or th
 ### Added
 
 - The skill `jad` (ADR-025) tells Claude Code and Codex in each container what they can do, and what they cannot do. It also names what they must ask the user for. The guest writes it at each start of the container, so stop and start a container to get it.
+- At the start of a container, the guest turns off each aibox skill in `.claude/skills` and `.agents/skills` of the repo. It changes only the settings of the agents in the home volume. The files of the repo stay as they are.
 
 ## [0.3.7] - 2026-12-23
 

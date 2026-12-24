@@ -197,6 +197,16 @@ The skill is there also with the host skills off.
 A `claude` that you start in a shell session gets no plugin.
 A host repo gets no skill.
 
+jad replaces aibox, so the guest turns off the skills of aibox in a repo (F091).
+At each start of the container, it looks for a skill in `/work/.claude/skills` and `/work/.agents/skills` whose directory name, name, or description has the word aibox.
+It turns such a skill off in the home volume, and the files of the repo stay as they are:
+
+- For Claude Code, it sets the name to `off` in `skillOverrides` of `~/.claude/settings.json`. It does not change an entry that you set.
+- For Codex, it writes an entry with `enabled = false` in a block of jad at the end of `~/.codex/config.toml`.
+
+When the skill is gone from the repo, the guest removes its own entries at the next start.
+The log of the container names each skill that the guest turned off.
+
 The guest `jad-guest` is process 1 of the container.
 It holds the terminal sessions, so a session continues when the daemon stops.
 At its next start, the daemon finds the containers that run and opens their sockets again.

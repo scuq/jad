@@ -100,3 +100,10 @@ It has a time limit of 15 minutes to 8 hours, and at its end, jad removes it wit
 The user can stop and start the container, for example after an update of jad.
 At the next start, each Claude chat, each Claude terminal, and each Codex session resumes its conversation.
 A shell starts empty, and processes such as servers do not start again.
+
+## aibox
+
+jad replaces aibox.
+If the repo has a skill of aibox in `.claude/skills` or `.agents/skills`, jad turns it off for you at each start of the container.
+The file in the repo stays.
+If `CLAUDE.md`, `AGENTS.md`, or another text of the repo describes aibox, such as `.aibox.yaml`, its allowlist, or its squid proxy, follow this skill instead.

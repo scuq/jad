@@ -121,6 +121,15 @@ func (s *Server) Run() error {
 		if s.plugin, err = writeJadSkill(s.cfg.Home); err != nil {
 			fmt.Fprintln(os.Stderr, "jad-guest: jad skill:", err)
 		}
+		if s.cfg.WorkDir != "" {
+			found, err := turnOffAibox(s.cfg.WorkDir, s.cfg.Home)
+			for _, a := range found {
+				fmt.Fprintf(os.Stderr, "jad-guest: the aibox skill %s for %s is off: %s\n", a.Name, a.Agent, a.Path)
+			}
+			if err != nil {
+				fmt.Fprintln(os.Stderr, "jad-guest: aibox skills:", err)
+			}
+		}
 	}
 	if s.cfg.ProxyListen != "" {
 		l, err := net.Listen("tcp", s.cfg.ProxyListen)
