@@ -73,7 +73,7 @@
   }
   /* Prose keeps a readable line length; code and tables use the full width. */
   .md > :global(:is(p, ul, ol, blockquote, h3, h4, h5, h6)) {
-    max-width: 92ch;
+    max-width: 100ch;
   }
   .md :global(:is(h3, h4, h5, h6)) {
     color: var(--fg-bright);

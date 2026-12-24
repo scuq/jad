@@ -9,32 +9,13 @@
   import { previewKind, previewURL } from "./lib/preview";
   import type { Realtime } from "./lib/realtime";
   import type { Repo } from "./lib/types";
-  import { type FileKind, fileKind } from "./lib/fileicon";
   import ChevronDown from "@lucide/svelte/icons/chevron-down";
   import ChevronRight from "@lucide/svelte/icons/chevron-right";
-  import FileIcon from "@lucide/svelte/icons/file";
-  import FileBraces from "@lucide/svelte/icons/file-braces";
-  import FileCode from "@lucide/svelte/icons/file-code";
-  import FileCog from "@lucide/svelte/icons/file-cog";
-  import FileImage from "@lucide/svelte/icons/file-image";
-  import FileTerminal from "@lucide/svelte/icons/file-terminal";
-  import FileText from "@lucide/svelte/icons/file-text";
   import FileSearch from "@lucide/svelte/icons/file-search";
   import GitCompare from "@lucide/svelte/icons/git-compare";
   import TextSearch from "@lucide/svelte/icons/text-search";
-  import Folder from "@lucide/svelte/icons/folder";
-  import FolderOpen from "@lucide/svelte/icons/folder-open";
   import Search from "@lucide/svelte/icons/search";
 
-  const kindIcons: Record<FileKind, typeof FileIcon> = {
-    code: FileCode,
-    data: FileBraces,
-    doc: FileText,
-    image: FileImage,
-    config: FileCog,
-    script: FileTerminal,
-    plain: FileIcon,
-  };
 
   type M = typeof import("./lib/monaco");
   type Model = import("monaco-editor/editor/editor.api.js").editor.ITextModel;
@@ -522,16 +503,14 @@
         {#if e.dir}
           <button class="row" onclick={() => toggle(full)} title={full} aria-expanded={!!expanded[full]}>
             <span class="twisty">{#if expanded[full]}<ChevronDown size={14} />{:else}<ChevronRight size={14} />{/if}</span>
-            <span class="ic">{#if expanded[full]}<FolderOpen size={16} />{:else}<Folder size={16} />{/if}</span>
+            <span class="ic">{#if expanded[full]}<PixelIcon name="folder-open" />{:else}<PixelIcon name="folders" />{/if}</span>
             <span class="label">{e.name}{#if e.symlink}<span class="muted"> →</span>{/if}</span>
             {#if gitDirs.has(full)}<span class="git changed" title="Holds changes">•</span>{/if}
           </button>
           {#if expanded[full]}{@render tree(full)}{/if}
         {:else}
-          {@const kind = fileKind(e.name)}
-          {@const Ic = kindIcons[kind]}
           <button class="row file" class:current={full === current} class:modified={!!gitCodes[full]} onclick={() => openEntry(full)} title={full}>
-            <span class="ic {kind}"><Ic size={16} /></span>
+            <span class="ic"><PixelIcon name="file" /></span>
             <span class="label">{e.name}{#if e.symlink}<span class="muted"> →</span>{/if}</span>
             {#if gitCodes[full]}<span class="git {codeClass(gitCodes[full] ?? '')}">{gitCodes[full]}</span>{/if}
           </button>
@@ -541,7 +520,7 @@
   </ul>
 {/snippet}
 
-<div class="editor" bind:this={editorEl} style:grid-template-columns={explorerOpen ? `${explorerWidth}px 4px 1fr` : "32px 1fr"}>
+<div class="editor" bind:this={editorEl} style:grid-template-columns={explorerOpen ? `${explorerWidth}px 1px 1fr` : "32px 1fr"}>
   {#if !explorerOpen}
     <div class="strip">
       <button class="icon" title="Show the explorer" aria-label="Show the explorer" onclick={() => onexplorer(true)}><PixelIcon name="sidebar-toggle" flip /></button>
@@ -714,10 +693,18 @@
     background: var(--explorer);
     padding-bottom: var(--space-1);
   }
+  /* A 1px line with a 7px grab area. */
   .split {
+    position: relative;
+    z-index: 1;
     cursor: col-resize;
     background: var(--border);
     transition: background-color var(--ease);
+  }
+  .split::after {
+    content: "";
+    position: absolute;
+    inset: 0 -3px;
   }
   .split:hover {
     background: var(--accent);
@@ -756,25 +743,7 @@
   }
   .ic {
     display: inline-flex;
-    color: var(--fg-muted);
-  }
-  .ic.code {
-    color: var(--accent-soft);
-  }
-  .ic.data,
-  .ic.config {
-    color: var(--attention);
-  }
-  .ic.image,
-  .ic.script {
-    color: var(--sage);
-  }
-  .ic.code,
-  .ic.data,
-  .ic.config,
-  .ic.image,
-  .ic.script {
-    opacity: 0.75;
+    color: var(--icon);
   }
   .row.modified .label {
     color: var(--attention);

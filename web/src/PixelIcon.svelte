@@ -44,6 +44,8 @@
     send: "M7 2h2v2h-2zM5 4h6v2h-6zM3 6h4v2h-4zM9 6h4v2h-4zM7 6h2v8h-2z",
     logout: "M1 2h9v2h-9zM1 4h2v8h-2zM1 12h9v2h-9zM8 4h2v2h-2zM8 10h2v2h-2zM5 7h9v2h-9zM11 4h2v2h-2zM13 6h2v4h-2zM11 10h2v2h-2z",
     history: "M5 1h6v1h-6zM3 2h10v1h-10zM2 3h2v1h-2zM12 3h2v1h-2zM1 4h2v1h-2zM7 4h2v1h-2zM13 4h2v1h-2zM1 5h2v1h-2zM7 5h2v1h-2zM13 5h2v1h-2zM1 6h2v1h-2zM7 6h2v1h-2zM13 6h2v1h-2zM1 7h2v1h-2zM7 7h5v1h-5zM13 7h2v1h-2zM1 8h2v1h-2zM7 8h5v1h-5zM13 8h2v1h-2zM1 9h2v1h-2zM13 9h2v1h-2zM1 10h2v1h-2zM13 10h2v1h-2zM2 11h2v1h-2zM12 11h2v1h-2zM3 12h10v1h-10zM5 13h6v1h-6z",
+    file: "M3 1h7v1H3zM3 2h1v12H3zM3 14h10v1H3zM12 5h1v9h-1zM10 2h1v1h-1zM11 3h1v1h-1zM12 4h1v1h-1zM9 2h1v3h3v1H9zM5 8h6v1H5zM5 10h6v1H5zM5 12h4v1H5z",
+    "folder-open": "M2 2h5v1H2zM1 3h7v1H1zM1 4h12v1H1zM1 5h2v8H1zM11 5h2v2h-2zM4 7h11v2H4zM3 9h2v2H3zM13 9h2v1h-2zM12 10h2v1h-2zM2 11h2v1H2zM11 11h2v1h-2zM1 12h11v2H1z",
   } as const;
 
   export type PixelName = keyof typeof pixelPaths;

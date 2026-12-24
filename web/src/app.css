@@ -16,14 +16,20 @@
   --fg-bright: #eeeeee;
   --line-number: #6e6e6e;
   --comment: #858585;
-  --accent: #e05252;
-  --accent-soft: #e36a6a;
-  --attention: #dfbc68;
+  /* Active selection and primary interaction. */
+  --accent: #d37768;
+  --accent-soft: #dc8b7e;
+  /* Waiting or caution. */
+  --attention: #d8ba6e;
   /* Host execution, no container sandbox: one color in every run state. */
   --host: #d8ba6e;
-  --claude: #d97757;
+  --claude: #d37768;
   --sage: #a2aaa0;
-  --success: #94b394;
+  /* Running or connected. */
+  --success: #80ad96;
+  /* Icons of neutral controls, and of inactive or disabled ones. */
+  --icon: #a39d9d;
+  --icon-idle: #737073;
   --error: #ff6565;
   --scrollbar: #505050;
   --font-ui: "Inter Variable", system-ui, sans-serif;
@@ -110,7 +116,11 @@ button {
   padding: 0;
   border: 0;
   background: none;
-  color: var(--fg-muted);
+  color: var(--icon);
+}
+
+.icon:disabled {
+  color: var(--icon-idle);
 }
 
 .icon:hover:not(:disabled) {

@@ -8,6 +8,11 @@ Before 1.0.0, a minor version may break the command line, the state files, or th
 
 ### Changed
 
+- The colors follow one palette. Red marks the selection and the main action, green marks running, and gold marks host execution and caution. Two grays are for icons. Inactive icons have more contrast.
+- The selected layout button is red. The explorer shows pixel icons for folders and files, and all files have the same icon.
+- The dividers between the panels are 1 px lines. They still resize the panels, with a grab area of 7 px.
+- Chat text has at most 100 characters per line. Code blocks and tool output use the full width.
+- The title bar of the installed app is charcoal, the color of the header. A browser with a theme of its own can keep its color.
 - The view tabs use the pixel icons of jad. The icon of the selected tab is red.
 - The buttons of the explorer, the layout, the panes, the chat input, the past chats, and the log out use the pixel icons of jad. The tool rows of the chat use them for commands, searches, and other tools.
 - The Settings view shows your settings for all repos first, then the settings of the repo. The status bar has no settings button.

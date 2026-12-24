@@ -1,5 +1,4 @@
 import { describe, expect, it } from "vitest";
-import { fileKind } from "./fileicon";
 import { defaultLayout, parseLayout, presetOf, presets } from "./layout";
 import { claudeActive, parseNames, sessionLabel, tabState, tabStateText } from "./sessions";
 import type { SessionInfo } from "./types";
@@ -55,17 +54,6 @@ describe("sessionLabel", () => {
   it("keeps only string names", () => {
     expect(parseNames('{"a/1":"x","a/2":3}')).toEqual({ "a/1": "x" });
     expect(parseNames("nope")).toEqual({});
-  });
-});
-
-describe("fileKind", () => {
-  it("knows names and extensions", () => {
-    expect(fileKind("main.go")).toBe("code");
-    expect(fileKind("README.md")).toBe("doc");
-    expect(fileKind("Cargo.toml")).toBe("config");
-    expect(fileKind("Makefile")).toBe("script");
-    expect(fileKind(".bashrc")).toBe("plain");
-    expect(fileKind("logo.PNG")).toBe("image");
   });
 });
 

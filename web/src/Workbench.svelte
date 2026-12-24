@@ -1759,7 +1759,7 @@
   }
   .presets .icon.on {
     background: var(--hover);
-    color: var(--fg-bright);
+    color: var(--accent);
     box-shadow: inset 0 -2px 0 var(--accent);
   }
   .presets {
@@ -1777,7 +1777,7 @@
     border-bottom: 2px solid transparent;
     border-radius: 0;
     background: none;
-    color: var(--fg-muted);
+    color: var(--icon);
     padding: 0 calc(var(--space-2) * 1.5);
   }
   .views button {
@@ -1828,12 +1828,20 @@
   .side.hidden {
     display: none;
   }
+  /* A 1px line with a 7px grab area. */
   .split {
+    position: relative;
+    z-index: 1;
     flex: none;
-    width: 4px;
+    width: 1px;
     cursor: col-resize;
     background: var(--border);
     transition: background-color var(--ease);
+  }
+  .split::after {
+    content: "";
+    position: absolute;
+    inset: 0 -3px;
   }
   .split:hover {
     background: var(--accent);
