@@ -8,6 +8,7 @@ Before 1.0.0, a minor version may break the command line, the state files, or th
 
 ### Changed
 
+- The view tabs and the settings button of the status bar use the pixel icons of jad. The icon of the selected tab is red. If the window is narrower than 1200 px, the tabs show only their icons, and Ports keeps its name.
 - The editor, the tool rows, the Stop button of the chat, and the plugin offer use the pixel icons of jad. A running subagent shows its mark in green.
 - A host repo shows the pixel host icon in its badge and in the host note. In the repo list, the icon replaces the word host, so the row has space for the session count. The badge has its own gold color, the same when the repo runs and when it is stopped.
 

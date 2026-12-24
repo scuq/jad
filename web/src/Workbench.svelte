@@ -44,7 +44,6 @@
   import Plus from "@lucide/svelte/icons/plus";
   import RefreshCw from "@lucide/svelte/icons/refresh-cw";
   import Search from "@lucide/svelte/icons/search";
-  import Settings from "@lucide/svelte/icons/settings";
   import ShieldIcon from "@lucide/svelte/icons/shield";
   import ShieldAlert from "@lucide/svelte/icons/shield-alert";
   import SquareTerminal from "@lucide/svelte/icons/square-terminal";
@@ -91,6 +90,7 @@
   let requests = $state<EgressRequest[]>([]);
   let secretRequests = $state<SecretRequest[]>([]);
   const views = ["workspace", "terminals", "editor", "network", "secrets", "folders", "ports", "settings", "housekeeping"] as const;
+  const viewLabel = (v: string) => `${v[0]?.toUpperCase()}${v.slice(1)}`;
   type View = (typeof views)[number];
   const savedView = localStorage.getItem("jad.view");
   let view = $state<View>(views.find((v) => v === savedView) ?? "workspace");
@@ -1002,7 +1002,7 @@
         {/if}
         <div class="views" role="tablist" aria-label="View">
           {#each views as v (v)}
-            <button role="tab" aria-selected={view === v} class:on={view === v} onclick={() => (view = v)}>{v[0]?.toUpperCase()}{v.slice(1)}</button>
+            <button role="tab" aria-selected={view === v} class:on={view === v} aria-label={viewLabel(v)} title={viewLabel(v)} onclick={() => (view = v)}>{#if v !== "ports"}<PixelIcon name={v} />{/if}<span class="lbl" class:keep={v === "ports"}>{viewLabel(v)}</span></button>
           {/each}
         </div>
       </div>
@@ -1257,7 +1257,7 @@
     {/if}
     {#if version}<span class="muted" title="The version of the jad daemon">jad {versionLabel(version)}</span>{/if}
     <span class="muted">{user}</span>
-    <button class="icon" title="Settings of the repo" aria-label="Settings of the repo" onclick={() => (view = "settings")}><Settings size={14} /></button>
+    <button class="icon gear" title="Settings of the repo" aria-label="Settings of the repo" onclick={() => (view = "settings")}><PixelIcon name="settings" /></button>
     <button class="icon" title="Log out" aria-label="Log out" onclick={onlogout}><LogOut size={14} /></button>
   </footer>
 </div>
@@ -1776,8 +1776,23 @@
     color: var(--fg-muted);
     padding: 0 calc(var(--space-2) * 1.5);
   }
+  .views button {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    white-space: nowrap;
+  }
   .views button:hover {
     color: var(--fg);
+  }
+  .views button.on :global(.pixel) {
+    color: var(--claude);
+  }
+  /* A narrow window shows the icons only. The name stays in aria-label and title. */
+  @media (max-width: 1200px) {
+    .views .lbl:not(.keep) {
+      display: none;
+    }
   }
   .views button.on {
     border-bottom-color: var(--accent);
@@ -2085,5 +2100,8 @@
   .icon.px[aria-busy="true"] {
     color: var(--attention);
     cursor: progress;
+  }
+  .status .gear:is(:hover, :focus-visible) {
+    color: var(--claude);
   }
 </style>
