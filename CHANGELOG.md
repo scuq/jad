@@ -9,6 +9,7 @@ Before 1.0.0, a minor version may break the command line, the state files, or th
 ### Changed
 
 - The host control drawer shows the grants with no end as one row with their count. Show lists them, so a new request no longer comes with a long list.
+- While a request waits, the host control drawer shows the grants of the repo that asks, not of the selected repo.
 
 ## [0.3.8] - 2026-12-24
 

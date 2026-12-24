@@ -605,7 +605,8 @@ Each repo keeps these in the browser: the panel widths, the state of its explore
 An editor without an open file shows Open file, Search the workspace, Review changes with the number of changed files, and Focus the agent.
 Open file and Search the workspace show their shortcuts: Ctrl+P and Ctrl+Shift+F, with ⌘ on a Mac.
 
-The host control drawer at the bottom shows the requests of all repos and the grants of the selected repo.
+The host control drawer at the bottom shows the requests of all repos and the grants of one repo.
+While a request waits, these are the grants of the repo of the oldest request, and else of the selected repo.
 A new request opens the drawer without a move of the keyboard focus, and the button at the top right opens and closes it.
 A request shows its repo, its target, and the seconds until the refusal.
 Allow takes a lifetime for the new rule, and Revoke ends a grant. The repo list also marks the repo.

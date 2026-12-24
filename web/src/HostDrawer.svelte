@@ -25,6 +25,15 @@
     url: string;
   }
 
+  // While a request waits, the grants are those of the repo of the oldest
+  // request, so the answer has the grants of that repo beside it.
+  let asking = $derived.by((): Repo | undefined => {
+    const all = [...requests, ...secretRequests].sort((a, b) => a.deadline.localeCompare(b.deadline));
+    const first = all[0];
+    return first ? repos.find((r) => r.id === first.repo) : undefined;
+  });
+  let grantRepo = $derived(asking ?? repo);
+
   let rules = $state<Rule[]>([]);
   let secrets = $state<Grant[]>([]);
   let folders = $state<FolderGrant[]>([]);
@@ -34,7 +43,7 @@
   let showPermanent = $state(false);
 
   $effect(() => {
-    const id = repo?.id;
+    const id = grantRepo?.id;
     rules = [];
     secrets = [];
     folders = [];
@@ -68,7 +77,7 @@
 
   // The default rules come from egress-default.txt and have no revoke.
   let rows = $derived.by((): Row[] => {
-    const id = repo?.id ?? "";
+    const id = grantRepo?.id ?? "";
     return [
       ...rules
         .filter((r) => r.source !== "default")
@@ -113,7 +122,9 @@
       <RequestBar {requests} {secretRequests} {repos} />
     </div>
     <div class="col">
-      <h4>Active grants{repo ? ` of ${repo.name}` : ""}</h4>
+      <h4>
+        Active grants{grantRepo ? ` of ${grantRepo.name}` : ""}{#if asking && asking.id !== repo?.id}<span class="muted">, the repo of the oldest request</span>{/if}
+      </h4>
       {#if rows.length === 0}
         <p class="muted">No grant. The default network rules show in Network.</p>
       {:else}
