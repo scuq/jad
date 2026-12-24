@@ -3,6 +3,7 @@
   import { chatModes, modeInfo } from "./lib/chat";
   import { gitModes, type Repo } from "./lib/types";
   import TestsPanel from "./TestsPanel.svelte";
+  import ViewPrefs from "./ViewPrefs.svelte";
 
   interface Props {
     repo: Repo;
@@ -43,6 +44,7 @@
 </script>
 
 <div class="sec">
+  <ViewPrefs />
   <TestsPanel {repo} {repos} />
   {#if !repo.test_of}
   <section>

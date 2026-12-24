@@ -26,6 +26,7 @@
     folders: "M2 2h5v1H2zM1 3h7v1H1zM1 4h14v2H1zM1 6h2v6H1zM13 6h2v6h-2zM1 12h14v2H1z",
     settings: "M7 1h2v1h-2zM2 2h2v1h-2zM7 2h2v1h-2zM12 2h2v1h-2zM2 3h3v1h-3zM6 3h4v1h-4zM11 3h3v1h-3zM3 4h10v1h-10zM4 5h8v1h-8zM2 6h5v1h-5zM9 6h5v1h-5zM1 7h5v1h-5zM10 7h5v1h-5zM1 8h5v1h-5zM10 8h5v1h-5zM2 9h5v1h-5zM9 9h5v1h-5zM4 10h8v1h-8zM3 11h10v1h-10zM2 12h3v1h-3zM6 12h4v1h-4zM11 12h3v1h-3zM2 13h2v1h-2zM7 13h2v1h-2zM12 13h2v1h-2zM7 14h2v1h-2z",
     housekeeping: "M13 1h2v1h-2zM12 2h3v1h-3zM11 3h3v1h-3zM10 4h3v1h-3zM9 5h3v1h-3zM8 6h3v1h-3zM7 7h3v1h-3zM6 8h3v1h-3zM5 9h4v1h-4zM4 10h5v1h-5zM3 11h6v1h-6zM2 12h2v1h-2zM5 12h2v1h-2zM8 12h2v1h-2zM1 13h2v1h-2zM4 13h2v1h-2zM7 13h2v1h-2zM2 14h3v1h-3zM6 14h2v1h-2z",
+    ports: "M1 2h14v2H1zM1 4h2v6H1zM13 4h2v6h-2zM1 10h5v2H1zM10 10h5v2h-5zM4 12h2v2H4zM10 12h2v2h-2zM4 14h8v1H4zM4 4h1v3H4zM6 4h1v3H6zM9 4h1v3H9zM11 4h1v3h-1z",
   } as const;
 
   export type PixelName = keyof typeof pixelPaths;

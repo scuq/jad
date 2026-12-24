@@ -55,6 +55,8 @@
   import FoldersPanel from "./FoldersPanel.svelte";
   import PortsPanel from "./PortsPanel.svelte";
   import RepoSettings from "./RepoSettings.svelte";
+  import ViewPrefs from "./ViewPrefs.svelte";
+  import { prefs } from "./lib/prefs.svelte";
   import SecretsPanel from "./SecretsPanel.svelte";
   import HousekeepingPanel from "./HousekeepingPanel.svelte";
   import ChatView from "./ChatView.svelte";
@@ -1002,7 +1004,7 @@
         {/if}
         <div class="views" role="tablist" aria-label="View">
           {#each views as v (v)}
-            <button role="tab" aria-selected={view === v} class:on={view === v} aria-label={viewLabel(v)} title={viewLabel(v)} onclick={() => (view = v)}>{#if v !== "ports"}<PixelIcon name={v} />{/if}<span class="lbl" class:keep={v === "ports"}>{viewLabel(v)}</span></button>
+            <button role="tab" aria-selected={view === v} class:on={view === v} aria-label={viewLabel(v)} title={viewLabel(v)} onclick={() => (view = v)}><PixelIcon name={v} />{#if prefs.tabLabels}<span>{viewLabel(v)}</span>{/if}</button>
           {/each}
         </div>
       </div>
@@ -1047,6 +1049,7 @@
               <p>Its processes listen on the host. Open a dev server at <code>http://127.0.0.1:PORT</code> without a forward.</p>
             {:else}
               <p>The git mode, the host skills mount, the logins of jad and the home volume do not apply. The agents use your own logins and settings on the host.</p>
+              <ViewPrefs />
             {/if}
           </div>
         </div>
@@ -1787,12 +1790,6 @@
   }
   .views button.on :global(.pixel) {
     color: var(--claude);
-  }
-  /* A narrow window shows the icons only. The name stays in aria-label and title. */
-  @media (max-width: 1200px) {
-    .views .lbl:not(.keep) {
-      display: none;
-    }
   }
   .views button.on {
     border-bottom-color: var(--accent);
