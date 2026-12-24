@@ -911,6 +911,15 @@ describe("stderr of the chat", () => {
 });
 
 describe("chat header", () => {
+  it("takes the available skills from init", () => {
+    const st = newChat();
+    expect(st.skills).toBeNull();
+    applyLine(st, JSON.stringify({ type: "system", subtype: "init" }));
+    expect(st.skills).toBeNull();
+    applyLine(st, JSON.stringify({ type: "system", subtype: "init", skills: ["a", 3, "", "b"] }));
+    expect(st.skills).toEqual(["a", "b"]);
+  });
+
   it("takes version and plan from jad_state and cwd from init", () => {
     const st = newChat();
     applyLine(

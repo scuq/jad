@@ -216,6 +216,8 @@ export interface ChatState {
   mcp: McpServer[] | null;
   /** The OAuth sign-in that waits for the redirect URL of the user. */
   mcpAuth: { server: string; url: string } | null;
+  /** The skills that the session can use, from the init line; null until init. */
+  skills: string[] | null;
   pluginOffers: PluginOffer[];
   /** The last plugin install: installing, installed or failed. */
   plugin: { name: string; status: string; error: string } | null;
@@ -246,6 +248,7 @@ export function newChat(): ChatState {
     cwd: "",
     mcp: null,
     mcpAuth: null,
+    skills: null,
     pluginOffers: [],
     plugin: null,
   };
@@ -902,6 +905,9 @@ export function applyLine(st: ChatState, line: string): void {
         st.mode = str(m.permissionMode) || st.mode;
         st.version = str(m.claude_code_version) || st.version;
         st.cwd = str(m.cwd) || st.cwd;
+        if (Array.isArray(m.skills)) {
+          st.skills = m.skills.filter((k): k is string => typeof k === "string" && k !== "");
+        }
       } else if (m.subtype === "status") {
         st.mode = str(m.permissionMode) || st.mode;
       } else if (m.subtype === "permission_denied") {

@@ -8,6 +8,7 @@ Before 1.0.0, a minor version may break the command line, the state files, or th
 
 ### Changed
 
+- The Skills button of the chat header shows the loaded skills of the available skills, for example 1/12. Its list shows all available skills, with the loaded skills first and in red.
 - The colors follow one palette. Red marks the selection and the main action, green marks running, and gold marks host execution and caution. Two grays are for icons. Inactive icons have more contrast.
 - The selected layout button is red. The explorer shows pixel icons for folders and files, and all files have the same icon.
 - The dividers between the panels are 1 px lines. They still resize the panels, with a grab area of 7 px.

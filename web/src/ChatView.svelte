@@ -112,6 +112,8 @@
   // The list of the loaded skills under the header.
   let skillsOpen = $state(false);
   const skills = $derived(loadedSkills(chat.items));
+  // The loaded skills first, then the others that the session can use.
+  const skillRows = $derived([...skills, ...(chat.skills ?? []).filter((k) => !skills.includes(k))]);
   // The clock of the cache timer.
   let now = $state(Date.now());
   const cache = $derived(cacheState(chat.cache, chat.compacted, now));
@@ -797,9 +799,11 @@
       <button
         class="mcpchip"
         aria-expanded={skillsOpen}
-        title={skills.length === 0 ? "No skill loaded in this chat" : `Loaded skills: ${skills.join(", ")}`}
+        title={chat.skills === null
+          ? `${skills.length} skills loaded`
+          : `${skills.length} of ${chat.skills.length} skills loaded`}
         onclick={() => (skillsOpen = !skillsOpen)}
-      ><PixelIcon name="skill" />Skills<span>{skills.length}</span></button>
+      ><PixelIcon name="skill" />Skills<span>{chat.skills === null ? skills.length : `${skills.length}/${chat.skills.length}`}</span></button>
       <button
         class="mcpchip {mcpList.length > 0 ? mcpLevel(mcpList) : 'none'}"
         title="MCP servers: {mcpList.length === 0 ? 'none' : `${mcpUp} of ${mcpList.length} connected`}"
@@ -812,9 +816,8 @@
         <div class="skilllist" role="region" aria-label="Loaded skills">
           {#if skills.length === 0}
             <span class="meta">No skill loaded in this chat yet. Claude loads a skill when a task needs it.</span>
-          {:else}
-            {#each skills as k (k)}<code>{k}</code>{/each}
           {/if}
+          {#each skillRows as k (k)}<code class:on={skills.includes(k)}>{k}</code>{/each}
         </div>
       {/if}
     </header>
@@ -1354,6 +1357,10 @@
     padding: 0 6px;
     border: 1px solid var(--border);
     border-radius: var(--radius);
+  }
+  .skilllist code.on {
+    color: var(--accent);
+    border-color: var(--accent);
   }
   .logo {
     display: inline-flex;
