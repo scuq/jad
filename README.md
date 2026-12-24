@@ -670,7 +670,10 @@ The dialog shows the reason of a refusal.
 The status bar shows the version of the daemon, as `jad v0.3.4`.
 After an upgrade, `New version of jad: Reload` loads the client of that version.
 The Ports view of a repo lists the ports that listen in its container, and starts and stops their forwards.
-The Settings view sets the git mode of the repo.
+The Settings view has two parts.
+Your settings apply to all repos, and the browser keeps them.
+They are the names of the view tabs, Claude as a chat, and what the + button starts.
+The settings of the repo follow, for example its git mode.
 
 ### Desktop app
 

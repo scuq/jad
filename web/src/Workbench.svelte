@@ -1036,7 +1036,7 @@
       {#if repo && editorShown && !(repo.state === "running" && repo.guest.connected)}
         <p class="muted pad">{repo.host ? "The editor reads the files through the guest on the host. Start the repo to edit." : "The editor reads the files through the container. Start the container to edit."}</p>
       {/if}
-      {#if repo?.host && (view === "network" || view === "folders" || view === "ports" || view === "settings")}
+      {#if repo?.host && (view === "network" || view === "folders" || view === "ports")}
         <div class="network">
           <div class="hostnote">
             <h3><PixelIcon name="host" /> Host repo: no sandbox</h3>
@@ -1045,11 +1045,8 @@
               <p>Its processes have the full network of the host. Network rules and requests do not apply.</p>
             {:else if view === "folders"}
               <p>Its processes reach all your files. Folder grants do not apply.</p>
-            {:else if view === "ports"}
-              <p>Its processes listen on the host. Open a dev server at <code>http://127.0.0.1:PORT</code> without a forward.</p>
             {:else}
-              <p>The git mode, the host skills mount, the logins of jad and the home volume do not apply. The agents use your own logins and settings on the host.</p>
-              <ViewPrefs />
+              <p>Its processes listen on the host. Open a dev server at <code>http://127.0.0.1:PORT</code> without a forward.</p>
             {/if}
           </div>
         </div>
@@ -1065,8 +1062,20 @@
       {#if repo && !repo.host && view === "ports"}
         <div class="network"><PortsPanel {rt} {repo} /></div>
       {/if}
-      {#if repo && !repo.host && view === "settings"}
-        <div class="network"><RepoSettings {repo} {repos} /></div>
+      {#if view === "settings"}
+        <div class="network setview">
+          <ViewPrefs {claudeChat} onclaudechat={setClaudeChat} {plusKind} onpluskind={setPlusKind} {kindLabel} />
+          {#if repo && !repo.host}
+            <RepoSettings {repo} {repos} />
+          {:else if repo}
+            <h2 class="sethead">Settings of {repo.name}</h2>
+            <div class="hostnote">
+              <h3><PixelIcon name="host" /> Host repo: no sandbox</h3>
+              <p>{repo.name} runs on the host as your user, not in a container (ADR-014).</p>
+              <p>The git mode, the host skills mount, the logins of jad and the home volume do not apply. The agents use your own logins and settings on the host.</p>
+            </div>
+          {/if}
+        </div>
       {/if}
       {#if view === "housekeeping"}
         <div class="network"><HousekeepingPanel /></div>
@@ -1260,7 +1269,6 @@
     {/if}
     {#if version}<span class="muted" title="The version of the jad daemon">jad {versionLabel(version)}</span>{/if}
     <span class="muted">{user}</span>
-    <button class="icon gear" title="Settings of the repo" aria-label="Settings of the repo" onclick={() => (view = "settings")}><PixelIcon name="settings" /></button>
     <button class="icon" title="Log out" aria-label="Log out" onclick={onlogout}><LogOut size={14} /></button>
   </footer>
 </div>
@@ -2098,7 +2106,16 @@
     color: var(--attention);
     cursor: progress;
   }
-  .status .gear:is(:hover, :focus-visible) {
-    color: var(--claude);
+  .setview {
+    overflow-y: auto;
+    padding: var(--space-2);
+  }
+  .setview .hostnote {
+    padding: 0;
+  }
+  .sethead {
+    margin: 0 0 4px;
+    font-size: 14px;
+    color: var(--fg-bright);
   }
 </style>
