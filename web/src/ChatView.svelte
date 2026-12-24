@@ -4,7 +4,6 @@
   import ArrowDownToLine from "@lucide/svelte/icons/arrow-down-to-line";
   import ArrowUp from "@lucide/svelte/icons/arrow-up";
   import Asterisk from "@lucide/svelte/icons/asterisk";
-  import Bot from "@lucide/svelte/icons/bot";
   import Check from "@lucide/svelte/icons/check";
   import ChevronDown from "@lucide/svelte/icons/chevron-down";
   import ChevronRight from "@lucide/svelte/icons/chevron-right";
@@ -24,8 +23,7 @@
   import ElicitCard from "./ElicitCard.svelte";
   import McpPanel from "./McpPanel.svelte";
   import PluginOffer from "./PluginOffer.svelte";
-  import Plug from "@lucide/svelte/icons/plug";
-  import Sparkles from "@lucide/svelte/icons/sparkles";
+  import PixelIcon from "./PixelIcon.svelte";
   import Markdown from "./Markdown.svelte";
   import QuestionCard from "./QuestionCard.svelte";
   import ToolRow from "./ToolRow.svelte";
@@ -797,20 +795,20 @@
           aria-expanded={agentsOpen || running > 0}
           title="The agent map: {running} running, {chat.agents.length} in this chat"
           onclick={() => (agentsOpen = !agentsOpen)}
-        ><Bot size={12} />Agents<span>{running > 0 ? `${running} running` : chat.agents.length}</span></button>
+        ><PixelIcon name="agent" />Agents<span>{running > 0 ? `${running} running` : chat.agents.length}</span></button>
       {/if}
       <button
         class="mcpchip"
         aria-expanded={skillsOpen}
         title={skills.length === 0 ? "No skill loaded in this chat" : `Loaded skills: ${skills.join(", ")}`}
         onclick={() => (skillsOpen = !skillsOpen)}
-      ><Sparkles size={12} />Skills<span>{skills.length}</span></button>
+      ><PixelIcon name="skill" />Skills<span>{skills.length}</span></button>
       <button
         class="mcpchip {mcpList.length > 0 ? mcpLevel(mcpList) : 'none'}"
         title="MCP servers: {mcpList.length === 0 ? 'none' : `${mcpUp} of ${mcpList.length} connected`}"
         onclick={() => (mcpOpen = true)}
       >
-        <Plug size={12} />MCP{#if mcpList.length > 0}<span>{mcpUp}/{mcpList.length}</span>{/if}
+        <PixelIcon name="mcp" />MCP{#if mcpList.length > 0}<span>{mcpUp}/{mcpList.length}</span>{/if}
       </button>
       </span>
       {#if skillsOpen}
@@ -1185,7 +1183,7 @@
             aria-expanded={agentsOpen || running > 0}
             title="The agent map: the agents of this chat and their models"
             onclick={() => (agentsOpen = !agentsOpen)}
-          ><Bot size={14} />{running > 0 ? `${running} running` : chat.agents.length === 1 ? "1 agent" : `${chat.agents.length} agents`}</button>
+          ><PixelIcon name="agent" />{running > 0 ? `${running} running` : chat.agents.length === 1 ? "1 agent" : `${chat.agents.length} agents`}</button>
         {/if}
         <span class="spacer"></span>
         {#if cache.kind !== "unknown" && exited === null}

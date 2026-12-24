@@ -9,7 +9,7 @@
   import ShareRepo from "./ShareRepo.svelte";
   import TestStart from "./TestStart.svelte";
   import FlaskConical from "@lucide/svelte/icons/flask-conical";
-  import Share2 from "@lucide/svelte/icons/share-2";
+  import PixelIcon from "./PixelIcon.svelte";
   import { Realtime } from "./lib/realtime";
   import { TermSocket } from "./lib/term";
   import { type EgressRequest, type Kind, kinds, type Repo, type SecretRequest, type SessionInfo } from "./lib/types";
@@ -41,12 +41,10 @@
   import PanelLeft from "@lucide/svelte/icons/panel-left";
   import PanelRight from "@lucide/svelte/icons/panel-right";
   import Pencil from "@lucide/svelte/icons/pencil";
-  import Play from "@lucide/svelte/icons/play";
   import Plus from "@lucide/svelte/icons/plus";
   import RefreshCw from "@lucide/svelte/icons/refresh-cw";
   import Search from "@lucide/svelte/icons/search";
   import Settings from "@lucide/svelte/icons/settings";
-  import Square from "@lucide/svelte/icons/square";
   import ShieldIcon from "@lucide/svelte/icons/shield";
   import ShieldAlert from "@lucide/svelte/icons/shield-alert";
   import SquareTerminal from "@lucide/svelte/icons/square-terminal";
@@ -948,15 +946,15 @@
       {#if !railMin}
         <span class="racts">
           {#if repos.length > 1}
-            <button class="icon" title="Share the code of {r.name} with other containers, read-only and for a time" aria-label="Share {r.name}" onclick={() => (sharing = r)}><Share2 size={14} /></button>
+            <button class="icon px" data-action="share" title="Share the code of {r.name} with other containers, read-only and for a time" aria-label="Share {r.name}" onclick={() => (sharing = r)}><PixelIcon name="share" /></button>
           {/if}
           {#if r.state === "running" && !r.host && !r.test_of}
             <button class="icon" title="Start a test container of {r.name}: a second container with sshd that only {r.name} reaches" aria-label="Start a test container of {r.name}" onclick={() => (testing = r)}><FlaskConical size={14} /></button>
           {/if}
           {#if r.state === "running"}
-            <button class="icon" disabled={busy !== ""} title={r.host ? `Stop ${r.name} on the host` : `Stop the container of ${r.name}`} aria-label="Stop {r.name}" onclick={() => (confirmStop = r)}><Square size={14} /></button>
+            <button class="icon px" data-action="stop" disabled={busy !== ""} aria-busy={busy === `Stop ${r.name}`} title={r.host ? `Stop ${r.name} on the host` : `Stop the container of ${r.name}`} aria-label="Stop {r.name}" onclick={() => (confirmStop = r)}><PixelIcon name="stop" /></button>
           {:else}
-            <button class="icon" disabled={busy !== ""} title={r.host ? `Start ${r.name} on the host, without a sandbox` : `Start the container of ${r.name}`} aria-label="Start {r.name}" onclick={() => start(r)}><Play size={14} /></button>
+            <button class="icon px" data-action="start" disabled={busy !== ""} aria-busy={busy === `Start ${r.name}`} title={r.host ? `Start ${r.name} on the host, without a sandbox` : `Start the container of ${r.name}`} aria-label="Start {r.name}" onclick={() => start(r)}><PixelIcon name="start" /></button>
             <button class="icon danger" disabled={busy !== ""} title="Remove {r.name} from jad" aria-label="Remove {r.name}" onclick={() => (confirmRemove = r)}><Trash2 size={14} /></button>
           {/if}
         </span>
@@ -2072,5 +2070,19 @@
   }
   .error {
     color: var(--error);
+  }
+  /* The pixel icons of the repo actions (jad pixel icons): muted at rest,
+     the color of the effect on hover and focus, as the running state is
+     a text label of its own. */
+  .icon.px[data-action="start"]:is(:hover, :focus-visible):not(:disabled) {
+    color: var(--success);
+  }
+  .icon.px[data-action="stop"]:is(:hover, :focus-visible):not(:disabled),
+  .icon.px[data-action="share"]:is(:hover, :focus-visible):not(:disabled) {
+    color: var(--claude);
+  }
+  .icon.px[aria-busy="true"] {
+    color: var(--attention);
+    cursor: progress;
   }
 </style>

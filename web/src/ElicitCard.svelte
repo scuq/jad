@@ -1,6 +1,6 @@
 <script lang="ts">
   import ChevronRight from "@lucide/svelte/icons/chevron-right";
-  import Plug from "@lucide/svelte/icons/plug";
+  import PixelIcon from "./PixelIcon.svelte";
   import { type ElicitItem, elicitContent } from "./lib/chat";
 
   interface Props {
@@ -54,7 +54,7 @@
 {#if open}
   <section class="e open" aria-label="Request of the MCP server {item.server}">
     <div class="eh">
-      <span class="ico"><Plug size={14} /></span>
+      <span class="ico"><PixelIcon name="mcp" /></span>
       <strong>{item.server}</strong>
       <span class="meta">asks for input</span>
     </div>
@@ -121,7 +121,7 @@
   <details class="e done">
     <summary>
       <span class="chev"><ChevronRight size={12} /></span>
-      <span class="ico"><Plug size={13} /></span>
+      <span class="ico"><PixelIcon name="mcp" /></span>
       <span class="sq">{item.server}: {item.message || "asked for input"}</span>
       <span class="sa">{outcome}</span>
     </summary>
