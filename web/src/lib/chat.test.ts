@@ -1126,3 +1126,38 @@ describe("loadedSkills", () => {
     ).toEqual(["scuq-scraibe", "jad:jad"]);
   });
 });
+
+describe("local command", () => {
+  const user = (content: unknown) => line({ type: "user", message: { role: "user", content } });
+
+  it("shows a model switch as a note and sets the model", () => {
+    const st = run(
+      user("<local-command-stdout>Set model to `opus (claude-opus-5-5)`</local-command-stdout>") + "\n",
+    );
+    expect(st.items).toEqual([{ kind: "note", text: "Model: opus (claude-opus-5-5)" }]);
+    expect(st.model).toBe("claude-opus-5-5");
+    expect(st.busy).toBe(false);
+  });
+
+  it("shows stderr as an error note", () => {
+    const st = run(
+      user([{ type: "text", text: "<local-command-stderr>\x1b[31mNo such model\x1b[0m</local-command-stderr>" }]) + "\n",
+    );
+    expect(st.items).toEqual([{ kind: "note", text: "No such model", error: true }]);
+  });
+
+  it("hides the echo of the command and empty output", () => {
+    const st = run(
+      user("<command-name>/model</command-name>\n<command-args>opus</command-args>") +
+        "\n" +
+        user("<local-command-stdout></local-command-stdout>") +
+        "\n",
+    );
+    expect(st.items).toEqual([]);
+  });
+
+  it("keeps user text that only mentions the tag", () => {
+    const st = run(user("why does <local-command-stdout> show?") + "\n");
+    expect(st.items).toEqual([{ kind: "user", text: "why does <local-command-stdout> show?" }]);
+  });
+});

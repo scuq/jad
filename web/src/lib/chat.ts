@@ -783,6 +783,40 @@ function taskNotice(t: string): boolean {
   return t.trimStart().startsWith("<task-notification>");
 }
 
+/** The output of a local command, such as /model, that Claude Code echoes. */
+const localOut = /^\s*<local-command-(stdout|stderr)>([\s\S]*)<\/local-command-\1>\s*$/;
+
+/** The echo of a local command that the user typed. */
+const localEcho = /^\s*<command-(name|message|args)>/;
+
+/**
+ * Tells if t is a line that Claude Code adds for a local command. If so,
+ * shows its output as a note and the chat shows no bubble. A local command
+ * starts no turn.
+ */
+function localCommand(st: ChatState, t: string): boolean {
+  if (localEcho.test(t)) {
+    return true;
+  }
+  const m = localOut.exec(t);
+  if (!m) {
+    return false;
+  }
+  // eslint-disable-next-line no-control-regex
+  const text = (m[2] ?? "").replace(/\x1b\[[0-9;]*m/g, "").replaceAll("`", "").trim();
+  if (text === "") {
+    return true;
+  }
+  const model = /^Set model to (.+?) \(([^()\s]+)\)$/.exec(text);
+  if (model) {
+    st.model = model[2] ?? st.model;
+    st.items.push({ kind: "note", text: `Model: ${model[1]} (${model[2]})` });
+    return true;
+  }
+  st.items.push({ kind: "note", text, ...(m[1] === "stderr" ? { error: true } : {}) });
+  return true;
+}
+
 /** Handles a user line that Claude made itself, as a task notice or the
  * hand-back of an agent (its origin tells). Returns false for a line of the user. */
 function systemTurn(st: ChatState, m: Obj, past: boolean): boolean {
@@ -952,6 +986,9 @@ export function applyLine(st: ChatState, line: string): void {
         if (skillBody(st, m, c)) {
           return;
         }
+        if (localCommand(st, c)) {
+          return;
+        }
         if (taskNotice(c)) {
           // The notice starts a turn of Claude, but the chat shows no bubble.
           st.busy ||= !past;
@@ -990,6 +1027,8 @@ export function applyLine(st: ChatState, line: string): void {
             st.busy ||= !past;
           } else if (skillBody(st, m, t)) {
             // The text goes into the Skill row.
+          } else if (localCommand(st, t)) {
+            // The output shows as a note.
           } else {
             texts.push(t);
           }
