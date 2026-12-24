@@ -6,6 +6,8 @@ Before 1.0.0, a minor version may break the command line, the state files, or th
 
 ## [Unreleased]
 
+## [0.3.9] - 2026-12-24
+
 ### Added
 
 - Rules for all repos (ADR-027): each repo uses such a rule, and it has an end and a revoke. Allow all repos on a request, For all repos on a rule, and `--all` of `jad egress` make one. The Network view groups the rules of the repo, the rules for all repos, and the default rules.
@@ -274,7 +276,8 @@ The first release.
 - `aditor install --image` and `--linger`, and a doctor check for an image of an older recipe.
 - A local layer of the image in `~/.config/aditor/image/Containerfile`, and `aditor image init` for an example.
 
-[Unreleased]: https://github.com/scuq/jad/compare/v0.3.8...HEAD
+[Unreleased]: https://github.com/scuq/jad/compare/v0.3.9...HEAD
+[0.3.9]: https://github.com/scuq/jad/compare/v0.3.8...v0.3.9
 [0.3.8]: https://github.com/scuq/jad/compare/v0.3.7...v0.3.8
 [0.3.7]: https://github.com/scuq/jad/compare/v0.3.6...v0.3.7
 [0.3.6]: https://github.com/scuq/jad/compare/v0.3.5...v0.3.6
