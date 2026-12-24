@@ -6,6 +6,8 @@ Before 1.0.0, a minor version may break the command line, the state files, or th
 
 ## [Unreleased]
 
+## [0.3.8] - 2026-12-24
+
 ### Added
 
 - Podman mode for test containers (ADR-026): with `jad test start --podman` or Podman inside in the Settings view, podman 5 runs nested containers in the test container. The test container gets 10 capabilities and `/dev/fuse` in its user namespace. A repo container gets neither.
@@ -263,7 +265,8 @@ The first release.
 - `aditor install --image` and `--linger`, and a doctor check for an image of an older recipe.
 - A local layer of the image in `~/.config/aditor/image/Containerfile`, and `aditor image init` for an example.
 
-[Unreleased]: https://github.com/scuq/jad/compare/v0.3.7...HEAD
+[Unreleased]: https://github.com/scuq/jad/compare/v0.3.8...HEAD
+[0.3.8]: https://github.com/scuq/jad/compare/v0.3.7...v0.3.8
 [0.3.7]: https://github.com/scuq/jad/compare/v0.3.6...v0.3.7
 [0.3.6]: https://github.com/scuq/jad/compare/v0.3.5...v0.3.6
 [0.3.5]: https://github.com/scuq/jad/compare/v0.3.4...v0.3.5
