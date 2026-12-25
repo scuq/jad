@@ -109,7 +109,12 @@
   let files = $state<Attached[]>([]);
   let menu = $state<"" | "mode" | "model">("");
   // The agent map shows while agents run, and when the user opens it.
+  // Opened by the user, it lists all agents of the chat. Opened by itself,
+  // it lists only the running agents, so that a finished agent goes away.
   let agentsOpen = $state(false);
+  // The user hid the map while agents run. It shows again when a new agent starts.
+  let agentsHidden = $state(false);
+  let lastRunning = 0;
   // The list of the loaded skills under the header.
   let skillsOpen = $state(false);
   const skills = $derived(loadedSkills(chat.items));
@@ -129,6 +134,25 @@
   });
   const runningAgents = $derived(chat.agents.filter((a) => a.status === "running"));
   const running = $derived(runningAgents.length);
+  $effect(() => {
+    if (running > lastRunning) {
+      agentsHidden = false;
+    }
+    lastRunning = running;
+  });
+  const agentRows = $derived(agentsOpen ? chat.agents : runningAgents);
+  const agentsShown = $derived(chat.agents.length > 0 && (agentsOpen || (running > 0 && !agentsHidden)));
+  function toggleAgents(): void {
+    if (agentsShown) {
+      hideAgents();
+    } else {
+      agentsOpen = true;
+    }
+  }
+  function hideAgents(): void {
+    agentsOpen = false;
+    agentsHidden = true;
+  }
   // A skill is in use while the turn that loaded it runs.
   const activeSkills = $derived(chat.busy ? turnSkills(chat.items) : []);
   const statusNames: Record<string, string> = {
@@ -795,9 +819,9 @@
         <button
           class="mcpchip"
           class:live={running > 0}
-          aria-expanded={agentsOpen || running > 0}
+          aria-expanded={agentsShown}
           title="The agent map: {running} running, {chat.agents.length} in this chat"
-          onclick={() => (agentsOpen = !agentsOpen)}
+          onclick={toggleAgents}
         ><span class:pulse={running > 0}><PixelIcon name="agent" /></span>Agents<span>{running > 0 ? `${running} running` : chat.agents.length}</span></button>
       {/if}
       <button
@@ -1017,16 +1041,18 @@
   {#if error}
     <p class="banner bad" role="alert">{error}</p>
   {/if}
-  {#if chat.agents.length > 0 && (agentsOpen || running > 0)}
+  {#if agentsShown}
     <section class="agents" aria-label="Agents">
       <div class="ahead">
         <strong>Agents</strong>
         <span class="muted">{running} running · {chat.agents.length} in this chat</span>
+        {#if !agentsOpen && chat.agents.length > running}<button class="link" title="List all agents of this chat" onclick={() => (agentsOpen = true)}>Show all</button>{/if}
+        {#if agentsOpen && running > 0}<button class="link" title="List only the running agents" onclick={() => { agentsOpen = false; agentsHidden = false; }}>Running only</button>{/if}
         <span class="spacer"></span>
-        {#if agentsOpen}<button class="icon" aria-label="Close the agent map" title="Close" onclick={() => (agentsOpen = false)}><X size={12} /></button>{/if}
+        <button class="icon" aria-label="Hide the agent map" title="Hide" onclick={hideAgents}><X size={12} /></button>
       </div>
       <ul>
-        {#each chat.agents as a, i (i)}
+        {#each agentRows as a, i (i)}
           <li class="agent s-{statusNames[a.status] ?? 'other'}">
             <span class="dot" aria-hidden="true"></span>
             <span class="astat">{statusNames[a.status] ?? a.status}</span>
@@ -1196,9 +1222,9 @@
           <button
             class="pick"
             class:live={running > 0}
-            aria-expanded={agentsOpen || running > 0}
+            aria-expanded={agentsShown}
             title="The agent map: the agents of this chat and their models"
-            onclick={() => (agentsOpen = !agentsOpen)}
+            onclick={toggleAgents}
           ><PixelIcon name="agent" />{running > 0 ? `${running} running` : chat.agents.length === 1 ? "1 agent" : `${chat.agents.length} agents`}</button>
         {/if}
         <span class="spacer"></span>
@@ -1229,9 +1255,25 @@
     font-size: 12px;
   }
   .ahead {
+    position: sticky;
+    top: -4px;
+    z-index: 1;
     display: flex;
     align-items: center;
     gap: 8px;
+    background: var(--chrome);
+  }
+  .ahead .link {
+    border: 0;
+    padding: 0;
+    background: none;
+    color: var(--text-secondary);
+    font: inherit;
+    text-decoration: underline;
+    cursor: pointer;
+  }
+  .ahead .link:hover {
+    color: var(--text-primary);
   }
   .agents ul {
     list-style: none;

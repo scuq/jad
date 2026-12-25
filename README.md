@@ -555,8 +555,11 @@ For each agent, it shows:
 - The tokens, the tool uses, and the time.
 - The summary.
 
-It opens by itself while an agent runs.
-The agents button opens it at other times.
+It opens by itself while an agent runs, and then lists only the running agents.
+An agent goes away from this list when it ends, and the map closes when no agent runs.
+Show all lists all agents of the chat, and Running only goes back.
+The × hides the map until the next agent starts.
+The agents button opens the map with all agents, and a second click hides it.
 The messages of an agent stay out of the chat: the chat shows only its tool card.
 The cache indicator shows how long the prompt cache of the chat stays warm.
 The time is 5 minutes or 1 hour after the last request, as Claude wrote the cache.
