@@ -6,15 +6,14 @@ Before 1.0.0, a minor version may break the command line, the state files, or th
 
 ## [Unreleased]
 
-### Changed
+## [0.3.15] - 2026-12-25
 
-- While the agent map opens by itself, it lists only the running agents, and an agent goes away when it ends. Show all lists all agents of the chat. The × hides the map until the next agent starts.
-
-## [0.3.14] - 2026-12-25
+The build of v0.3.14 failed, so v0.3.14 has no release. This version contains its changes.
 
 ### Changed
 
 - The explorer shows the oldest file first. The sort button above the tree switches between oldest first, newest first, and by name. By name, numbers compare as numbers.
+- While the agent map opens by itself, it lists only the running agents, and an agent goes away when it ends. Show all lists all agents of the chat. The × hides the map until the next agent starts.
 
 ## [0.3.13] - 2026-12-25
 
