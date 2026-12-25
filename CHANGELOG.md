@@ -6,6 +6,12 @@ Before 1.0.0, a minor version may break the command line, the state files, or th
 
 ## [Unreleased]
 
+## [0.3.13] - 2026-12-25
+
+### Fixed
+
+- The pulsing agent and skill icons of the chat header have their full size and do not overlap the text.
+
 ## [0.3.12] - 2026-12-25
 
 ### Added
