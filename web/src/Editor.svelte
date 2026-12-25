@@ -3,7 +3,8 @@
   import { onMount, untrack } from "svelte";
   import Confirm from "./Confirm.svelte";
   import { errorText, send } from "./lib/auth";
-  import { changedSince, dirsToRefresh, type FileChanges, join } from "./lib/editor";
+  import { changedSince, dirsToRefresh, type FileChanges, type FileSort, join, sortEntries } from "./lib/editor";
+  import { nextFileSort, prefs } from "./lib/prefs.svelte";
   import { changedDirs, codeClass, codes, type GitStatus } from "./lib/git";
   import * as lsp from "./lib/lsp";
   import { previewKind, previewURL } from "./lib/preview";
@@ -15,6 +16,9 @@
   import GitCompare from "@lucide/svelte/icons/git-compare";
   import TextSearch from "@lucide/svelte/icons/text-search";
   import Search from "@lucide/svelte/icons/search";
+  import SortName from "@lucide/svelte/icons/arrow-down-a-z";
+  import SortOldest from "@lucide/svelte/icons/calendar-arrow-down";
+  import SortNewest from "@lucide/svelte/icons/calendar-arrow-up";
 
 
   type M = typeof import("./lib/monaco");
@@ -98,7 +102,10 @@
     dir?: boolean;
     size: number;
     symlink?: boolean;
+    mtime?: number;
   }
+  const sortNames: Record<FileSort, string> = { oldest: "oldest first", newest: "newest first", name: "by name" };
+  const nextSort: Record<FileSort, FileSort> = { oldest: "newest", newest: "name", name: "oldest" };
   interface Tab {
     path: string;
     hash: string; // of the text on disk at the last read or save
@@ -497,7 +504,7 @@
 
 {#snippet tree(p: string)}
   <ul>
-    {#each dirs[p] ?? [] as e (e.name)}
+    {#each sortEntries(dirs[p] ?? [], prefs.fileSort) as e (e.name)}
       {@const full = join(p, e.name)}
       <li>
         {#if e.dir}
@@ -535,6 +542,9 @@
       {/if}
       <span class="spacer"></span>
       <button class="icon" title="Search in files (Ctrl-Shift-F)" aria-label="Search in files" onclick={onsearch}><PixelIcon name="search" /></button>
+      <button class="icon" title="Sorted {sortNames[prefs.fileSort]}. Click to sort {sortNames[nextSort[prefs.fileSort]]}." aria-label="Sort the files {sortNames[nextSort[prefs.fileSort]]}" onclick={nextFileSort}>
+        {#if prefs.fileSort === "oldest"}<SortOldest size={14} />{:else if prefs.fileSort === "newest"}<SortNewest size={14} />{:else}<SortName size={14} />{/if}
+      </button>
       <button class="icon" title="Refresh" aria-label="Refresh the files" onclick={refresh}><PixelIcon name="refresh" /></button>
       <button class="icon" title="Collapse all folders" aria-label="Collapse all folders" onclick={collapseAll}><PixelIcon name="collapse-all" /></button>
       <button class="icon" title="Hide the explorer" aria-label="Hide the explorer" onclick={() => onexplorer(false)}><PixelIcon name="sidebar-toggle" /></button>

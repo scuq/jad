@@ -380,6 +380,8 @@ type FsEntry struct {
 	Dir     bool   `json:"dir,omitempty"`
 	Size    int64  `json:"size"`
 	Symlink bool   `json:"symlink,omitempty"`
+	// Mtime is the modification time in milliseconds since the Unix epoch.
+	Mtime int64 `json:"mtime,omitempty"`
 }
 
 // FsList is the content of a directory: directories first, then by name.

@@ -34,3 +34,29 @@ export function dirsToRefresh(loaded: string[], since: number, fc: FileChanges):
   }
   return loaded.filter((d) => want.has(d));
 }
+
+/** The order of the entries of a directory in the explorer. */
+export type FileSort = "oldest" | "newest" | "name";
+
+/** The sort orders in the sequence of the sort button. */
+export const fileSorts: FileSort[] = ["oldest", "newest", "name"];
+
+const byName = new Intl.Collator(undefined, { numeric: true, sensitivity: "base" });
+
+/**
+ * Sorts the entries of a directory: directories first, then by the
+ * modification time or by the name. Names compare numbers as numbers, so
+ * PHASE-30 comes before PHASE-128. Equal times compare by the name. An entry
+ * without mtime, from an older guest, has the time 0.
+ */
+export function sortEntries<T extends { name: string; dir?: boolean; mtime?: number }>(list: T[], sort: FileSort): T[] {
+  return [...list].sort((a, b) => {
+    if (!!a.dir !== !!b.dir) {
+      return a.dir ? -1 : 1;
+    }
+    const t = (a.mtime ?? 0) - (b.mtime ?? 0);
+    if (sort === "oldest" && t !== 0) return t;
+    if (sort === "newest" && t !== 0) return -t;
+    return byName.compare(a.name, b.name);
+  });
+}

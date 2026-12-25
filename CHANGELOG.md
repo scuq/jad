@@ -6,6 +6,10 @@ Before 1.0.0, a minor version may break the command line, the state files, or th
 
 ## [Unreleased]
 
+### Changed
+
+- The explorer shows the oldest file first. The sort button above the tree switches between oldest first, newest first, and by name. By name, numbers compare as numbers.
+
 ## [0.3.13] - 2026-12-25
 
 ### Fixed

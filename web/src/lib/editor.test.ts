@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { changedSince, dirsToRefresh, join, parentDir } from "./editor";
+import { changedSince, dirsToRefresh, join, parentDir, sortEntries } from "./editor";
 
 describe("editor helpers", () => {
   it("join and split paths", () => {
@@ -18,5 +18,29 @@ describe("editor helpers", () => {
     expect(dirsToRefresh([".", "src", "doc"], 4, fc)).toEqual(["src"]);
     expect(dirsToRefresh([".", "src", "doc"], 3, fc)).toEqual([".", "src"]);
     expect(dirsToRefresh([".", "src"], 1, fc)).toEqual([".", "src"]);
+  });
+});
+
+describe("sortEntries", () => {
+  const list = [
+    { name: "PHASE-128.md", mtime: 300 },
+    { name: "PHASE-30.md", mtime: 100 },
+    { name: "src", dir: true, mtime: 500 },
+    { name: "PHASE-31.md", mtime: 200 },
+    { name: "docs", dir: true, mtime: 50 },
+    { name: "a.md", mtime: 200 },
+  ];
+  const names = (l: { name: string }[]) => l.map((e) => e.name);
+  it("puts the oldest first", () => {
+    expect(names(sortEntries(list, "oldest"))).toEqual(["docs", "src", "PHASE-30.md", "a.md", "PHASE-31.md", "PHASE-128.md"]);
+  });
+  it("puts the newest first", () => {
+    expect(names(sortEntries(list, "newest"))).toEqual(["src", "docs", "PHASE-128.md", "a.md", "PHASE-31.md", "PHASE-30.md"]);
+  });
+  it("sorts numbers in names as numbers", () => {
+    expect(names(sortEntries(list, "name"))).toEqual(["docs", "src", "a.md", "PHASE-30.md", "PHASE-31.md", "PHASE-128.md"]);
+  });
+  it("sorts by name without mtime", () => {
+    expect(names(sortEntries([{ name: "b" }, { name: "a" }], "oldest"))).toEqual(["a", "b"]);
   });
 });

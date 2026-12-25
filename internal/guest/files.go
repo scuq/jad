@@ -80,10 +80,13 @@ func (s *Server) fsList(p string) (proto.FsList, error) {
 			// A link that leads out of the work directory counts as a
 			// file, so the tree does not open it.
 			if st, err := root.Stat(path.Join(rel, de.Name())); err == nil {
-				e.Dir, e.Size = st.IsDir(), st.Size()
+				e.Dir, e.Size, e.Mtime = st.IsDir(), st.Size(), st.ModTime().UnixMilli()
 			}
-		} else if info, err := de.Info(); err == nil && !e.Dir {
-			e.Size = info.Size()
+		} else if info, err := de.Info(); err == nil {
+			e.Mtime = info.ModTime().UnixMilli()
+			if !e.Dir {
+				e.Size = info.Size()
+			}
 		}
 		out.Entries = append(out.Entries, e)
 	}
