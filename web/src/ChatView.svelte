@@ -1663,7 +1663,7 @@
     font-size: 12px;
     color: var(--attention);
   }
-  .pulse {
+  .working .pulse {
     width: 6px;
     height: 6px;
     border-radius: 50%;
