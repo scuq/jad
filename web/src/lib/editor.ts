@@ -49,7 +49,10 @@ const byName = new Intl.Collator(undefined, { numeric: true, sensitivity: "base"
  * PHASE-30 comes before PHASE-128. Equal times compare by the name. An entry
  * without mtime, from an older guest, has the time 0.
  */
-export function sortEntries<T extends { name: string; dir?: boolean; mtime?: number }>(list: T[], sort: FileSort): T[] {
+export function sortEntries<T extends { name: string; dir?: boolean; mtime?: number }>(
+  list: T[],
+  sort: FileSort,
+): T[] {
   return [...list].sort((a, b) => {
     if (!!a.dir !== !!b.dir) {
       return a.dir ? -1 : 1;

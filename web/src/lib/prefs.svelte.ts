@@ -27,6 +27,7 @@ export function setTabLabels(on: boolean): void {
 
 /** Switches the explorer to the next sort order: oldest, newest, name. */
 export function nextFileSort(): void {
-  prefs.fileSort = fileSorts[(fileSorts.indexOf(prefs.fileSort) + 1) % fileSorts.length] ?? "oldest";
+  prefs.fileSort =
+    fileSorts[(fileSorts.indexOf(prefs.fileSort) + 1) % fileSorts.length] ?? "oldest";
   localStorage.setItem(SORT, prefs.fileSort);
 }

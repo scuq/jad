@@ -32,13 +32,34 @@ describe("sortEntries", () => {
   ];
   const names = (l: { name: string }[]) => l.map((e) => e.name);
   it("puts the oldest first", () => {
-    expect(names(sortEntries(list, "oldest"))).toEqual(["docs", "src", "PHASE-30.md", "a.md", "PHASE-31.md", "PHASE-128.md"]);
+    expect(names(sortEntries(list, "oldest"))).toEqual([
+      "docs",
+      "src",
+      "PHASE-30.md",
+      "a.md",
+      "PHASE-31.md",
+      "PHASE-128.md",
+    ]);
   });
   it("puts the newest first", () => {
-    expect(names(sortEntries(list, "newest"))).toEqual(["src", "docs", "PHASE-128.md", "a.md", "PHASE-31.md", "PHASE-30.md"]);
+    expect(names(sortEntries(list, "newest"))).toEqual([
+      "src",
+      "docs",
+      "PHASE-128.md",
+      "a.md",
+      "PHASE-31.md",
+      "PHASE-30.md",
+    ]);
   });
   it("sorts numbers in names as numbers", () => {
-    expect(names(sortEntries(list, "name"))).toEqual(["docs", "src", "a.md", "PHASE-30.md", "PHASE-31.md", "PHASE-128.md"]);
+    expect(names(sortEntries(list, "name"))).toEqual([
+      "docs",
+      "src",
+      "a.md",
+      "PHASE-30.md",
+      "PHASE-31.md",
+      "PHASE-128.md",
+    ]);
   });
   it("sorts by name without mtime", () => {
     expect(names(sortEntries([{ name: "b" }, { name: "a" }], "oldest"))).toEqual(["a", "b"]);
