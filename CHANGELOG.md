@@ -6,6 +6,8 @@ Before 1.0.0, a minor version may break the command line, the state files, or th
 
 ## [Unreleased]
 
+## [0.3.16] - 2026-12-30
+
 ### Added
 
 - In a chat, `/btw` and a question ask Claude a side question on a copy of the conversation, with no tools. The answer opens in a tab of its own and does not go into the chat.
@@ -342,7 +344,7 @@ The first release.
 - `aditor install --image` and `--linger`, and a doctor check for an image of an older recipe.
 - A local layer of the image in `~/.config/aditor/image/Containerfile`, and `aditor image init` for an example.
 
-[Unreleased]: https://github.com/scuq/jad/compare/v0.3.12...HEAD
+[Unreleased]: https://github.com/scuq/jad/compare/v0.3.16...HEAD
 [0.3.12]: https://github.com/scuq/jad/compare/v0.3.11...v0.3.12
 [0.3.11]: https://github.com/scuq/jad/compare/v0.3.10...v0.3.11
 [0.3.10]: https://github.com/scuq/jad/compare/v0.3.8...v0.3.10
