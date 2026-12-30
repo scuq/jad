@@ -231,8 +231,13 @@ func TestPasswordLoginSessionAndLogout(t *testing.T) {
 		t.Fatalf("API from another origin: %s", r.Status)
 	}
 	e.do(t, "DELETE", "/api/session", "", token, nil)
-	if r := e.do(t, "GET", "/api/me", "", token, nil); r.StatusCode != http.StatusUnauthorized {
-		t.Fatalf("me after logout: %s", r.Status)
+	r = e.do(t, "GET", "/api/me", "", token, nil)
+	var out struct {
+		Password *bool `json:"password"`
+	}
+	_ = json.NewDecoder(r.Body).Decode(&out)
+	if r.StatusCode != http.StatusUnauthorized || out.Password == nil || !*out.Password {
+		t.Fatalf("me after logout: %s, password %v", r.Status, out.Password)
 	}
 }
 

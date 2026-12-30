@@ -114,6 +114,9 @@ import (
 	"unsafe"
 )
 
+// Available reports that this build checks passwords through PAM.
+const Available = true
+
 // ErrUnavailable reports a build without PAM.
 var ErrUnavailable = errors.New("this build has no PAM support: use jad open")
 

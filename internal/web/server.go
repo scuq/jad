@@ -29,9 +29,12 @@ type Options struct {
 	// Login checks the password of the user of the daemon. A refusal
 	// implements AccountRefused() bool. Each other error is a fault.
 	Login func(password []byte) error
-	User  string // the user of the daemon, for GET /api/me
-	Port  int    // the listen port: the Host must be 127.0.0.1:Port or localhost:Port
-	Log   *slog.Logger
+	// NoPassword reports a build without a password check, as on macOS.
+	// The login page then offers only jad open and the desktop app.
+	NoPassword bool
+	User       string // the user of the daemon, for GET /api/me
+	Port       int    // the listen port: the Host must be 127.0.0.1:Port or localhost:Port
+	Log        *slog.Logger
 	// Audit records a security event in the audit log.
 	Audit func(action string, detail map[string]any, err error)
 	// FailDelay is the wait after a failed login.
@@ -285,7 +288,7 @@ func (s *server) logout(w http.ResponseWriter, r *http.Request) {
 func (s *server) me(w http.ResponseWriter, r *http.Request) {
 	sess, ok := s.opt.Sessions.Lookup(r)
 	if !ok {
-		writeErr(w, http.StatusUnauthorized, "not logged in")
+		writeJSON(w, http.StatusUnauthorized, map[string]any{"error": "not logged in", "password": !s.opt.NoPassword})
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"user": s.opt.User, "expires": sess.Expires.UTC(), "preview_port": s.opt.Port + 1})

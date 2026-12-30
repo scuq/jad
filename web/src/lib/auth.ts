@@ -22,3 +22,16 @@ export function send(path: string, method: string, body?: unknown): Promise<Resp
     body: body === undefined ? undefined : JSON.stringify(body),
   });
 }
+
+/** The bridge of the desktop app (desktop/preload.js). */
+export interface DesktopBridge {
+  /** Returns a new one-time login ticket from `jad open --json`. */
+  ticket(): Promise<string>;
+  /** Calls fn when `jad open` runs again while the app is open. */
+  onLogin(fn: () => void): void;
+}
+
+/** Returns the bridge of the desktop app, or undefined in a browser. */
+export function desktopBridge(): DesktopBridge | undefined {
+  return (window as { jadDesktop?: DesktopBridge }).jadDesktop;
+}

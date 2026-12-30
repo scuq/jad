@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount } from "svelte";
-  import { errorText, send, ticketFromHash } from "./lib/auth";
+  import { desktopBridge, errorText, send, ticketFromHash } from "./lib/auth";
   import Detached from "./Detached.svelte";
   import Workbench from "./Workbench.svelte";
 
@@ -13,20 +13,31 @@
   // The gateway (ADR-019) logs in each user of the host, so it asks for
   // the user name.
   let gateway = $state(false);
+  // A daemon without PAM, as on macOS, has no password login.
+  let hasPassword = $state(true);
+  // The desktop app gets a new ticket itself when the session ends.
+  const desktop = desktopBridge();
   let name = $state("");
   let password = $state("");
   let error = $state("");
   let busy = $state(false);
 
-  async function check(): Promise<void> {
+  // check gets the user of the session. Without a session, the desktop app
+  // logs in again one time, if retry is set.
+  async function check(retry = true): Promise<void> {
     const r = await fetch("/api/me");
     if (!r.ok) {
       try {
-        gateway = ((await r.json()) as { gateway?: boolean }).gateway === true;
+        const body = (await r.json()) as { gateway?: boolean; password?: boolean };
+        gateway = body.gateway === true;
+        hasPassword = body.password !== false;
       } catch {
         gateway = false;
       }
       phase = "login";
+      if (retry) {
+        await desktopLogin();
+      }
       return;
     }
     user = ((await r.json()) as { user: string }).user;
@@ -56,6 +67,29 @@
   function expired(): void {
     error = "The session ended. Log in again.";
     phase = "login";
+    void desktopLogin();
+  }
+
+  // desktopLogin gets a new ticket from the desktop app and redeems it.
+  async function desktopLogin(): Promise<void> {
+    if (!desktop || busy) {
+      return;
+    }
+    busy = true;
+    try {
+      const ticket = await desktop.ticket();
+      const r = await send("/api/session", "POST", { ticket });
+      if (!r.ok) {
+        error = await errorText(r);
+        return;
+      }
+      error = "";
+      await check(false);
+    } catch (e) {
+      error = `The jad app could not log in again: ${e instanceof Error ? e.message : String(e)}`;
+    } finally {
+      busy = false;
+    }
   }
 
   // A ticket comes with the page load, or as a new hash in a tab that shows
@@ -79,6 +113,11 @@
   onMount(() => {
     const onHash = () => void takeTicket();
     window.addEventListener("hashchange", onHash);
+    desktop?.onLogin(() => {
+      if (phase === "login") {
+        void desktopLogin();
+      }
+    });
     void takeTicket().then((had) => {
       if (!had) {
         void check();
@@ -94,7 +133,9 @@
   <main class="center">
     <form class="login" onsubmit={login}>
       <h1>jad</h1>
-      {#if gateway}
+      {#if !hasPassword}
+        <p class="muted">This build of jad has no password login.</p>
+      {:else if gateway}
         <label for="name">User name</label>
         <input
           id="name"
@@ -106,19 +147,26 @@
           disabled={busy}
         />
       {/if}
-      <label for="password">Password of your user account</label>
-      <input
-        id="password"
-        type="password"
-        autocomplete="current-password"
-        bind:value={password}
-        disabled={busy}
-      />
-      <button type="submit" disabled={busy || password === "" || (gateway && name === "")}>
-        {busy ? "Checking" : "Log in"}
-      </button>
+      {#if hasPassword}
+        <label for="password">Password of your user account</label>
+        <input
+          id="password"
+          type="password"
+          autocomplete="current-password"
+          bind:value={password}
+          disabled={busy}
+        />
+        <button type="submit" disabled={busy || password === "" || (gateway && name === "")}>
+          {busy ? "Checking" : "Log in"}
+        </button>
+      {/if}
+      {#if desktop}
+        <button type="button" disabled={busy} onclick={() => void desktopLogin()}>
+          {busy ? "Logging in" : "Log in again with the jad app"}
+        </button>
+      {/if}
       {#if error}<p class="error" role="alert">{error}</p>{/if}
-      <p class="muted">Or run <code>jad open</code> in a terminal.</p>
+      <p class="muted">{hasPassword || desktop ? "Or run" : "Run"} <code>jad open</code> in a terminal.</p>
     </form>
   </main>
 {:else if detached}

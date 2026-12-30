@@ -700,6 +700,8 @@ It accepts a certificate of `127.0.0.1` or `localhost` only if the local CA of j
 So the app needs no trust in the system store.
 It opens a link to a different site in the default browser.
 The app loads the pages from the daemon, so an update of jad changes the workbench without a new app.
+When the session ends, the app gets a new one-time link itself, so the login page does not stay.
+If that fails, click **Log in again with the jad app** on the login page, or run `jad open`.
 
 ### App window
 
@@ -988,7 +990,7 @@ The differences from Linux:
 - `stop` ends the process group of the guest. A process that started a session of its own, such as a terminal session, stays until the guest ends it.
 - The sockets are in `~/Library/Caches/jad/run`, or in `$XDG_RUNTIME_DIR/jad` if the variable is set.
 - `open` uses the app window of Chrome, Chromium, Brave, Edge, or Vivaldi from `/Applications` or `~/Applications`. Without one, `open` gives the page to open(1).
-- The macOS build has no PAM, so the login page refuses each password. Log in with `jad open`.
+- The macOS build has no PAM, so the login page shows no password field. Log in with `jad open`, or with the desktop app.
 - The daemon log is `~/Library/Logs/jad/daemon.log`.
 
 ### WSL2

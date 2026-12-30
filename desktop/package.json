@@ -21,6 +21,7 @@
     "files": [
       "main.js",
       "pin.js",
+      "preload.js",
       "icon.png"
     ],
     "directories": {

@@ -6,6 +6,11 @@ Before 1.0.0, a minor version may break the command line, the state files, or th
 
 ## [Unreleased]
 
+### Fixed
+
+- If the session ends after 12 hours or after a restart of the daemon, the desktop app logs in again itself. Before, the app stayed at the login page on macOS, which has no password login.
+- On a build without PAM, as on macOS, the login page shows no password field and tells you to run `jad open`.
+
 ## [0.3.15] - 2026-12-25
 
 The build of v0.3.14 failed, so v0.3.14 has no release. This version contains its changes.

@@ -154,8 +154,9 @@ func cmdDaemon(args []string) int {
 	wsrv := &http.Server{
 		Handler: web.New(web.Options{
 			Daemon: d, Hub: hub, Sessions: sessions, Limiter: auth.NewLimiter(),
-			Login: func(pw []byte) error { return pam.Authenticate(*service, "", me.Username, pw) },
-			User:  me.Username, Port: port, Log: log, Audit: audit("web"), FailDelay: 2 * time.Second,
+			Login:      func(pw []byte) error { return pam.Authenticate(*service, "", me.Username, pw) },
+			NoPassword: !pam.Available,
+			User:       me.Username, Port: port, Log: log, Audit: audit("web"), FailDelay: 2 * time.Second,
 		}),
 		TLSConfig:         ca.TLSConfig(),
 		ReadHeaderTimeout: 10 * time.Second,
