@@ -7,6 +7,7 @@ import {
   ago,
   answerText,
   applyLine,
+  btwQuestion,
   type ChatItem,
   type ChatModel,
   cacheState,
@@ -36,6 +37,7 @@ import {
   safeName,
   sendMax,
   sendSize,
+  stillPending,
   textMax,
   toBase64,
   toolHead,
@@ -1197,5 +1199,64 @@ describe("local command", () => {
   it("keeps user text that only mentions the tag", () => {
     const st = run(user("why does <local-command-stdout> show?") + "\n");
     expect(st.items).toEqual([{ kind: "user", text: "why does <local-command-stdout> show?" }]);
+  });
+});
+
+describe("side questions", () => {
+  it("reads /btw", () => {
+    expect(btwQuestion("/btw what is X?")).toBe("what is X?");
+    expect(btwQuestion("  /btw\nline two ")).toBe("line two");
+    expect(btwQuestion("/btw")).toBe("");
+    expect(btwQuestion("/btwx")).toBeNull();
+    expect(btwQuestion("tell me /btw")).toBeNull();
+  });
+  it("keeps the state of each side question", () => {
+    const st = newChat();
+    applyLine(st, JSON.stringify({ type: "jad_btw", id: 1, question: "Q", state: "running" }));
+    expect(st.side).toEqual([
+      { id: 1, question: "Q", state: "running", answer: "", error: "", cost: 0 },
+    ]);
+    applyLine(
+      st,
+      JSON.stringify({
+        type: "jad_btw",
+        id: 1,
+        question: "Q",
+        state: "done",
+        answer: "A",
+        cost_usd: 0.5,
+      }),
+    );
+    expect(st.side).toEqual([
+      { id: 1, question: "Q", state: "done", answer: "A", error: "", cost: 0.5 },
+    ]);
+    expect(st.items).toEqual([]);
+  });
+});
+
+describe("stillPending", () => {
+  const user = (text: string): ChatItem => ({ kind: "user", text });
+  it("keeps a message until Claude shows it", () => {
+    const p = [{ text: "go on", after: 1 }];
+    expect(stillPending(p, [user("start")])).toBe(p);
+    expect(stillPending(p, [user("start"), user("go on")])).toEqual([]);
+  });
+  it("does not take a message from an older one with the same text", () => {
+    const p = [{ text: "yes", after: 1 }];
+    expect(stillPending(p, [user("yes")])).toBe(p);
+  });
+  it("takes two equal messages one by one", () => {
+    const p = [
+      { text: "yes", after: 0 },
+      { text: "yes", after: 0 },
+    ];
+    expect(stillPending(p, [user("yes")])).toEqual([{ text: "yes", after: 0 }]);
+  });
+  it("takes messages that Claude joined", () => {
+    const p = [
+      { text: "a", after: 0 },
+      { text: "b", after: 0 },
+    ];
+    expect(stillPending(p, [user("a\nb")])).toEqual([]);
   });
 });

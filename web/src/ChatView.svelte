@@ -72,6 +72,10 @@
     turnStats,
     turnTitle,
     workVerb,
+    btwQuestion,
+    type PendingSend,
+    stillPending,
+    userCount,
   } from "./lib/chat";
   import type { ChatActivity } from "./lib/sessions";
   import type { TermSocket } from "./lib/term";
@@ -108,6 +112,37 @@
   let text = $state("");
   let files = $state<Attached[]>([]);
   let menu = $state<"" | "mode" | "model">("");
+  // The messages that the guest took and Claude did not show yet: Claude
+  // shows a message when it reads it, so it waits while a turn runs.
+  let pending = $state<PendingSend[]>([]);
+  $effect(() => {
+    const next = stillPending(pending, chat.items);
+    if (next !== pending) {
+      pending = next;
+    }
+  });
+  // Side questions (/btw) open a tab each. The tabs live in this view only:
+  // a closed tab stays closed, and 0 selects the chat.
+  let sideTab = $state(0);
+  let sideClosed = $state<number[]>([]);
+  let sideWant = 0; // the side questions before the last /btw, to select the new one
+  const sideTabs = $derived(chat.side.filter((s) => !sideClosed.includes(s.id)));
+  const sideNow = $derived(sideTabs.find((s) => s.id === sideTab) ?? null);
+  $effect(() => {
+    if (sideWant > 0 && chat.side.length >= sideWant) {
+      const s = chat.side[sideWant - 1];
+      sideWant = 0;
+      if (s) {
+        sideTab = s.id;
+      }
+    }
+  });
+  function closeSide(id: number): void {
+    sideClosed = [...sideClosed, id];
+    if (sideTab === id) {
+      sideTab = 0;
+    }
+  }
   // The agent map shows while agents run, and when the user opens it.
   // Opened by the user, it lists all agents of the chat. Opened by itself,
   // it lists only the running agents, so that a finished agent goes away.
@@ -270,6 +305,8 @@
       },
       exit: (code) => {
         exited = code;
+        // Claude reads no message that waits.
+        pending = [];
         // No agent outlives the process of Claude.
         endAgents(chat, true, "stopped");
       },
@@ -375,6 +412,25 @@
     if (exited !== null || (!t && files.length === 0)) {
       return;
     }
+    // A /btw, or a message in a side tab, is a side question.
+    const q = btwQuestion(t) ?? (sideNow ? t : null);
+    if (q !== null) {
+      if (q === "") {
+        error = "Write the side question after /btw.";
+        return;
+      }
+      if (files.length > 0) {
+        error = "A side question takes no files.";
+        return;
+      }
+      const before = chat.side.length;
+      if (await cmd({ op: "btw", text: q })) {
+        sideWant = before + 1;
+        text = "";
+        void tick().then(grow);
+      }
+      return;
+    }
     if (new TextEncoder().encode(t).length > textMax) {
       error = "The message is longer than 256 KB.";
       return;
@@ -385,6 +441,7 @@
     }
     const sent = [...files];
     stick = true;
+    const after = userCount(chat.items);
     const ok = await cmd({
       op: "send",
       text: t,
@@ -393,6 +450,7 @@
         : {}),
     });
     if (ok) {
+      pending = [...pending, { text: t, after }];
       text = "";
       files = files.filter((f) => !sent.includes(f));
       void tick().then(grow);
@@ -802,7 +860,38 @@
   ondragleave={onDragLeave}
   ondrop={onDrop}
 >
-  <div class="log" bind:this={log} onscroll={onScroll} role="log" aria-live="polite">
+  {#if sideTabs.length > 0}
+    <div class="sidetabs" role="tablist" aria-label="Chat and side questions">
+      <button role="tab" aria-selected={sideNow === null} class:on={sideNow === null} onclick={() => (sideTab = 0)}>Chat</button>
+      {#each sideTabs as s (s.id)}
+        <span class="stab" class:on={sideNow?.id === s.id}>
+          <button role="tab" aria-selected={sideNow?.id === s.id} title="Side question: {s.question}" onclick={() => (sideTab = s.id)}>
+            {#if s.state === "running"}<span class="pulse" aria-hidden="true"></span>{/if}
+            <span class="sq">btw: {s.question}</span>
+          </button>
+          <button class="x" aria-label="Close the side question" title="Close" onclick={() => closeSide(s.id)}><X size={12} /></button>
+        </span>
+      {/each}
+    </div>
+  {/if}
+  {#if sideNow}
+    {@const s = sideNow}
+    <div class="log side" role="tabpanel" aria-label="Side question">
+      <div class="user"><div class="utext">{s.question}</div></div>
+      {#if s.state === "running"}
+        <div class="working"><span class="pulse"></span>Claude reads the conversation…</div>
+      {:else if s.state === "failed"}
+        <p class="note bad">The side question failed: {s.error}</p>
+      {:else}
+        <div class="text"><Markdown text={s.answer} cwd={chat.cwd} {onfile} /></div>
+      {/if}
+      <p class="note">
+        A side question goes to a copy of the conversation, with no tools. The answer does not go into the chat, and the tab closes with ×.
+        {#if s.cost > 0}Cost ${s.cost.toFixed(4)}.{/if}
+      </p>
+    </div>
+  {/if}
+  <div class="log" class:hidden={sideNow !== null} bind:this={log} onscroll={onScroll} role="log" aria-live="polite">
     <header class="head" title={headTitle}>
       <span class="logo" aria-hidden="true"><Asterisk size={18} /></span>
       <span class="hlines">
@@ -1014,6 +1103,12 @@
         </div>
       {/if}
     {/each}
+    {#each pending as p, j (j)}
+      <div class="user waiting" title="The guest took the message. Claude reads it when the current step ends.">
+        <div class="utext">{p.text || "Files"}</div>
+        <div class="wait">Waiting for Claude. Press Esc to stop the current turn.</div>
+      </div>
+    {/each}
     {#if chat.busy && !chat.live}<div class="working" title="Claude is working"><span class="pulse"></span>{verb}…</div>{/if}
     {#if unseen && !stick}
       <button class="jump" onclick={jumpToLatest} title="Scroll to the newest output"><ArrowDownToLine size={13} />Jump to latest</button>
@@ -1090,7 +1185,7 @@
         oninput={grow}
         onpaste={onPaste}
         rows="1"
-        placeholder={exited !== null ? "The chat has ended." : "Message Claude…"}
+        placeholder={exited !== null ? "The chat has ended." : sideNow ? "Ask another side question…" : "Message Claude… (/btw asks a side question)"}
         title="Enter sends · Shift+Enter adds a line · Shift+Tab switches the mode · Alt+P switches Plan and Auto · Esc stops Claude"
         aria-label="Message to Claude"
         disabled={exited !== null}
@@ -1509,6 +1604,66 @@
   .l2 span + span::before {
     content: "·";
     margin-right: 6px;
+  }
+  .sidetabs {
+    display: flex;
+    gap: 2px;
+    padding: 4px 8px 0;
+    border-bottom: 1px solid var(--border);
+    overflow-x: auto;
+    flex: none;
+  }
+  .sidetabs button {
+    border: 0;
+    background: none;
+    color: var(--text-secondary);
+    font: inherit;
+    font-size: 12px;
+    padding: 4px 8px;
+    cursor: pointer;
+  }
+  .sidetabs > button.on,
+  .stab.on {
+    color: var(--text-primary);
+    box-shadow: inset 0 -2px 0 var(--accent);
+  }
+  .stab {
+    display: flex;
+    align-items: center;
+    max-width: 260px;
+  }
+  .stab > button:first-child {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+  }
+  .stab.on > button {
+    color: var(--text-primary);
+  }
+  .sq {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .stab .x {
+    padding: 4px;
+  }
+  .side .note {
+    margin-top: 12px;
+    font-size: 12px;
+    color: var(--text-secondary);
+  }
+  .side .note.bad {
+    color: var(--error);
+  }
+  .user.waiting {
+    opacity: 0.6;
+    box-shadow: inset 2px 0 0 var(--text-secondary);
+  }
+  .wait {
+    font-size: 12px;
+    color: var(--text-secondary);
   }
   .user {
     position: relative;

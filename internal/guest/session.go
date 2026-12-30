@@ -157,6 +157,7 @@ func (ss *session) readLoop() {
 		_ = ss.pty.Close()
 	} else {
 		_ = ss.chat.in.Close()
+		ss.chat.stopBtw()
 	}
 
 	ss.mu.Lock()

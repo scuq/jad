@@ -470,6 +470,19 @@ An agent leaves the row when it ends, and a skill leaves it when the turn ends.
 Its tooltip gives the working directory.
 Enter sends, Shift+Enter starts a new line, and Esc or Stop interrupts Claude.
 The message box grows with its text, and the tooltip of the box lists the keys.
+Claude reads a message when the current step of its turn ends.
+Until then, the chat shows the message dimmed, with "Waiting for Claude".
+If Claude does not go on, press Esc to stop the turn.
+
+A side question asks Claude about the chat while the chat goes on.
+Type `/btw` and the question, for example `/btw which file has the parser?`.
+The guest runs a second `claude -p` on a copy of the conversation, with no tools, no MCP servers, and no hooks.
+That copy is not saved, and the answer does not go into the chat.
+The answer opens in a tab of its own above the chat, with its cost.
+In that tab, the message box asks the next side question.
+The × closes the tab, and a reload of the page shows the side questions again until the chat ends.
+Each side question reads the whole conversation again, so it can cost as much as a long message.
+At most four side questions run at the same time, each for at most 5 minutes.
 The chat follows new output only while it shows the end. When you read older messages, it stays in place and shows Jump to latest.
 Each chat keeps its scroll position when you switch sessions.
 A message of yours or a text of Claude has a copy button on hover or keyboard focus.

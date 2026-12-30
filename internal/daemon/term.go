@@ -273,6 +273,9 @@ func (d *Daemon) Chat(ctx context.Context, repo string, id uint32, cmd proto.Cha
 		d.record("user", "chat.elicit", repo, map[string]any{"session": id, "request": cutAudit(cmd.Request), "action": cutAudit(cmd.Action)}, err)
 	case proto.ChatPluginInstall:
 		d.record("user", "chat.plugin", repo, map[string]any{"session": id, "plugin": cutAudit(cmd.Plugin)}, err)
+	case proto.ChatBtw:
+		// Never the text of the question.
+		d.record("user", "chat.btw", repo, map[string]any{"session": id}, err)
 	case proto.ChatSend:
 		if len(cmd.Files) > 0 {
 			size, types := 0, []string{}

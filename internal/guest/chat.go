@@ -2,6 +2,7 @@ package guest
 
 import (
 	"bytes"
+	"context"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
@@ -105,10 +106,18 @@ type chat struct {
 	authPorts map[string]int        // server -> callback port of the open OAuth sign-in
 	inject    func([]byte)          // writes lines of the guest to the session
 	seqMu     sync.Mutex            // one sequence of MCP requests at a time
+
+	// Side questions (btw.go).
+	btwRun  int                // side questions that run
+	btwNext int                // the id of the last side question
+	btwCtx  context.Context    // ends with the chat
+	btwStop context.CancelFunc // ends btwCtx
 }
 
 func newChat(in io.WriteCloser) *chat {
+	ctx, stop := context.WithCancel(context.Background())
 	return &chat{
+		btwCtx: ctx, btwStop: stop,
 		in: in, pending: map[string]json.RawMessage{}, asks: map[string]bool{}, own: map[string]ownReq{},
 		elicits: map[string]elicitReq{}, project: map[string]mcpProject{}, approved: map[string]string{},
 		state: proto.ChatState{Models: []proto.ChatModelInfo{}},
@@ -887,6 +896,9 @@ func (c *chat) write(line []byte) error {
 func (c *chat) do(cmd proto.ChatCmd) error {
 	if ok, err := c.mcpDo(cmd); ok {
 		return err
+	}
+	if cmd.Op == proto.ChatBtw {
+		return c.btw(cmd)
 	}
 	line, id, images, err := c.build(cmd)
 	if err != nil {

@@ -183,6 +183,17 @@ export interface CacheInfo {
   at: number;
 }
 
+/** A side question (/btw): the guest asks a fork of the conversation, and
+ * the answer does not go into the conversation. */
+export interface SideQuestion {
+  id: number;
+  question: string;
+  state: "running" | "done" | "failed";
+  answer: string;
+  error: string;
+  cost: number;
+}
+
 /** What the chat view shows. */
 export interface ChatState {
   items: ChatItem[];
@@ -221,6 +232,8 @@ export interface ChatState {
   pluginOffers: PluginOffer[];
   /** The last plugin install: installing, installed or failed. */
   plugin: { name: string; status: string; error: string } | null;
+  /** The side questions, in the order they started. */
+  side: SideQuestion[];
 }
 
 /** The number of stderr lines that the chat keeps, and the length of one. */
@@ -251,6 +264,7 @@ export function newChat(): ChatState {
     skills: null,
     pluginOffers: [],
     plugin: null,
+    side: [],
   };
 }
 
@@ -1130,6 +1144,25 @@ export function applyLine(st: ChatState, line: string): void {
     case "jad_plugin":
       st.plugin = { name: str(m.name), status: str(m.status), error: str(m.error) };
       return;
+    case "jad_btw": {
+      const id = num(m.id);
+      const state = m.state === "done" || m.state === "failed" ? m.state : "running";
+      const q: SideQuestion = {
+        id,
+        question: str(m.question),
+        state,
+        answer: str(m.answer),
+        error: str(m.error),
+        cost: num(m.cost_usd),
+      };
+      const at = st.side.findIndex((s) => s.id === id);
+      if (at >= 0) {
+        st.side[at] = q;
+      } else {
+        st.side.push(q);
+      }
+      return;
+    }
     case "jad_error": {
       const op = str(m.op);
       st.items.push({ kind: "note", text: `${opLabels[op] ?? op}: ${str(m.error)}`, error: true });
@@ -1385,7 +1418,57 @@ export type ChatCmd =
       action: "accept" | "decline" | "cancel";
       content?: Record<string, unknown>;
     }
-  | { op: "plugin_install"; plugin: string };
+  | { op: "plugin_install"; plugin: string }
+  | { op: "btw"; text: string };
+
+/**
+ * Returns the question of a message that starts with /btw, or null for
+ * another message. A /btw without a question returns "".
+ */
+export function btwQuestion(text: string): string | null {
+  const m = /^\/btw(?:\s+([\s\S]*))?$/.exec(text.trim());
+  return m ? (m[1] ?? "").trim() : null;
+}
+
+/** A message that the guest took and that Claude did not show yet. */
+export interface PendingSend {
+  text: string;
+  /** The number of user messages in the chat when it was sent. */
+  after: number;
+}
+
+/**
+ * Returns the sent messages that Claude did not show yet. Claude shows a
+ * message when it reads it, so a message waits while a turn runs. A later
+ * user message with the same text takes one pending message. Claude can
+ * join messages that wait into one, so a message that contains the text
+ * takes it too.
+ */
+export function stillPending(pending: PendingSend[], items: ChatItem[]): PendingSend[] {
+  if (pending.length === 0) {
+    return pending;
+  }
+  const users = items.filter((i): i is Extract<ChatItem, { kind: "user" }> => i.kind === "user");
+  const used = new Set<number>();
+  const out = pending.filter((p) => {
+    for (let k = p.after; k < users.length; k++) {
+      const u = users[k];
+      if (!used.has(k) && u && (u.text === p.text || (p.text !== "" && u.text.includes(p.text)))) {
+        if (u.text === p.text) {
+          used.add(k);
+        }
+        return false;
+      }
+    }
+    return true;
+  });
+  return out.length === pending.length ? pending : out;
+}
+
+/** Returns the number of user messages in items. */
+export function userCount(items: ChatItem[]): number {
+  return items.filter((i) => i.kind === "user").length;
+}
 
 /** A new MCP server, as the guest takes it. */
 export interface McpAdd {

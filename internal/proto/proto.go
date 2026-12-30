@@ -226,6 +226,7 @@ const (
 	ChatModel     = "model"
 	ChatEffort    = "effort"
 	ChatUltracode = "ultracode"
+	ChatBtw       = "btw" // Text: a side question that does not go into the conversation
 
 	// MCP and plugins (ADR-016).
 	ChatMCPStatus     = "mcp_status"     // ask claude for the server list again
