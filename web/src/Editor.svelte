@@ -3,8 +3,17 @@
   import { onMount, untrack } from "svelte";
   import Confirm from "./Confirm.svelte";
   import { errorText, send } from "./lib/auth";
-  import { changedSince, dirsToRefresh, type FileChanges, type FileSort, join, sortEntries } from "./lib/editor";
-  import { nextFileSort, prefs } from "./lib/prefs.svelte";
+  import {
+    changedSince,
+    dirsToRefresh,
+    type FileChanges,
+    type FileSort,
+    fileSorts,
+    join,
+    reverseSort,
+    sortEntries,
+  } from "./lib/editor";
+  import { prefs, reverseFileSort, setFileSort } from "./lib/prefs.svelte";
   import { changedDirs, codeClass, codes, type GitStatus } from "./lib/git";
   import * as lsp from "./lib/lsp";
   import { previewKind, previewURL } from "./lib/preview";
@@ -17,6 +26,7 @@
   import TextSearch from "@lucide/svelte/icons/text-search";
   import Search from "@lucide/svelte/icons/search";
   import SortName from "@lucide/svelte/icons/arrow-down-a-z";
+  import SortNameDesc from "@lucide/svelte/icons/arrow-down-z-a";
   import SortOldest from "@lucide/svelte/icons/calendar-arrow-down";
   import SortNewest from "@lucide/svelte/icons/calendar-arrow-up";
 
@@ -104,8 +114,48 @@
     symlink?: boolean;
     mtime?: number;
   }
-  const sortNames: Record<FileSort, string> = { oldest: "oldest first", newest: "newest first", name: "by name" };
-  const nextSort: Record<FileSort, FileSort> = { oldest: "newest", newest: "name", name: "oldest" };
+  const sortNames: Record<FileSort, string> = {
+    name: "by name, A to Z",
+    "name-desc": "by name, Z to A",
+    oldest: "oldest first",
+    newest: "newest first",
+  };
+  // A click on the sort button turns the direction. A long press or a right
+  // click opens the menu of all sort orders.
+  let sortOpen = $state(false);
+  let sortTimer: ReturnType<typeof setTimeout> | undefined;
+  let sortLong = false;
+  function sortDown(e: PointerEvent): void {
+    if (e.button !== 0) return;
+    sortLong = false;
+    sortTimer = setTimeout(() => {
+      sortLong = true;
+      sortOpen = true;
+    }, 450);
+  }
+  function sortUp(): void {
+    clearTimeout(sortTimer);
+  }
+  function sortClick(): void {
+    if (sortLong) {
+      sortLong = false;
+      return;
+    }
+    if (sortOpen) {
+      sortOpen = false;
+      return;
+    }
+    reverseFileSort();
+  }
+  function pickSort(s: FileSort): void {
+    setFileSort(s);
+    sortOpen = false;
+  }
+  function closeSort(e: Event): void {
+    if (sortOpen && !(e.target instanceof Element && e.target.closest(".sort"))) {
+      sortOpen = false;
+    }
+  }
   interface Tab {
     path: string;
     hash: string; // of the text on disk at the last read or save
@@ -502,6 +552,15 @@
   }
 </script>
 
+<svelte:window
+  onpointerdown={closeSort}
+  onkeydown={(e) => {
+    if (e.key === "Escape" && sortOpen) {
+      sortOpen = false;
+    }
+  }}
+/>
+
 {#snippet tree(p: string)}
   <ul>
     {#each sortEntries(dirs[p] ?? [], prefs.fileSort) as e (e.name)}
@@ -542,9 +601,38 @@
       {/if}
       <span class="spacer"></span>
       <button class="icon" title="Search in files (Ctrl-Shift-F)" aria-label="Search in files" onclick={onsearch}><PixelIcon name="search" /></button>
-      <button class="icon" title="Sorted {sortNames[prefs.fileSort]}. Click to sort {sortNames[nextSort[prefs.fileSort]]}." aria-label="Sort the files {sortNames[nextSort[prefs.fileSort]]}" onclick={nextFileSort}>
-        {#if prefs.fileSort === "oldest"}<SortOldest size={14} />{:else if prefs.fileSort === "newest"}<SortNewest size={14} />{:else}<SortName size={14} />{/if}
-      </button>
+      {#snippet sortIcon(s: FileSort)}
+        {#if s === "oldest"}<SortOldest size={14} />{:else if s === "newest"}<SortNewest size={14} />{:else if s === "name-desc"}<SortNameDesc size={14} />{:else}<SortName size={14} />{/if}
+      {/snippet}
+      <span class="sort">
+        <button
+          class="icon sortbtn"
+          title="Sorted {sortNames[prefs.fileSort]}. Click to sort {sortNames[reverseSort(prefs.fileSort)]}. Hold or right-click for all sort orders."
+          aria-label="Sort the files {sortNames[reverseSort(prefs.fileSort)]}"
+          aria-haspopup="menu"
+          aria-expanded={sortOpen}
+          onpointerdown={sortDown}
+          onpointerup={sortUp}
+          onpointerleave={sortUp}
+          onpointercancel={sortUp}
+          onclick={sortClick}
+          oncontextmenu={(e) => {
+            e.preventDefault();
+            clearTimeout(sortTimer);
+            sortOpen = true;
+          }}>{@render sortIcon(prefs.fileSort)}</button>
+        {#if sortOpen}
+          <div class="sortmenu" role="menu" aria-label="Sort the files">
+            {#each fileSorts as s (s)}
+              <button role="menuitemradio" aria-checked={prefs.fileSort === s} onclick={() => pickSort(s)}>
+                <span class="check">{prefs.fileSort === s ? "✓" : ""}</span>
+                {@render sortIcon(s)}
+                {sortNames[s].charAt(0).toUpperCase() + sortNames[s].slice(1)}
+              </button>
+            {/each}
+          </div>
+        {/if}
+      </span>
       <button class="icon" title="Refresh" aria-label="Refresh the files" onclick={refresh}><PixelIcon name="refresh" /></button>
       <button class="icon" title="Collapse all folders" aria-label="Collapse all folders" onclick={collapseAll}><PixelIcon name="collapse-all" /></button>
       <button class="icon" title="Hide the explorer" aria-label="Hide the explorer" onclick={() => onexplorer(false)}><PixelIcon name="sidebar-toggle" /></button>
@@ -863,6 +951,42 @@
     border: 0;
     background: none;
     color: var(--fg-muted);
+  }
+  .sort {
+    position: relative;
+  }
+  .sortbtn {
+    user-select: none;
+    -webkit-touch-callout: none;
+  }
+  .sortmenu {
+    position: absolute;
+    right: 0;
+    top: 100%;
+    z-index: 20;
+    display: flex;
+    flex-direction: column;
+    min-width: 170px;
+    margin-top: 4px;
+    padding: var(--space-1);
+    background: var(--chrome);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    box-shadow: 0 6px 18px rgb(0 0 0 / 40%);
+  }
+  .treehead .sortmenu button {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    height: 28px;
+    text-align: left;
+    color: var(--fg);
+  }
+  .sortmenu button:hover {
+    background: var(--hover);
+  }
+  .check {
+    width: 1em;
   }
   .treehead button.on {
     color: var(--fg-bright);

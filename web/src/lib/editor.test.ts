@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { changedSince, dirsToRefresh, join, parentDir, sortEntries } from "./editor";
+import { changedSince, dirsToRefresh, join, parentDir, reverseSort, sortEntries } from "./editor";
 
 describe("editor helpers", () => {
   it("join and split paths", () => {
@@ -60,6 +60,22 @@ describe("sortEntries", () => {
       "PHASE-31.md",
       "PHASE-128.md",
     ]);
+  });
+  it("sorts by name from Z to A", () => {
+    expect(names(sortEntries(list, "name-desc"))).toEqual([
+      "src",
+      "docs",
+      "PHASE-128.md",
+      "PHASE-31.md",
+      "PHASE-30.md",
+      "a.md",
+    ]);
+  });
+  it("turns each sort order around", () => {
+    expect(reverseSort("name")).toBe("name-desc");
+    expect(reverseSort("name-desc")).toBe("name");
+    expect(reverseSort("oldest")).toBe("newest");
+    expect(reverseSort("newest")).toBe("oldest");
   });
   it("sorts by name without mtime", () => {
     expect(names(sortEntries([{ name: "b" }, { name: "a" }], "oldest"))).toEqual(["a", "b"]);

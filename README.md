@@ -653,9 +653,15 @@ Its next save asks if you want to load the file from disk or overwrite it.
 The tabs keep their text across a switch of the view or the repo, and close when the container stops.
 A middle click on an editor tab closes it, as its × does.
 
-The tree shows the directories first, and in each group the oldest file first.
-The sort button above the tree switches between oldest first, newest first, and by name.
-By name, numbers compare as numbers, so `PHASE-30.md` comes before `PHASE-128.md`.
+The tree shows the directories first, and in each group the names from A to Z, as a file manager does.
+Names compare numbers as numbers, so `PHASE-30.md` comes before `PHASE-128.md`.
+A click on the sort button above the tree turns the order around: Z to A, or newest first.
+Hold the sort button, or right-click it, to open the menu of the sort orders:
+
+- By name, A to Z
+- By name, Z to A
+- Oldest first
+- Newest first
 The browser keeps the sort order for all repos.
 
 In a git repo, the tree marks each changed file with a code.

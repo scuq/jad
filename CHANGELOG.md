@@ -6,6 +6,10 @@ Before 1.0.0, a minor version may break the command line, the state files, or th
 
 ## [Unreleased]
 
+### Changed
+
+- The explorer sorts by name from A to Z by default, with numbers compared as numbers. A click on the sort button turns the order around. Hold the button, or right-click it, to select by name A to Z, by name Z to A, oldest first, or newest first.
+
 ### Fixed
 
 - If the session ends after 12 hours or after a restart of the daemon, the desktop app logs in again itself. Before, the app stayed at the login page on macOS, which has no password login.
